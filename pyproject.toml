@@ -15,9 +15,6 @@ dependencies = [
 
 [project.scripts]
 prar = "pr_auto_reviewer.cli:main"
-prar-bootstrap = "pr_auto_reviewer.cli:main"
-prar-clean = "pr_auto_reviewer.clean:main"
-prar-ddd = "pr_auto_reviewer.presentation.cli.runner:main"
 
 [build-system]
 requires = ["uv_build>=0.9.18,<0.10.0"]
