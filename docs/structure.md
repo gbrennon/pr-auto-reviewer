@@ -170,10 +170,15 @@ layers:
 
 ```
 ~/.config/prar/
+└── config                  # Configuration file (env-file format)
+
+~/.local/state/prar/
 ├── state.json              # State file - tracks reviewed PRs by SHA
-├── config                  # Configuration file (env-file format)
+└── conversations/          # Per-review LLM conversation transcripts
+
+~/.cache/prar/
 ├── verified-tokens.json    # Token verification cache
-└── temp/                   # Temporary files for LLM prompts
+└── repos/                  # Local git clones for diffing
 ```
 
 The state file prevents duplicate reviews. A PR is only re-reviewed if the SHA changes.
