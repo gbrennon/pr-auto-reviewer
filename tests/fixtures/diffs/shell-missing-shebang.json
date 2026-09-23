@@ -1,8 +1,0 @@
-{
-  "owner": "gbrennon",
-  "repo": "prar",
-  "full_repo": "gbrennon/prar",
-  "pr_number": 5,
-  "head_sha": "258cbb25a86b592a76eeefdc232cb48a23ee09a8",
-  "title": "fix: add deploy script (missing shebang)"
-}
