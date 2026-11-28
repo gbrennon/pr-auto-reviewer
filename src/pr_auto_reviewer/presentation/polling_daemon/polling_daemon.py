@@ -319,7 +319,8 @@ class PollingDaemon:
             self._cycle_error = failure_error
             logger.warning(
                 "Review inconclusive for PR #%d in %s; same SHA is suppressed "
-                "until a new head, review request, or force trigger",
+                "until a new review trigger (new head, review request, "
+                "platform review change, or force trigger)",
                 pr.pr_id.number,
                 pr.pr_id.repository,
             )
