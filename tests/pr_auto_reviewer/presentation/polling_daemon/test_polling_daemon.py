@@ -1005,8 +1005,9 @@ class TestPollingDaemon:
             ]
             assert len(inconclusive_warnings) == 1
             assert (
-                "same SHA is suppressed until a new head, review request, "
-                "or force trigger"
+                "same SHA is suppressed until a new review trigger "
+                "(new head, review request, platform review change, or "
+                "force trigger)"
             ) in str(inconclusive_warnings[0])
             unexpected_calls = [
                 c for c in mock_logger.exception.call_args_list
