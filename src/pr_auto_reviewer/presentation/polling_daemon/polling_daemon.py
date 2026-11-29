@@ -318,7 +318,9 @@ class PollingDaemon:
             failure_error = self._exception_message(e)
             self._cycle_error = failure_error
             logger.warning(
-                "Review inconclusive for PR #%d in %s; will retry next cycle",
+                "Review inconclusive for PR #%d in %s; same SHA is suppressed "
+                "until a new review trigger (new head, review request, "
+                "platform review change, or force trigger)",
                 pr.pr_id.number,
                 pr.pr_id.repository,
             )
