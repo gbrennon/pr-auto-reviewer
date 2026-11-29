@@ -110,6 +110,7 @@ class TestMultiPhaseReviewOrchestrator:
             verdict=ReviewVerdict.APPROVED,
             reason="No issues found",
             summary="No issues found",
+            dropped_findings=1,
         )
         orchestrator.__dict__["_run_feedback_loop"] = lambda plan, repo_path, changed_files, model, previous_result, existing_item_ids=frozenset(), pr_identifier_service="", review_session="", base_sha="", prior_items=None, prior_suggestions=None, previous_dropped_findings=0: _outcome(
             verdict=ReviewVerdict.APPROVED,
