@@ -10,6 +10,7 @@ class TestReviewPhaseComponents:
         message = InitialUserMessageRenderer().render(
             file_listing="src/a.py\n  - src/b.py",
             repo_path="/repos/owner_repo_42",
+            exploration_budget=(0, 10),
         )
 
         assert message.role == "user"
