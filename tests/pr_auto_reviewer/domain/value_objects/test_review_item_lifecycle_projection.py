@@ -153,6 +153,7 @@ class TestReviewItemLifecycleProjection:
             status_explanation="Dismissed by command",
         )
         review = CodeReview(
+            items=[],
             verdict=ReviewVerdict.APPROVED,
             reason="reason",
             summary="summary",
@@ -266,6 +267,7 @@ class TestReviewItemLifecycleProjection:
 
     def test_with_derived_lifecycles_preserves_existing_projection(self) -> None:
         review = CodeReview(
+            items=[],
             verdict=ReviewVerdict.APPROVED,
             reason="reason",
             summary="summary",
