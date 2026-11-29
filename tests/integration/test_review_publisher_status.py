@@ -37,6 +37,7 @@ def test_publisher_body_excludes_dismissed_suggestion() -> None:
         status=ReviewItemStatus.DISMISSED,
     )
     review = CodeReview(
+        items=[],
         verdict=ReviewVerdict.APPROVED,
         reason="No blocking issues remain.",
         summary="The review contains one dismissed suggestion.",
