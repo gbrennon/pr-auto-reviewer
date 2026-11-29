@@ -224,6 +224,17 @@ class TestStatusDashboard:
         snapshots = iter((initial, updated))
 
         async with StatusDashboard(lambda: next(snapshots)).run_test() as pilot:
+            titles = [str(widget.render()) for widget in pilot.app.query(".panel-title")]
+            assert titles == [
+                "State",
+                "Daemon details",
+                "Active review",
+                "Navigation",
+                "Refresh status",
+                "Errors",
+                "Refresh time",
+            ]
+            assert "Stopwatch:" not in str(pilot.app.query_one("#daemon-details").render())
             assert "STOPPED" in str(pilot.app.query_one("#state").render())
             assert "Poll interval: unavailable" in str(
                 pilot.app.query_one("#daemon-details").render()
@@ -233,6 +244,7 @@ class TestStatusDashboard:
             assert "Poll interval: 17s" in str(
                 pilot.app.query_one("#daemon-details").render()
             )
+            assert "Stopwatch:" in str(pilot.app.query_one("#daemon-details").render())
             await pilot.press("q")
 
     @pytest.mark.asyncio
