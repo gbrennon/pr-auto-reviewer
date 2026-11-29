@@ -79,6 +79,8 @@ from pr_auto_reviewer.domain.value_objects.phase_result import PhaseResult
 from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
 from pr_auto_reviewer.domain.value_objects.sub_agent_grade import SubAgentGrade
 from pr_auto_reviewer.domain.value_objects.turn_kind import TurnKind
+from pr_auto_reviewer.domain.value_objects.tool_call import ToolCall
+from pr_auto_reviewer.domain.value_objects.tool_result import ToolResult
 from pr_auto_reviewer.domain.value_objects.turn_parse_result import TurnParseResult
 from pr_auto_reviewer.infrastructure.templates.conversation_renderers import (
     AdvisorBlockMessageRenderer,
@@ -276,6 +278,44 @@ class AgentConversationService(RunAgentConversationPort):
             )
             if normalized is not None:
                 read_file_paths.add(normalized)
+    def _autofill_coverage_targets(
+        self,
+        missing_files: list[str],
+        tool_execution: Any,
+        repo_path: Path,
+        readable_changed_files: tuple[str, ...],
+        read_file_paths: set[str],
+        messages: list[ConversationMessage],
+        guardrails: ConversationGuardrails,
+    ) -> tuple[ConversationGuardrails, int]:
+        """Read missing coverage targets within the remaining tool budget."""
+        available_calls = max(
+            0, guardrails.max_tool_calls - guardrails.tool_calls,
+        )
+        read_file_count = 0
+        for missing_file in missing_files[:available_calls]:
+            coverage_result = tool_execution.execute_tool(ToolCall(
+                tool_name="read_file",
+                arguments={"file": missing_file},
+            ))
+            guardrails = guardrails.record_tool_call()
+            read_file_count += 1
+            self._record_read_file(
+                coverage_result,
+                repo_path,
+                readable_changed_files,
+                read_file_paths,
+            )
+            messages.append(ConversationMessage(
+                role="user",
+                content=json.dumps({
+                    "status": coverage_result.status,
+                    "data": coverage_result.data,
+                    "error": coverage_result.error,
+                }),
+                tool_result=coverage_result,
+            ))
+        return guardrails, read_file_count
 
     @staticmethod
     def _coverage_complete(
@@ -492,10 +532,12 @@ class AgentConversationService(RunAgentConversationPort):
         )
         seen_tool_calls: set[tuple[str, str]] = set()
         read_file_paths: set[str] = set()
+        read_file_results: dict[tuple[str, str], ToolResult] = {}
         accumulated_praise: list[dict[str, Any]] = []
         accumulated_suggestions: list[dict[str, Any]] = []
         consecutive_blocks = 0
         verdict_nudged = False
+        coverage_autofill_attempted = False
         read_file_count = 0
         run_snippet_count = 0
         repeated_tool_call_streak = 0
@@ -619,6 +661,20 @@ class AgentConversationService(RunAgentConversationPort):
                     < _MAX_READ_FILE_REPLAYS
                 )
                 if call_key in seen_tool_calls and not allow_read_file_replay:
+                    if tool_call.tool_name == "read_file":
+                        cached_result = read_file_results.get(call_key)
+                        if cached_result is not None:
+                            repeated_tool_call_streak = 0
+                            messages.append(ConversationMessage(
+                                role="user",
+                                content=json.dumps({
+                                    "status": cached_result.status,
+                                    "data": cached_result.data,
+                                    "error": cached_result.error,
+                                }),
+                                tool_result=cached_result,
+                            ))
+                            continue
                     repeated_tool_call_streak += 1
                     logger.debug(
                         "Tool call repeated (%s); refusing and reprompting",
@@ -634,13 +690,16 @@ class AgentConversationService(RunAgentConversationPort):
                         )
                     messages.append(self._repeated_tool_message.render())
                     continue
-                repeated_tool_call_streak = 0
-                if is_read_file_replay:
-                    read_file_replays[call_key] = (
-                        read_file_replays.get(call_key, 0) + 1
+                if verdict_nudged:
+                    logger.warning(
+                        "Model continued exploring after the tool budget "
+                        "was exhausted",
                     )
+                    break
                 seen_tool_calls.add(call_key)
                 result = tool_execution.execute_tool(tool_call)
+                if tool_call.tool_name == "read_file":
+                    read_file_results[call_key] = result
                 guardrails = guardrails.record_tool_call()
                 if tool_call.tool_name == "read_file":
                     read_file_count += 1
@@ -688,6 +747,18 @@ class AgentConversationService(RunAgentConversationPort):
                 continue
 
             if parsed.kind is TurnKind.VERDICT:
+                if (
+                    verdict_nudged
+                    and not self._coverage_complete(
+                        guardrails,
+                        readable_coverage_files,
+                        read_file_paths,
+                    )
+                ):
+                    logger.warning(
+                        "Final verdict omitted required changed-file coverage"
+                    )
+                    break
                 coverage_complete = self._coverage_complete(
                     guardrails,
                     readable_coverage_files,
@@ -754,10 +825,7 @@ class AgentConversationService(RunAgentConversationPort):
                         phase_result=phase_result
                     ))
                     return phase_result
-                if (
-                    decision
-                    == ConversationDecision.REFUSED_EXPLORATION
-                ):
+                if decision == ConversationDecision.REFUSED_EXPLORATION:
                     logger.warning(
                         "Model refused exploration after %d "
                         "demand(s); aborting phase",
@@ -770,6 +838,35 @@ class AgentConversationService(RunAgentConversationPort):
                 missing_files = sorted(
                     set(readable_coverage_files) - read_file_paths
                 )
+                if missing_files and not coverage_autofill_attempted:
+                    coverage_autofill_attempted = True
+                    logger.debug(
+                        "Completing %d unread coverage targets before "
+                        "demanding more exploration",
+                        len(missing_files),
+                    )
+                    guardrails, autofill_reads = (
+                        self._autofill_coverage_targets(
+                            missing_files,
+                            tool_execution,
+                            repo_path,
+                            readable_changed_files,
+                            read_file_paths,
+                            messages,
+                            guardrails,
+                        )
+                    )
+                    read_file_count += autofill_reads
+                    missing_files = sorted(
+                        set(readable_coverage_files) - read_file_paths
+                    )
+                    if (
+                        missing_files
+                        and guardrails.tool_calls >= guardrails.max_tool_calls
+                    ):
+                        verdict_nudged = True
+                        messages.append(self._force_verdict_message.render())
+                        continue
                 logger.debug(
                     "Verdict at turn %d without complete changed-file "
                     "coverage; demanding exploration",
