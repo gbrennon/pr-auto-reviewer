@@ -16,6 +16,9 @@ from pr_auto_reviewer.domain.entities.api_access_capability import (
 from pr_auto_reviewer.domain.value_objects.active_review_progress import (
     ActiveReviewProgress,
 )
+from pr_auto_reviewer.domain.value_objects.capability_suspension import (
+    CapabilitySuspension,
+)
 from pr_auto_reviewer.domain.value_objects.daemon_runtime_status import (
     DaemonRuntimeStatus,
 )
@@ -441,3 +444,83 @@ class TestStatusDashboard:
             assert pilot.app.focused is first
             await pilot.press("tab")
             assert pilot.app.focused is second
+
+    @pytest.mark.asyncio
+    async def test_renders_snapshot_panels_with_review_and_capability_details(self) -> None:
+        review = ActiveReviewProgress(
+            repository="github:acme/widget",
+            pr_number=7,
+            pr_title="Improve widget",
+            head_sha="abc123",
+            started_at="2026-11-29T10:00:00Z",
+            phase_name="Review",
+            phase_index=2,
+            total_phases=4,
+            subagent_role="security",
+            current_turn=3,
+            max_turns=8,
+            last_tool_call="git diff",
+        )
+        status = DaemonRuntimeStatus(
+            pid=1234,
+            daemon_mode=True,
+            state=DaemonState.REVIEWING,
+            updated_at="2026-11-29T10:01:00Z",
+            poll_interval_seconds=30,
+            allowed_repositories=("github:acme/widget",),
+            current_cycle=9,
+            current_review=review,
+        )
+        capability = ApiAccessCapability(
+            platform="github",
+            role="reviewer",
+            source_name="GITHUB_TOKEN",
+            scope="acme/widget",
+            suspension=CapabilitySuspension(
+                suspended_until=200.0,
+                resource="core",
+                remaining=17,
+                limit=60,
+                reason="rate limit",
+            ),
+        )
+        snapshot = DaemonStatusSnapshot(
+            runtime_status=status,
+            daemon_alive=True,
+            allowed_repositories=status.allowed_repositories,
+            capabilities=(capability,),
+        )
+
+        async with StatusDashboard(lambda: snapshot).run_test() as pilot:
+            assert "PID: 1234" in str(pilot.app.query_one("#daemon-details").render())
+            assert "Cycle: 9" in str(pilot.app.query_one("#daemon-details").render())
+            active_review = str(pilot.app.query_one("#active-review").render())
+            assert "github:acme/widget" in active_review
+            assert "#7" in active_review
+            assert "security" in active_review
+            assert "git diff" in active_review
+            assert "github" in str(pilot.app.query_one("#allowed-repositories").render())
+            capabilities = str(pilot.app.query_one("#capabilities").render())
+            assert "reviewer" in capabilities
+            assert "17s" in capabilities
+            await pilot.press("q")
+
+    @pytest.mark.asyncio
+    async def test_dashboard_panels_render_at_constrained_size(self) -> None:
+        snapshot = DaemonStatusSnapshot(
+            runtime_status=None,
+            daemon_alive=False,
+            allowed_repositories=(),
+            capabilities=(),
+        )
+
+        async with StatusDashboard(lambda: snapshot).run_test(size=(40, 10)) as pilot:
+            for panel_id in (
+                "#state",
+                "#daemon-details",
+                "#active-review",
+                "#allowed-repositories",
+                "#capabilities",
+            ):
+                assert pilot.app.query_one(panel_id).region.width > 0
+            await pilot.press("q")

@@ -79,6 +79,7 @@ from pr_auto_reviewer.domain.value_objects.phase_result import PhaseResult
 from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
 from pr_auto_reviewer.domain.value_objects.sub_agent_grade import SubAgentGrade
 from pr_auto_reviewer.domain.value_objects.turn_kind import TurnKind
+from pr_auto_reviewer.domain.value_objects.tool_result import ToolResult
 from pr_auto_reviewer.domain.value_objects.turn_parse_result import TurnParseResult
 from pr_auto_reviewer.infrastructure.templates.conversation_renderers import (
     AdvisorBlockMessageRenderer,
@@ -492,6 +493,7 @@ class AgentConversationService(RunAgentConversationPort):
         )
         seen_tool_calls: set[tuple[str, str]] = set()
         read_file_paths: set[str] = set()
+        read_file_results: dict[tuple[str, str], ToolResult] = {}
         accumulated_praise: list[dict[str, Any]] = []
         accumulated_suggestions: list[dict[str, Any]] = []
         consecutive_blocks = 0
@@ -619,6 +621,20 @@ class AgentConversationService(RunAgentConversationPort):
                     < _MAX_READ_FILE_REPLAYS
                 )
                 if call_key in seen_tool_calls and not allow_read_file_replay:
+                    if tool_call.tool_name == "read_file":
+                        cached_result = read_file_results.get(call_key)
+                        if cached_result is not None:
+                            repeated_tool_call_streak = 0
+                            messages.append(ConversationMessage(
+                                role="user",
+                                content=json.dumps({
+                                    "status": cached_result.status,
+                                    "data": cached_result.data,
+                                    "error": cached_result.error,
+                                }),
+                                tool_result=cached_result,
+                            ))
+                            continue
                     repeated_tool_call_streak += 1
                     logger.debug(
                         "Tool call repeated (%s); refusing and reprompting",
@@ -641,6 +657,8 @@ class AgentConversationService(RunAgentConversationPort):
                     )
                 seen_tool_calls.add(call_key)
                 result = tool_execution.execute_tool(tool_call)
+                if tool_call.tool_name == "read_file":
+                    read_file_results[call_key] = result
                 guardrails = guardrails.record_tool_call()
                 if tool_call.tool_name == "read_file":
                     read_file_count += 1

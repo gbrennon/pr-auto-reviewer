@@ -2,15 +2,18 @@ from __future__ import annotations
 
 from textual.app import ComposeResult
 from textual.binding import Binding
-from textual.screen import Screen
 from textual.widgets import Button, Select, Static
 
+from pr_auto_reviewer.presentation.navigation import (
+    NavigationMode,
+    NavigationScreen,
+    NavigationSelect,
+)
 from pr_auto_reviewer.presentation.repository_management_port import (
     RepositoryManagementPort,
 )
 
-
-class RepositoryRemovalScreen(Screen[None]):
+class RepositoryRemovalScreen(NavigationScreen):
     """Select a registered repository before removing it."""
 
     CSS = """
@@ -25,8 +28,12 @@ class RepositoryRemovalScreen(Screen[None]):
         Binding("escape", "back", "Back", priority=True),
     ]
 
-    def __init__(self, settings: RepositoryManagementPort) -> None:
-        super().__init__()
+    def __init__(
+        self,
+        settings: RepositoryManagementPort,
+        navigation_mode: NavigationMode = NavigationMode.ARROWS,
+    ) -> None:
+        super().__init__(navigation_mode)
         self._settings = settings
 
     def compose(self) -> ComposeResult:
@@ -36,7 +43,7 @@ class RepositoryRemovalScreen(Screen[None]):
             id="help",
         )
         yield Static("Repository", classes="field-label")
-        yield Select([], id="repository")
+        yield NavigationSelect([], id="repository")
         yield Button("Remove repository", id="remove", variant="error")
         yield Button("Back", id="back")
         yield Static("", id="status")

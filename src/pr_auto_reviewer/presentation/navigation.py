@@ -3,7 +3,8 @@ from __future__ import annotations
 from enum import StrEnum
 
 from textual.events import Key
-from textual.widgets import Button, Input
+from textual.screen import Screen
+from textual.widgets import Button, Input, Select
 
 
 class NavigationMode(StrEnum):
@@ -101,6 +102,49 @@ class NavigationInput(Input):
         event.prevent_default()
 
 
+class NavigationSelect(Select):
+    """Select widget that participates in Vim and Emacs focus navigation."""
+
+    def __init__(
+        self,
+        *args: object,
+        mode: NavigationMode = NavigationMode.ARROWS,
+        **kwargs: object,
+    ) -> None:
+        super().__init__(*args, **kwargs)
+        self._navigation_mode = mode
+
+    @property
+    def navigation_mode(self) -> NavigationMode:
+        """Return the active keyboard navigation mode."""
+        return self._navigation_mode
+
+    def set_navigation_mode(self, mode: NavigationMode) -> None:
+        """Change the keyboard navigation mode."""
+        self._navigation_mode = mode
+
+    async def _on_key(self, event: Key) -> None:
+        if self._navigation_mode is NavigationMode.VIM:
+            if event.key == "j":
+                self.screen.focus_next()
+                NavigationInput._consume(event)
+                return
+            if event.key == "k":
+                self.screen.focus_previous()
+                NavigationInput._consume(event)
+                return
+        if self._navigation_mode is NavigationMode.EMACS:
+            if event.key == "ctrl+n":
+                self.screen.focus_next()
+                NavigationInput._consume(event)
+                return
+            if event.key == "ctrl+p":
+                self.screen.focus_previous()
+                NavigationInput._consume(event)
+                return
+        await super()._on_key(event)
+
+
 class NavigationButton(Button):
     """Button that participates in Vim and Emacs focus navigation."""
 
@@ -132,3 +176,18 @@ class NavigationButton(Button):
                 NavigationInput._consume(event)
                 return
         await super()._on_key(event)
+
+
+class NavigationScreen(Screen[None]):
+    """Screen base that updates every navigation-aware control as a group."""
+
+    def __init__(self, navigation_mode: NavigationMode = NavigationMode.ARROWS) -> None:
+        super().__init__()
+        self._navigation_mode = navigation_mode
+
+    def set_navigation_mode(self, mode: NavigationMode) -> None:
+        """Apply a navigation mode to this screen and its child controls."""
+        self._navigation_mode = mode
+        for widget in self.query("*"):
+            if isinstance(widget, (NavigationInput, NavigationSelect, NavigationButton)):
+                widget.set_navigation_mode(mode)

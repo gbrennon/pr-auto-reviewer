@@ -12,7 +12,11 @@ from pr_auto_reviewer.application.dtos.daemon_status_snapshot import (
     DaemonStatusSnapshot,
 )
 from pr_auto_reviewer.domain.value_objects.daemon_state import DaemonState
-from pr_auto_reviewer.presentation.navigation import NavigationInput, NavigationMode
+from pr_auto_reviewer.presentation.navigation import (
+    NavigationInput,
+    NavigationMode,
+    NavigationScreen,
+)
 from pr_auto_reviewer.presentation.settings_screen import SettingsScreen
 from pr_auto_reviewer.presentation.settings_services_port import SettingsServicesPort
 
@@ -22,10 +26,11 @@ class StatusDashboard(App[None]):
 
     CSS = """
     Screen { layout: vertical; }
-    #main { height: 1fr; }
-    #state { border: round $primary; margin: 1; padding: 1; color: $success; text-style: bold; }
-    #sort, #action-status, #last-refresh { margin: 0 1; }
-    #items { height: 1fr; margin: 1; }
+    #main { height: 1fr; overflow-y: auto; }
+    #state { border: round $primary; margin: 1 1 0 1; padding: 1; color: $success; text-style: bold; height: auto; min-height: 3; }
+    #daemon-details, #active-review, #allowed-repositories, #capabilities { border: round $accent; margin: 1 1 0 1; padding: 0 1; height: auto; min-height: 3; }
+    #sort, #poll-interval, #action-status, #last-refresh { margin: 0 1; }
+    #items { height: 1fr; min-height: 5; margin: 1; }
     #error { color: $error; margin: 0 1; }
     """
     COMMAND_PALETTE_BINDING = "ctrl+shift+p"
@@ -53,8 +58,11 @@ class StatusDashboard(App[None]):
         self._navigation_mode = navigation_mode
 
     def set_navigation_mode(self, mode: NavigationMode) -> None:
-        """Apply the active navigation mode to the dashboard application."""
+        """Apply the active navigation mode to the dashboard and open screens."""
         self._navigation_mode = mode
+        for screen in self.screen_stack:
+            if isinstance(screen, NavigationScreen):
+                screen.set_navigation_mode(mode)
 
     def on_key(self, event: Key) -> None:
         """Move focus globally for the configured keyboard navigation mode."""
@@ -84,6 +92,10 @@ class StatusDashboard(App[None]):
         yield Header(show_clock=True)
         with Vertical(id="main"):
             yield Static("Loading", id="state")
+            yield Static("PID: unavailable\nMode: unavailable\nCycle: unavailable", id="daemon-details")
+            yield Static("No active review", id="active-review")
+            yield Static("No allowed repositories", id="allowed-repositories")
+            yield Static("No API capabilities", id="capabilities")
             yield Static("Sort: platform (press s to change)", id="sort")
             yield Static("Poll interval: unavailable", id="poll-interval")
             yield Static("Live refresh enabled", id="action-status")
@@ -149,6 +161,10 @@ class StatusDashboard(App[None]):
 
     def _render_snapshot(self, snapshot: DaemonStatusSnapshot) -> None:
         self.query_one("#state", Static).update(self._state_text(snapshot))
+        self._render_daemon_details(snapshot)
+        self._render_active_review(snapshot)
+        self._render_allowed_repositories(snapshot)
+        self._render_capabilities(snapshot)
         self._render_sort_label()
         runtime_status = snapshot.runtime_status
         poll_interval_text = (
@@ -164,6 +180,77 @@ class StatusDashboard(App[None]):
             else ""
         )
         self._update_refresh_time()
+
+    def _render_daemon_details(self, snapshot: DaemonStatusSnapshot) -> None:
+        status = snapshot.runtime_status
+        if status is None:
+            details = "PID: unavailable\nMode: unavailable\nCycle: unavailable"
+        else:
+            mode = "daemon" if status.daemon_mode else "one-shot"
+            alive = "alive" if snapshot.daemon_alive else "not running"
+            details = (
+                f"PID: {status.pid} ({alive})\n"
+                f"Mode: {mode}\n"
+                f"Cycle: {status.current_cycle}\n"
+                f"Updated: {status.updated_at}"
+            )
+        self.query_one("#daemon-details", Static).update(details)
+
+    def _render_active_review(self, snapshot: DaemonStatusSnapshot) -> None:
+        review = snapshot.runtime_status.current_review if snapshot.runtime_status else None
+        if review is None:
+            self.query_one("#active-review", Static).update("No active review")
+            return
+        phase = review.phase_name or "starting"
+        agent = review.subagent_role or "unassigned"
+        latest_action = review.last_tool_call or "unavailable"
+        if review.last_tool_args:
+            latest_action = f"{latest_action} {review.last_tool_args}"
+        details = (
+            f"Repository: {review.repository}\n"
+            f"Pull request: #{review.pr_number} {review.pr_title}\n"
+            f"Phase: {phase} ({review.phase_index}/{review.total_phases})\n"
+            f"Agent: {agent}\n"
+            f"Turn: {review.current_turn}/{review.max_turns}\n"
+            f"Latest action: {latest_action}"
+        )
+        self.query_one("#active-review", Static).update(details)
+
+    def _render_allowed_repositories(self, snapshot: DaemonStatusSnapshot) -> None:
+        groups: dict[str, list[str]] = {}
+        for repository in dict.fromkeys(snapshot.allowed_repositories):
+            platform, name = self._repository_parts(repository)
+            groups.setdefault(platform, []).append(name)
+        if not groups:
+            text = "No allowed repositories"
+        else:
+            text = "\n".join(
+                f"{platform}: {', '.join(repositories)}"
+                for platform, repositories in sorted(groups.items())
+            )
+        self.query_one("#allowed-repositories", Static).update(text)
+
+    def _render_capabilities(self, snapshot: DaemonStatusSnapshot) -> None:
+        if not snapshot.capabilities:
+            self.query_one("#capabilities", Static).update("No API capabilities")
+            return
+        lines = []
+        for capability in sorted(
+            snapshot.capabilities,
+            key=lambda item: (item.platform.casefold(), item.role.casefold(), item.scope.casefold()),
+        ):
+            scope = capability.scope or "all scopes"
+            line = (
+                f"{capability.platform}: {capability.role} "
+                f"({scope}) via {capability.source_name}"
+            )
+            if capability.suspension is not None:
+                line += (
+                    f"; suspended {capability.suspension.remaining}s "
+                    f"({capability.suspension.reason})"
+                )
+            lines.append(line)
+        self.query_one("#capabilities", Static).update("\n".join(lines))
 
     def _update_items_table(self, rows: list[tuple[str, str, str, str]]) -> None:
         table = self.query_one("#items", DataTable)

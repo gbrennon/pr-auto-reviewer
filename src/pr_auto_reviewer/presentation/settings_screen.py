@@ -4,18 +4,17 @@ from collections.abc import Callable
 from textual.app import ComposeResult
 
 from textual.binding import Binding
-from textual.screen import Screen
 from textual.widgets import Button, Static
 
 from pr_auto_reviewer.presentation.settings_services_port import SettingsServicesPort
 from pr_auto_reviewer.presentation.general_settings_screen import GeneralSettingsScreen
 from pr_auto_reviewer.presentation.global_credentials_screen import GlobalCredentialsScreen
-from pr_auto_reviewer.presentation.navigation import NavigationMode
+from pr_auto_reviewer.presentation.navigation import NavigationMode, NavigationScreen
 from pr_auto_reviewer.presentation.repository_credentials_screen import RepositoryCredentialsScreen
 from pr_auto_reviewer.presentation.repository_management_screen import RepositoryManagementScreen
 
 
-class SettingsScreen(Screen[None]):
+class SettingsScreen(NavigationScreen):
     """Settings home screen with explicit actions and no unlabeled form fields."""
 
     CSS = """
@@ -37,9 +36,8 @@ class SettingsScreen(Screen[None]):
         navigation_mode: NavigationMode,
         on_navigation_mode_changed: Callable[[NavigationMode], None] | None = None,
     ) -> None:
-        super().__init__()
+        super().__init__(navigation_mode)
         self._settings = settings
-        self._navigation_mode = navigation_mode
         self._on_navigation_mode_changed = on_navigation_mode_changed
 
     def compose(self) -> ComposeResult:
