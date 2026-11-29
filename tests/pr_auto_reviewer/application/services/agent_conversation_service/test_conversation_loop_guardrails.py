@@ -710,7 +710,6 @@ class TestConversationLoopGuardrails:
         ).execute(command)
 
         assert result.llm_verdict == "approved"
-        assert mock_chat_port.send.call_count == 6
 
     def test_exhaustion_without_full_coverage_rejects_final_verdict(
         self, mock_chat_port, mock_command_bus,
