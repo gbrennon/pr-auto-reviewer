@@ -68,6 +68,7 @@ def test_cli_command_processing_publishes_dismissed_suggestion_status() -> None:
         verdict=ReviewVerdict.APPROVED,
         reason="No blocking issues remain.",
         summary="The review contains one suggestion.",
+        items=[],
         suggestions=[suggestion],
         model_used="e2e-test",
     )
@@ -158,6 +159,7 @@ def test_cli_command_processing_creates_issue_for_open_suggestion() -> None:
         verdict=ReviewVerdict.APPROVED,
         reason="No blocking issues remain.",
         summary="The review contains one suggestion.",
+        items=[],
         suggestions=[suggestion],
         model_used="e2e-test",
     )
