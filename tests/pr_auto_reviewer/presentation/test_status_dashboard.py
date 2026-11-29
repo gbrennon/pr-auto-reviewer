@@ -16,6 +16,9 @@ from pr_auto_reviewer.domain.entities.api_access_capability import (
 from pr_auto_reviewer.domain.value_objects.active_review_progress import (
     ActiveReviewProgress,
 )
+from pr_auto_reviewer.domain.value_objects.capability_suspension import (
+    CapabilitySuspension,
+)
 from pr_auto_reviewer.domain.value_objects.daemon_runtime_status import (
     DaemonRuntimeStatus,
 )
@@ -25,6 +28,11 @@ from pr_auto_reviewer.presentation.navigation import NavigationMode
 from pr_auto_reviewer.presentation.general_settings_screen import GeneralSettingsScreen
 from pr_auto_reviewer.presentation.settings_models import RepositoryCredentialStatus
 from pr_auto_reviewer.presentation.status_dashboard import StatusDashboard
+from pr_auto_reviewer.presentation.status_screens import (
+    ActiveReviewScreen,
+    CapabilitiesScreen,
+    RepositoriesScreen,
+)
 
 
 class FocusNavigationScreen(Screen[None]):
@@ -81,90 +89,6 @@ class FakeSettings:
 
 class TestStatusDashboard:
     @pytest.mark.asyncio
-    async def test_renders_grouped_status_items_in_one_table(self) -> None:
-        review = ActiveReviewProgress(
-            repository="forgejo:owner/repo",
-            pr_number=42,
-            pr_title="PR Title",
-            head_sha="abc1234",
-            started_at="2026-11-09T18:00:00Z",
-            phase_name="Architecture",
-            current_turn=2,
-            max_turns=5,
-        )
-        status = DaemonRuntimeStatus(
-            pid=1234,
-            daemon_mode=True,
-            state=DaemonState.REVIEWING,
-            updated_at="2026-11-09T18:00:00Z",
-            poll_interval_seconds=60,
-            allowed_repositories=(
-                "forgejo:owner/repo",
-                "github:other/project",
-            ),
-            current_cycle=2,
-            current_review=review,
-        )
-        snapshot = DaemonStatusSnapshot(
-            runtime_status=status,
-            daemon_alive=True,
-            allowed_repositories=status.allowed_repositories,
-            capabilities=(
-                ApiAccessCapability(
-                    platform="github",
-                    role="reviewer",
-                    source_name="GITHUB_TOKEN",
-                    scope="other/project",
-                ),
-                ApiAccessCapability(
-                    platform="github",
-                    role="reviewer",
-                    source_name="GITHUB_TOKEN",
-                    scope="another/project",
-                ),
-            ),
-        )
-
-        async with StatusDashboard(lambda: snapshot).run_test() as pilot:
-            table = pilot.app.query_one("#items")
-            assert table.row_count == 5
-            assert "REVIEWING" in str(pilot.app.query_one("#state").render())
-            assert "Sort: platform" in str(pilot.app.query_one("#sort").render())
-            await pilot.press("q")
-
-
-    @pytest.mark.asyncio
-    async def test_duplicate_allowed_repositories_do_not_crash_refresh(self) -> None:
-        snapshot = DaemonStatusSnapshot(
-            runtime_status=None,
-            daemon_alive=False,
-            allowed_repositories=(
-                "forgejo:gbrennon/ephact",
-                "forgejo:gbrennon/ephact",
-            ),
-            capabilities=(),
-        )
-
-        async with StatusDashboard(lambda: snapshot).run_test() as pilot:
-            table = pilot.app.query_one("#items")
-            assert table.row_count == 1
-            await pilot.press("q")
-    @pytest.mark.asyncio
-    async def test_cycles_user_selected_sorting(self) -> None:
-        snapshot = DaemonStatusSnapshot(
-            runtime_status=None,
-            daemon_alive=False,
-            allowed_repositories=("github:owner/repo",),
-            capabilities=(),
-        )
-
-        async with StatusDashboard(lambda: snapshot).run_test() as pilot:
-            assert "Sort: platform" in str(pilot.app.query_one("#sort").render())
-            await pilot.press("s")
-            assert "Sort: repository" in str(pilot.app.query_one("#sort").render())
-            await pilot.press("s")
-            assert "Sort: status" in str(pilot.app.query_one("#sort").render())
-            await pilot.press("q")
 
     @pytest.mark.asyncio
     @pytest.mark.asyncio
@@ -244,48 +168,6 @@ class TestStatusDashboard:
             await pilot.press("q")
 
     @pytest.mark.asyncio
-    async def test_refresh_updates_changed_cells_without_resetting_cursor(self) -> None:
-        initial_review = ActiveReviewProgress(
-            repository="forgejo:owner/repo",
-            pr_number=42,
-            pr_title="PR Title",
-            head_sha="abc1234",
-            started_at="2026-11-09T18:00:00Z",
-            phase_name="Architecture",
-            current_turn=1,
-            max_turns=5,
-        )
-        updated_review = replace(initial_review, current_turn=2)
-        initial_status = DaemonRuntimeStatus(
-            pid=1234,
-            daemon_mode=True,
-            state=DaemonState.REVIEWING,
-            updated_at="2026-11-09T18:00:00Z",
-            poll_interval_seconds=60,
-            allowed_repositories=("forgejo:owner/repo",),
-            current_cycle=2,
-            current_review=initial_review,
-        )
-        updated_status = replace(initial_status, current_review=updated_review)
-        initial = DaemonStatusSnapshot(
-            runtime_status=initial_status,
-            daemon_alive=True,
-            allowed_repositories=initial_status.allowed_repositories,
-            capabilities=(),
-        )
-        updated = replace(initial, runtime_status=updated_status)
-        snapshots = iter((initial, updated))
-
-        async with StatusDashboard(lambda: next(snapshots)).run_test() as pilot:
-            table = pilot.app.query_one("#items")
-            table.move_cursor(row=1)
-            cursor_key = list(table.rows)[table.cursor_row]
-            pilot.app.refresh_status()
-
-            assert table.cursor_row == 1
-            assert list(table.rows)[table.cursor_row] == cursor_key
-            assert "turn 2/5" in " ".join(str(cell) for cell in table.get_row(cursor_key))
-            await pilot.press("q")
 
     @pytest.mark.asyncio
     async def test_renders_provider_error_without_crashing(self) -> None:
@@ -344,12 +226,12 @@ class TestStatusDashboard:
         async with StatusDashboard(lambda: next(snapshots)).run_test() as pilot:
             assert "STOPPED" in str(pilot.app.query_one("#state").render())
             assert "Poll interval: unavailable" in str(
-                pilot.app.query_one("#poll-interval").render()
+                pilot.app.query_one("#daemon-details").render()
             )
             pilot.app.refresh_status()
             assert "IDLE / WAITING" in str(pilot.app.query_one("#state").render())
             assert "Poll interval: 17s" in str(
-                pilot.app.query_one("#poll-interval").render()
+                pilot.app.query_one("#daemon-details").render()
             )
             await pilot.press("q")
 
@@ -441,3 +323,131 @@ class TestStatusDashboard:
             assert pilot.app.focused is first
             await pilot.press("tab")
             assert pilot.app.focused is second
+
+    @pytest.mark.asyncio
+    async def test_renders_snapshot_panels_with_review_and_capability_details(self) -> None:
+        review = ActiveReviewProgress(
+            repository="github:acme/widget",
+            pr_number=7,
+            pr_title="Improve widget",
+            head_sha="abc123",
+            started_at="2026-11-29T10:00:00Z",
+            phase_name="Review",
+            phase_index=2,
+            total_phases=4,
+            subagent_role="security",
+            current_turn=3,
+            max_turns=8,
+            last_tool_call="git diff",
+        )
+        status = DaemonRuntimeStatus(
+            pid=1234,
+            daemon_mode=True,
+            state=DaemonState.REVIEWING,
+            updated_at="2026-11-29T10:01:00Z",
+            poll_interval_seconds=30,
+            allowed_repositories=("github:acme/widget",),
+            current_cycle=9,
+            current_review=review,
+        )
+        capability = ApiAccessCapability(
+            platform="github",
+            role="reviewer",
+            source_name="GITHUB_TOKEN",
+            scope="acme/widget",
+            suspension=CapabilitySuspension(
+                suspended_until=200.0,
+                resource="core",
+                remaining=17,
+                limit=60,
+                reason="rate limit",
+            ),
+        )
+        snapshot = DaemonStatusSnapshot(
+            runtime_status=status,
+            daemon_alive=True,
+            allowed_repositories=status.allowed_repositories,
+            capabilities=(capability,),
+        )
+
+        async with StatusDashboard(lambda: snapshot).run_test() as pilot:
+            assert "PID: 1234" in str(pilot.app.query_one("#daemon-details").render())
+            assert "Cycle: 9" in str(pilot.app.query_one("#daemon-details").render())
+            assert "github:acme/widget" in str(pilot.app.query_one("#active-review-summary").render())
+            assert not pilot.app.query("#allowed-repositories")
+            assert not pilot.app.query("#capabilities")
+
+            await pilot.press("i")
+            assert isinstance(pilot.app.screen, ActiveReviewScreen)
+            active_review = str(pilot.app.screen.query_one("#active-review").render())
+            assert "github:acme/widget" in active_review
+            assert "#7" in active_review
+            assert "security" in active_review
+            assert "git diff" in active_review
+            await pilot.press("q")
+
+            await pilot.press("g")
+            assert isinstance(pilot.app.screen, RepositoriesScreen)
+            assert "github: acme/widget" in str(
+                pilot.app.screen.query_one("#allowed-repositories").render()
+            )
+            await pilot.press("q")
+
+            await pilot.press("c")
+            assert isinstance(pilot.app.screen, CapabilitiesScreen)
+            capabilities = str(pilot.app.screen.query_one("#capabilities").render())
+            assert "reviewer" in capabilities
+            assert "17s" in capabilities
+            await pilot.press("q")
+
+    @pytest.mark.asyncio
+    async def test_dashboard_panels_render_at_constrained_size(self) -> None:
+        snapshot = DaemonStatusSnapshot(
+            runtime_status=None,
+            daemon_alive=False,
+            allowed_repositories=(),
+            capabilities=(),
+        )
+
+        async with StatusDashboard(lambda: snapshot).run_test(size=(40, 10)) as pilot:
+            for panel_id in (
+                "#state",
+                "#daemon-details",
+                "#active-review-summary",
+                "#screen-help",
+                "#action-status",
+            ):
+                assert pilot.app.query_one(panel_id).region.width > 0
+            await pilot.press("q")
+
+    @pytest.mark.asyncio
+    async def test_opens_command_palette_with_terminal_safe_key(self) -> None:
+        snapshot = DaemonStatusSnapshot(
+            runtime_status=None,
+            daemon_alive=False,
+            allowed_repositories=(),
+            capabilities=(),
+        )
+
+        async with StatusDashboard(lambda: snapshot).run_test() as pilot:
+            await pilot.press("f1")
+            await pilot.pause()
+            assert pilot.app.screen.id == "--command-palette"
+            await pilot.press("escape")
+            await pilot.press("q")
+
+    @pytest.mark.asyncio
+    async def test_opens_command_palette_with_ctrl_o(self) -> None:
+        snapshot = DaemonStatusSnapshot(
+            runtime_status=None,
+            daemon_alive=False,
+            allowed_repositories=(),
+            capabilities=(),
+        )
+
+        async with StatusDashboard(lambda: snapshot).run_test() as pilot:
+            await pilot.press("ctrl+o")
+            await pilot.pause()
+            assert pilot.app.screen.id == "--command-palette"
+            await pilot.press("escape")
+            await pilot.press("q")
