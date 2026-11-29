@@ -226,6 +226,7 @@ class TestProcessIssueCommandsService:
             ),
         ]
         review = CodeReview(
+            items=[],
             verdict=ReviewVerdict.APPROVED,
             reason="No blocking issues",
             summary="Suggestions available",
@@ -305,6 +306,7 @@ class TestProcessIssueCommandsService:
             ),
         ]
         review = CodeReview(
+            items=[],
             verdict=ReviewVerdict.APPROVED,
             reason="No blocking issues",
             summary="Suggestions available",
@@ -785,6 +787,7 @@ class TestProcessIssueCommandsService:
             description="Simplify this branch",
         )
         review = CodeReview(
+            items=[],
             verdict=ReviewVerdict.APPROVED,
             reason="No blocking issues",
             summary="Suggestions available",
