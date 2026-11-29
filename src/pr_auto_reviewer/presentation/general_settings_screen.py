@@ -4,13 +4,17 @@ from collections.abc import Callable
 
 from textual.app import ComposeResult
 from textual.binding import Binding
-from textual.screen import Screen
 from textual.widgets import Button, Input, Select, Static
 
 from pr_auto_reviewer.presentation.general_settings_port import GeneralSettingsPort
-from pr_auto_reviewer.presentation.navigation import NavigationInput, NavigationMode
+from pr_auto_reviewer.presentation.navigation import (
+    NavigationInput,
+    NavigationMode,
+    NavigationScreen,
+    NavigationSelect,
+)
 
-class GeneralSettingsScreen(Screen[None]):
+class GeneralSettingsScreen(NavigationScreen):
     """Edit non-credential settings with explicit labels."""
 
     CSS = """
@@ -32,9 +36,8 @@ class GeneralSettingsScreen(Screen[None]):
         navigation_mode: NavigationMode,
         on_navigation_mode_changed: Callable[[NavigationMode], None] | None,
     ) -> None:
-        super().__init__()
+        super().__init__(navigation_mode)
         self._settings = settings
-        self._navigation_mode = navigation_mode
         self._on_navigation_mode_changed = on_navigation_mode_changed
 
     def compose(self) -> ComposeResult:
@@ -42,13 +45,13 @@ class GeneralSettingsScreen(Screen[None]):
         yield Static("Current settings", classes="field-label")
         yield Static("", id="settings-list")
         yield Static("Navigation mode", classes="field-label")
-        yield Select(
+        yield NavigationSelect(
             [(mode.value.title(), mode.value) for mode in NavigationMode],
             value=self._navigation_mode.value,
             id="navigation-mode",
         )
         yield Static("Setting", classes="field-label")
-        yield Select([], id="setting-key")
+        yield NavigationSelect([], id="setting-key")
         yield Static("Value (write-only for secrets)", classes="field-label")
         yield NavigationInput(id="setting-value", password=True, mode=self._navigation_mode)
         yield Button("Save setting", id="save-setting", variant="primary")
