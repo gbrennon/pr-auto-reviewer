@@ -2,13 +2,17 @@ from __future__ import annotations
 
 from textual.app import ComposeResult
 from textual.binding import Binding
-from textual.screen import Screen
 from textual.widgets import Button, Input, Select, Static
 
-from pr_auto_reviewer.presentation.navigation import NavigationInput, NavigationMode
+from pr_auto_reviewer.presentation.navigation import (
+    NavigationInput,
+    NavigationMode,
+    NavigationScreen,
+    NavigationSelect,
+)
 from pr_auto_reviewer.presentation.repository_credential_port import RepositoryCredentialPort
 
-class RepositoryCredentialsScreen(Screen[None]):
+class RepositoryCredentialsScreen(NavigationScreen):
     """Set or clear optional full-repository role credentials."""
 
     CSS = """
@@ -28,10 +32,8 @@ class RepositoryCredentialsScreen(Screen[None]):
         settings: RepositoryCredentialPort,
         navigation_mode: NavigationMode,
     ) -> None:
-        super().__init__()
+        super().__init__(navigation_mode)
         self._settings = settings
-        self._navigation_mode = navigation_mode
-
     def compose(self) -> ComposeResult:
         yield Static("Repository credentials", id="title")
         yield Static(
@@ -40,7 +42,7 @@ class RepositoryCredentialsScreen(Screen[None]):
             id="help",
         )
         yield Static("Platform", classes="field-label")
-        yield Select(
+        yield NavigationSelect(
             [("GitHub", "github"), ("Forgejo", "forgejo")],
             value="github",
             id="platform",
