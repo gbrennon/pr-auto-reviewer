@@ -66,6 +66,7 @@ class BodyFormatterFixtures:
     def review_empty() -> CodeReview:
         """A review with no items, praise, or suggestions — approved PR."""
         return CodeReview(
+            items=[],
             verdict=ReviewVerdict.APPROVED,
             model_used="code-review:latest",
             summary="Looks good!",
