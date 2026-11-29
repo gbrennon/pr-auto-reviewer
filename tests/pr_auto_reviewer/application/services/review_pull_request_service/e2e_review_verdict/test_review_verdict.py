@@ -41,7 +41,7 @@ class TestReviewVerdict:
         )
         fetcher = FakeChangesetFetcher(diff)
 
-        review = CodeReview(verdict=ReviewVerdict.APPROVED, model_used="code-review", reason="test reason", summary="test summary")
+        review = CodeReview(items=[], verdict=ReviewVerdict.APPROVED, model_used="code-review", reason="test reason", summary="test summary")
         llm_stub = FakeLlmReview(review)
         publisher = FakeReviewPublisher()
         ctx_factory = FakeReviewContextFactory()
@@ -124,7 +124,7 @@ class TestReviewVerdict:
                 "scripts/deploy.sh": _load_fixture("diffs/shell-with-shebang.full"),
             },
         )
-        review = CodeReview(verdict=ReviewVerdict.APPROVED, model_used="code-review", reason="test reason", summary="test summary")
+        review = CodeReview(items=[], verdict=ReviewVerdict.APPROVED, model_used="code-review", reason="test reason", summary="test summary")
 
         fetcher = FakeChangesetFetcher(diff)
         llm_stub = FakeLlmReview(review)
@@ -170,6 +170,7 @@ class TestReviewVerdict:
 
         publisher1 = FakeReviewPublisher()
         approved_review = CodeReview(
+            items=[],
             verdict=ReviewVerdict.APPROVED,
             summary="Minor issues only",
             model_used="code-review",
@@ -192,6 +193,7 @@ class TestReviewVerdict:
 
         publisher2 = FakeReviewPublisher()
         cr_review = CodeReview(
+            items=[],
             verdict=ReviewVerdict.CHANGES_REQUESTED,
             summary="Critical found",
             model_used="code-review",
@@ -240,6 +242,7 @@ class TestReviewVerdict:
         fetcher = FakeChangesetFetcher(diff)
 
         review = CodeReview(
+            items=[],
             verdict=ReviewVerdict.APPROVED,
             summary="Good changes, approved",
             model_used="code-review",
