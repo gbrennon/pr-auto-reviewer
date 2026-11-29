@@ -6,6 +6,7 @@ from textual.widgets import Button, Input, Select
 from pr_auto_reviewer.application.dtos.daemon_status_snapshot import DaemonStatusSnapshot
 from pr_auto_reviewer.presentation.cli.settings_cli import SettingsSnapshot
 from pr_auto_reviewer.presentation.general_settings_screen import GeneralSettingsScreen
+from pr_auto_reviewer.presentation.navigation import NavigationInput, NavigationMode
 from pr_auto_reviewer.presentation.global_credentials_screen import GlobalCredentialsScreen
 from pr_auto_reviewer.presentation.repository_credentials_screen import (
     RepositoryCredentialsScreen,
@@ -211,8 +212,9 @@ class TestSettingsScreen:
         async with StatusDashboard(lambda: snapshot, settings=settings).run_test() as pilot:
             await pilot.press("e")
             await pilot.click("#repository-management")
-            await pilot.click("#remove")
-
+            remove = pilot.app.screen.query_one("#remove", Button)
+            remove.focus(scroll_visible=True)
+            await pilot.press("enter")
             screen = pilot.app.screen
             assert isinstance(screen, RepositoryRemovalScreen)
             repository = screen.query_one("#repository", Select)
@@ -227,3 +229,97 @@ class TestSettingsScreen:
             assert "Removed github:acme/widget" in str(
                 screen.query_one("#status").render()
             )
+
+    @pytest.mark.asyncio
+    async def test_navigation_mode_change_updates_existing_and_future_screens(
+        self,
+    ) -> None:
+        snapshot = DaemonStatusSnapshot(
+            runtime_status=None,
+            daemon_alive=False,
+            allowed_repositories=(),
+            capabilities=(),
+        )
+        settings = FakeSettings()
+
+        async with StatusDashboard(lambda: snapshot, settings=settings).run_test() as pilot:
+            await pilot.press("e")
+            await pilot.click("#general-settings")
+            general = pilot.app.screen
+            assert isinstance(general, GeneralSettingsScreen)
+
+            setting_value = general.query_one("#setting-value", NavigationInput)
+            assert setting_value.navigation_mode is NavigationMode.ARROWS
+
+            general.query_one("#navigation-mode", Select).value = "vim"
+            await pilot.pause()
+
+            assert setting_value.navigation_mode is NavigationMode.VIM
+            await pilot.press("q")
+            await pilot.click("#global-credentials")
+            global_credentials = pilot.app.screen
+            assert isinstance(global_credentials, GlobalCredentialsScreen)
+            assert (
+                global_credentials.query_one("#token", NavigationInput).navigation_mode
+                is NavigationMode.VIM
+            )
+
+    @pytest.mark.asyncio
+    async def test_vim_navigation_reaches_controls_on_each_settings_screen(self) -> None:
+        snapshot = DaemonStatusSnapshot(
+            runtime_status=None,
+            daemon_alive=False,
+            allowed_repositories=(),
+            capabilities=(),
+        )
+
+        settings = FakeSettings()
+        settings.repositories = ["forgejo:owner/repo"]
+
+        async with StatusDashboard(
+            lambda: snapshot,
+            settings=settings,
+            navigation_mode=NavigationMode.VIM,
+        ).run_test() as pilot:
+            await pilot.press("e")
+            await pilot.click("#general-settings")
+            general = pilot.app.screen
+            first = general.query_one("#navigation-mode")
+            second = general.query_one("#setting-key")
+            first.focus()
+            await pilot.press("j")
+            assert pilot.app.focused is second
+            await pilot.press("q")
+
+            await pilot.click("#global-credentials")
+            global_credentials = pilot.app.screen
+            first = global_credentials.query_one("#platform")
+            second = global_credentials.query_one("#role")
+            first.focus()
+            await pilot.press("j")
+            assert pilot.app.focused is second
+            await pilot.press("q")
+
+            await pilot.click("#repository-credentials")
+            repository_credentials = pilot.app.screen
+            first = repository_credentials.query_one("#platform")
+            second = repository_credentials.query_one("#repository")
+            first.focus()
+            await pilot.press("j")
+            assert pilot.app.focused is second
+            await pilot.press("q")
+
+            await pilot.click("#repository-management")
+            repository_management = pilot.app.screen
+            first = repository_management.query_one("#platform")
+            second = repository_management.query_one("#repository")
+            first.focus()
+            await pilot.press("j")
+            assert pilot.app.focused is second
+            await pilot.click("#remove")
+            removal = pilot.app.screen
+            first = removal.query_one("#repository")
+            second = removal.query_one("#remove")
+            first.focus()
+            await pilot.press("j")
+            assert pilot.app.focused is second

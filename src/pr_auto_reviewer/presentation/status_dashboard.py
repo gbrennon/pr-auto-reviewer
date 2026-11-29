@@ -6,15 +6,24 @@ from datetime import datetime
 from textual.app import App, ComposeResult
 from textual.containers import Vertical
 from textual.events import Key
-from textual.widgets import DataTable, Footer, Header, Static
+from textual.widgets import Footer, Header, Label, Static
 
 from pr_auto_reviewer.application.dtos.daemon_status_snapshot import (
     DaemonStatusSnapshot,
 )
 from pr_auto_reviewer.domain.value_objects.daemon_state import DaemonState
-from pr_auto_reviewer.presentation.navigation import NavigationInput, NavigationMode
+from pr_auto_reviewer.presentation.navigation import (
+    NavigationInput,
+    NavigationMode,
+    NavigationScreen,
+)
 from pr_auto_reviewer.presentation.settings_screen import SettingsScreen
 from pr_auto_reviewer.presentation.settings_services_port import SettingsServicesPort
+from pr_auto_reviewer.presentation.status_screens import (
+    ActiveReviewScreen,
+    CapabilitiesScreen,
+    RepositoriesScreen,
+)
 
 
 class StatusDashboard(App[None]):
@@ -22,19 +31,24 @@ class StatusDashboard(App[None]):
 
     CSS = """
     Screen { layout: vertical; }
-    #main { height: 1fr; }
-    #state { border: round $primary; margin: 1; padding: 1; color: $success; text-style: bold; }
-    #sort, #action-status, #last-refresh { margin: 0 1; }
-    #items { height: 1fr; margin: 1; }
-    #error { color: $error; margin: 0 1; }
+    #main { height: 1fr; overflow-y: auto; }
+    .panel { border: round $accent; margin: 1 1 0 1; padding: 0 1 1 1; height: auto; min-height: 3; }
+    .panel-title { color: $text-muted; text-style: bold; padding: 0 1; margin: 0 -1 1 -1; background: $accent-darken-2; }
+    #state { border: round $primary; color: $success; text-style: bold; }
+    #screen-help, #action-status, #last-refresh { min-height: 3; }
+    #error { color: $error; }
     """
     COMMAND_PALETTE_BINDING = "ctrl+shift+p"
     BINDINGS = [
         ("q", "quit", "Quit"),
-        ("s", "cycle_sort", "Sort"),
         ("r", "refresh", "Refresh"),
         ("p", "toggle_pause", "Pause"),
+        ("i", "show_review", "Active review"),
+        ("g", "show_repositories", "Repositories"),
+        ("c", "show_capabilities", "Capabilities"),
         ("e", "toggle_settings", "Settings"),
+        ("f1", "command_palette", "Commands"),
+        ("ctrl+o", "command_palette", "Commands"),
     ]
     _SORT_KEYS = ("platform", "repository", "status")
 
@@ -53,8 +67,11 @@ class StatusDashboard(App[None]):
         self._navigation_mode = navigation_mode
 
     def set_navigation_mode(self, mode: NavigationMode) -> None:
-        """Apply the active navigation mode to the dashboard application."""
+        """Apply the active navigation mode to the dashboard and open screens."""
         self._navigation_mode = mode
+        for screen in self.screen_stack:
+            if isinstance(screen, NavigationScreen):
+                screen.set_navigation_mode(mode)
 
     def on_key(self, event: Key) -> None:
         """Move focus globally for the configured keyboard navigation mode."""
@@ -83,28 +100,33 @@ class StatusDashboard(App[None]):
     def compose(self) -> ComposeResult:
         yield Header(show_clock=True)
         with Vertical(id="main"):
-            yield Static("Loading", id="state")
-            yield Static("Sort: platform (press s to change)", id="sort")
-            yield Static("Poll interval: unavailable", id="poll-interval")
-            yield Static("Live refresh enabled", id="action-status")
-            yield DataTable(id="items", zebra_stripes=True, cursor_type="row")
-            yield Static("", id="error")
-            yield Static("", id="last-refresh")
+            with Vertical(classes="panel"):
+                yield Label("State", classes="panel-title")
+                yield Static("Loading", id="state")
+            with Vertical(classes="panel"):
+                yield Label("Daemon details", classes="panel-title")
+                yield Static("PID: unavailable\nMode: unavailable\nCycle: unavailable", id="daemon-details")
+            with Vertical(classes="panel"):
+                yield Label("Active review", classes="panel-title")
+                yield Static("No active review", id="active-review-summary")
+            with Vertical(classes="panel"):
+                yield Label("Navigation", classes="panel-title")
+                yield Static("i Active review   g Repositories   c Capabilities", id="screen-help")
+            with Vertical(classes="panel"):
+                yield Label("Refresh status", classes="panel-title")
+                yield Static("Live refresh enabled", id="action-status")
+            with Vertical(classes="panel"):
+                yield Label("Errors", classes="panel-title")
+                yield Static("None", id="error")
+            with Vertical(classes="panel"):
+                yield Label("Refresh time", classes="panel-title")
+                yield Static("", id="last-refresh")
         yield Footer()
 
     def on_mount(self) -> None:
-        table = self.query_one("#items", DataTable)
-        table.add_columns("Type", "Platform", "Repository / Role", "Details")
         self.set_interval(1.0, self.refresh_status)
         self.refresh_status()
 
-    def action_cycle_sort(self) -> None:
-        """Cycle the visible rows through supported sort keys."""
-        index = self._SORT_KEYS.index(self._sort_key)
-        self._sort_key = self._SORT_KEYS[(index + 1) % len(self._SORT_KEYS)]
-        self._render_sort_label()
-        if self._snapshot is not None:
-            self._render_snapshot(self._snapshot)
 
     def action_refresh(self) -> None:
         """Force an immediate status refresh."""
@@ -132,6 +154,18 @@ class StatusDashboard(App[None]):
             )
         )
 
+    def action_show_review(self) -> None:
+        """Open the live active-review screen."""
+        self.push_screen(ActiveReviewScreen(self._status_provider, self._navigation_mode))
+
+    def action_show_repositories(self) -> None:
+        """Open the allowed-repositories screen."""
+        self.push_screen(RepositoriesScreen(self._status_provider, self._navigation_mode))
+
+    def action_show_capabilities(self) -> None:
+        """Open the API-capabilities screen."""
+        self.push_screen(CapabilitiesScreen(self._status_provider, self._navigation_mode))
+
     def refresh_status(self, force: bool = False) -> None:
         """Refresh dashboard rows from the application snapshot."""
         if self._paused and not force:
@@ -145,70 +179,54 @@ class StatusDashboard(App[None]):
             self._update_refresh_time()
             return
         self._snapshot = snapshot
-        self._render_snapshot(snapshot)
-
-    def _render_snapshot(self, snapshot: DaemonStatusSnapshot) -> None:
         self.query_one("#state", Static).update(self._state_text(snapshot))
-        self._render_sort_label()
-        runtime_status = snapshot.runtime_status
-        poll_interval_text = (
-            f"Poll interval: {runtime_status.poll_interval_seconds}s"
-            if runtime_status is not None
-            else "Poll interval: unavailable"
-        )
-        self.query_one("#poll-interval", Static).update(poll_interval_text)
-        self._update_items_table(self._sorted_rows(snapshot))
+        self._render_daemon_details(snapshot)
+        self._render_active_review(snapshot)
         self.query_one("#error", Static).update(
             snapshot.runtime_status.last_error
             if snapshot.runtime_status and snapshot.runtime_status.last_error
-            else ""
+            else "None"
         )
         self._update_refresh_time()
 
-    def _update_items_table(self, rows: list[tuple[str, str, str, str]]) -> None:
-        table = self.query_one("#items", DataTable)
-        keyed_rows = [(self._row_key(row), row) for row in rows]
-        current_keys = list(table.rows)
-        cursor_row = table.cursor_row
-        cursor_column = table.cursor_column
-        cursor_key = (
-            current_keys[cursor_row]
-            if 0 <= cursor_row < len(current_keys)
-            else None
-        )
-        desired_keys = [key for key, _row in keyed_rows]
-        if current_keys == desired_keys:
-            column_keys = list(table.columns)
-            for key, row in keyed_rows:
-                existing = table.get_row(key)
-                for column, value in enumerate(row):
-                    if existing[column] != value:
-                        table.update_cell(key, column_keys[column], value)
+    def _render_daemon_details(self, snapshot: DaemonStatusSnapshot) -> None:
+        status = snapshot.runtime_status
+        if status is None:
+            details = (
+                "PID: unavailable\nMode: unavailable\n"
+                "Cycle: unavailable\nPoll interval: unavailable"
+            )
+        else:
+            mode = "daemon" if status.daemon_mode else "one-shot"
+            alive = "alive" if snapshot.daemon_alive else "not running"
+            waiting = ""
+            if status.state is DaemonState.IDLE:
+                try:
+                    started = datetime.fromisoformat(status.updated_at)
+                    elapsed = int((datetime.now(started.tzinfo) - started).total_seconds())
+                    waiting = f"\nStopwatch: {max(0, elapsed)}s waiting"
+                except ValueError:
+                    waiting = ""
+            details = (
+                f"PID: {status.pid} ({alive})\n"
+                f"Mode: {mode}\n"
+                f"Cycle: {status.current_cycle}\n"
+                f"Poll interval: {status.poll_interval_seconds}s\n"
+                f"Updated: {status.updated_at}{waiting}"
+            )
+        self.query_one("#daemon-details", Static).update(details)
+
+    def _render_active_review(self, snapshot: DaemonStatusSnapshot) -> None:
+        review = snapshot.runtime_status.current_review if snapshot.runtime_status else None
+        if review is None:
+            self.query_one("#active-review-summary", Static).update("No active review")
             return
-        table.clear()
-        for key, row in keyed_rows:
-            table.add_row(*row, key=key)
-        if not desired_keys:
-            return
-        target_row = (
-            desired_keys.index(cursor_key)
-            if cursor_key in desired_keys
-            else min(cursor_row, len(desired_keys) - 1)
-        )
-        table.move_cursor(
-            row=target_row,
-            column=min(cursor_column, len(keyed_rows[0][1]) - 1),
+        phase = review.phase_name or "starting"
+        self.query_one("#active-review-summary", Static).update(
+            f"Active: {review.repository} · PR #{review.pr_number} · "
+            f"{phase} · turn {review.current_turn}/{review.max_turns}"
         )
 
-    @staticmethod
-    def _row_key(row: tuple[str, str, str, str]) -> str:
-        identity = row if row[0] == "capability" else row[:3]
-        return "|".join(identity)
-
-    def _render_sort_label(self) -> None:
-        self.query_one("#sort", Static).update(
-            f"Sort: {self._sort_key} (press s to change)"
-        )
 
     def _update_refresh_time(self) -> None:
         self.query_one("#last-refresh", Static).update(
@@ -227,44 +245,5 @@ class StatusDashboard(App[None]):
             return "REVIEWING"
         return "IDLE / WAITING"
 
-    def _sorted_rows(
-        self, snapshot: DaemonStatusSnapshot,
-    ) -> list[tuple[str, str, str, str]]:
-        rows = self._rows(snapshot)
-        sort_index = {"platform": 1, "repository": 2, "status": 0}[self._sort_key]
-        return sorted(rows, key=lambda row: (row[sort_index].casefold(), row[2].casefold()))
 
-    def _rows(self, snapshot: DaemonStatusSnapshot) -> list[tuple[str, str, str, str]]:
-        status = snapshot.runtime_status
-        repositories = tuple(dict.fromkeys(snapshot.allowed_repositories))
-        rows = [
-            ("repository", *self._repository_parts(repository), "allowed")
-            for repository in repositories
-        ]
-        rows.extend(
-            (
-                "capability",
-                capability.platform,
-                f"{capability.role} / {capability.source_name}",
-                capability.scope or "all scopes",
-            )
-            for capability in snapshot.capabilities
-        )
-        review = status.current_review if status is not None else None
-        if review is not None:
-            rows.append(
-                (
-                    "active review",
-                    *self._repository_parts(review.repository),
-                    f"PR #{review.pr_number} · {review.phase_name or 'starting'} · "
-                    f"turn {review.current_turn}/{review.max_turns}",
-                )
-            )
-        return rows
 
-    @staticmethod
-    def _repository_parts(repository: str) -> tuple[str, str]:
-        platform, separator, name = repository.partition(":")
-        if not separator:
-            return "unscoped", repository
-        return platform, name
