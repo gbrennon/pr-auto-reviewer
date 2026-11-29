@@ -2,17 +2,21 @@ from __future__ import annotations
 
 from textual.app import ComposeResult
 from textual.binding import Binding
-from textual.screen import Screen
 from textual.widgets import Button, Input, Select, Static
 
-from pr_auto_reviewer.presentation.navigation import NavigationInput, NavigationMode
+from pr_auto_reviewer.presentation.navigation import (
+    NavigationInput,
+    NavigationMode,
+    NavigationScreen,
+    NavigationSelect,
+)
 from pr_auto_reviewer.presentation.repository_credential_port import RepositoryCredentialPort
 from pr_auto_reviewer.presentation.repository_management_port import RepositoryManagementPort
 from pr_auto_reviewer.presentation.repository_credentials_screen import RepositoryCredentialsScreen
 from pr_auto_reviewer.presentation.repository_removal_screen import RepositoryRemovalScreen
 
 
-class RepositoryManagementScreen(Screen[None]):
+class RepositoryManagementScreen(NavigationScreen):
     """Register repositories and inspect credential fallback sources."""
 
     CSS = """
@@ -34,17 +38,16 @@ class RepositoryManagementScreen(Screen[None]):
         credential_settings: RepositoryCredentialPort,
         navigation_mode: NavigationMode,
     ) -> None:
-        super().__init__()
+        super().__init__(navigation_mode)
         self._settings = settings
         self._credential_settings = credential_settings
-        self._navigation_mode = navigation_mode
 
     def compose(self) -> ComposeResult:
         yield Static("Repository management", id="title")
         yield Static("Registered repositories", classes="field-label")
         yield Static("", id="repository-list")
         yield Static("Platform", classes="field-label")
-        yield Select(
+        yield NavigationSelect(
             [("GitHub", "github"), ("Forgejo", "forgejo")],
             value="github",
             id="platform",
@@ -81,7 +84,9 @@ class RepositoryManagementScreen(Screen[None]):
                 )
                 return
             if event.button.id == "remove":
-                self.app.push_screen(RepositoryRemovalScreen(self._settings))
+                self.app.push_screen(
+                    RepositoryRemovalScreen(self._settings, self._navigation_mode)
+                )
                 return
             repository = self._repository()
             self._settings.add_repository(repository)

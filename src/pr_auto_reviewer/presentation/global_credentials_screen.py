@@ -2,14 +2,17 @@ from __future__ import annotations
 
 from textual.app import ComposeResult
 from textual.binding import Binding
-from textual.screen import Screen
 from textual.widgets import Button, Input, Select, Static
 
 from pr_auto_reviewer.presentation.global_credential_port import GlobalCredentialPort
-from pr_auto_reviewer.presentation.navigation import NavigationInput, NavigationMode
+from pr_auto_reviewer.presentation.navigation import (
+    NavigationInput,
+    NavigationMode,
+    NavigationScreen,
+    NavigationSelect,
+)
 
-
-class GlobalCredentialsScreen(Screen[None]):
+class GlobalCredentialsScreen(NavigationScreen):
     """Set or clear one platform-global role credential."""
 
     CSS = """
@@ -25,9 +28,8 @@ class GlobalCredentialsScreen(Screen[None]):
     ]
 
     def __init__(self, settings: GlobalCredentialPort, navigation_mode: NavigationMode) -> None:
-        super().__init__()
+        super().__init__(navigation_mode)
         self._settings = settings
-        self._navigation_mode = navigation_mode
 
     def compose(self) -> ComposeResult:
         yield Static("Global credentials", id="title")
@@ -36,13 +38,13 @@ class GlobalCredentialsScreen(Screen[None]):
             id="help",
         )
         yield Static("Platform", classes="field-label")
-        yield Select(
+        yield NavigationSelect(
             [("GitHub", "github"), ("Forgejo", "forgejo")],
             value="github",
             id="platform",
         )
         yield Static("Role", classes="field-label")
-        yield Select(
+        yield NavigationSelect(
             [("Manager", "manager"), ("Reviewer", "reviewer")],
             value="manager",
             id="role",
