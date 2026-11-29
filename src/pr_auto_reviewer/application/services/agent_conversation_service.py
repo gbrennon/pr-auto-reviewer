@@ -621,7 +621,10 @@ class AgentConversationService(RunAgentConversationPort):
                     < _MAX_READ_FILE_REPLAYS
                 )
                 if call_key in seen_tool_calls and not allow_read_file_replay:
-                    if tool_call.tool_name == "read_file":
+                    if (
+                        tool_call.tool_name == "read_file"
+                        and len(changed_files) >= _MIN_READ_FILE_REPLAY_FILES
+                    ):
                         cached_result = read_file_results.get(call_key)
                         if cached_result is not None:
                             repeated_tool_call_streak = 0
