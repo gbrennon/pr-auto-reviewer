@@ -73,6 +73,7 @@ class TestReviewBodyRenderer:
             ),
         ]
         review = CodeReview(
+            items=[],
             verdict=ReviewVerdict.APPROVED,
             suggestions=suggestions,
             model_used="code-review:latest",
@@ -96,6 +97,7 @@ class TestReviewBodyRenderer:
             suggested_fix="Great function",
         )
         review = CodeReview(
+            items=[],
             verdict=ReviewVerdict.APPROVED,
             praise=[praise],
             model_used="code-review:latest",
@@ -115,6 +117,7 @@ class TestReviewBodyRenderer:
             line="10",
         )
         review = CodeReview(
+            items=[],
             verdict=ReviewVerdict.APPROVED,
             suggestions=[suggestion],
             model_used="code-review:latest",
