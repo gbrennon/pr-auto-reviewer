@@ -468,6 +468,9 @@ class MultiPhaseReviewOrchestratorService(RunMultiPhaseReviewPort):
                     review_session=review_session,
                     existing_item_ids=existing_ids,
                     purpose=self._purpose_for_phase(phase),
+                    phase_index=idx + 1,
+                    total_phases=len(phase_sequence),
+                    subagent_role=phase.role.role if phase.role else "",
                 )
             except ReviewBudgetExhaustedError:
                 logger.warning(
@@ -837,6 +840,9 @@ class MultiPhaseReviewOrchestratorService(RunMultiPhaseReviewPort):
         base_sha: str = "",
         existing_item_ids: frozenset[str] = frozenset(),
         purpose: ConversationPurpose = ConversationPurpose.REVIEWER_PHASE,
+        phase_index: int = 0,
+        total_phases: int = 0,
+        subagent_role: str = "",
     ) -> PhaseResult:
         """Run a single phase with per-phase retry on exhaustion."""
         tool_service = self._tool_factory(
@@ -863,6 +869,9 @@ class MultiPhaseReviewOrchestratorService(RunMultiPhaseReviewPort):
                         model=model.strip(),
                         tool_execution=tool_service,
                         phase_name=phase_name,
+                        phase_index=phase_index,
+                        total_phases=total_phases,
+                        subagent_role=subagent_role,
                         existing_item_ids=existing_item_ids,
                         review_session=review_session,
                         purpose=purpose,
