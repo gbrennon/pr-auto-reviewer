@@ -1,6 +1,10 @@
 import logging
 from pathlib import Path
 
+from pr_auto_reviewer.application.dtos.daemon_status_snapshot import (
+    DaemonStatusSnapshot,
+)
+from pr_auto_reviewer.application.dtos.show_status_request import ShowStatusRequest
 from pr_auto_reviewer.application.ports.outbound.git_credential_provider_port import (
     GitCredentialProviderPort,
 )
@@ -16,10 +20,6 @@ from pr_auto_reviewer.application.services.list_allowed_repositories_service imp
 from pr_auto_reviewer.application.services.register_issue_service import (
     RegisterIssueService,
 )
-from pr_auto_reviewer.application.dtos.daemon_status_snapshot import (
-    DaemonStatusSnapshot,
-)
-from pr_auto_reviewer.application.dtos.show_status_request import ShowStatusRequest
 from pr_auto_reviewer.application.services.show_status_service import (
     ShowStatusService,
 )
@@ -56,11 +56,11 @@ from pr_auto_reviewer.infrastructure.git_credentials import (
     InteractiveGitCredentialPrompter,
 )
 from pr_auto_reviewer.infrastructure.git_platform.git_provider import GitProvider
-from pr_auto_reviewer.infrastructure.process_liveness import SystemProcessLiveness
-from pr_auto_reviewer.presentation.status_text_formatter import StatusTextFormatter
 from pr_auto_reviewer.infrastructure.persistence.json_daemon_runtime_state_store import (
     JsonDaemonRuntimeStateStore,
 )
+from pr_auto_reviewer.infrastructure.process_liveness import SystemProcessLiveness
+from pr_auto_reviewer.presentation.status_text_formatter import StatusTextFormatter
 
 from ._shared import (
     CliRunner,

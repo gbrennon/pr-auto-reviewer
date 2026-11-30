@@ -24,8 +24,8 @@ from pr_auto_reviewer.domain.value_objects.daemon_runtime_status import (
 )
 from pr_auto_reviewer.domain.value_objects.daemon_state import DaemonState
 from pr_auto_reviewer.presentation.cli.settings_cli import SettingsSnapshot
-from pr_auto_reviewer.presentation.navigation import NavigationMode
 from pr_auto_reviewer.presentation.general_settings_screen import GeneralSettingsScreen
+from pr_auto_reviewer.presentation.navigation import NavigationMode
 from pr_auto_reviewer.presentation.settings_models import RepositoryCredentialStatus
 from pr_auto_reviewer.presentation.status_dashboard import StatusDashboard
 from pr_auto_reviewer.presentation.status_screens import (
