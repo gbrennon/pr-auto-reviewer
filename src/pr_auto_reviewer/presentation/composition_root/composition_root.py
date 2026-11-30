@@ -29,6 +29,9 @@ from pr_auto_reviewer.domain.messages.commands.register_issue_command import (
 from pr_auto_reviewer.domain.messages.events.phase_completed_event import (
     PhaseCompletedEvent,
 )
+from pr_auto_reviewer.domain.messages.events.review_phase_started_event import (
+    ReviewPhaseStartedEvent,
+)
 from pr_auto_reviewer.domain.messages.events.review_turn_parsed_event import (
     ReviewTurnParsedEvent,
 )
@@ -132,6 +135,9 @@ class CompositionRoot:
         event_handler = DaemonRuntimeStateEventHandler(runtime_state)
         self._container.command_bus.register(
             PhaseCompletedEvent, event_handler.handle_phase_completed
+        )
+        self._container.command_bus.register(
+            ReviewPhaseStartedEvent, event_handler.handle_phase_started
         )
         self._container.command_bus.register(
             ReviewTurnParsedEvent, event_handler.handle_turn_parsed
