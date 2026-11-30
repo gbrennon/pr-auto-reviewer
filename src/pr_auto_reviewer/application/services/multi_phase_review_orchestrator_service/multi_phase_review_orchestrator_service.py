@@ -3,6 +3,7 @@ from dataclasses import replace
 from pr_auto_reviewer.application.ports.outbound.agent_chat_port import (
     AgentChatPort,
 )
+from pr_auto_reviewer.domain.services.review_item_factory import ReviewItemFactory
 from pr_auto_reviewer.domain.value_objects.conversation_purpose import (
     ConversationPurpose,
 )
@@ -12,7 +13,6 @@ from pr_auto_reviewer.domain.value_objects.review_execution_context import (
 from pr_auto_reviewer.domain.value_objects.sub_agent_role import SubAgentRole
 
 from ._shared import *
-from pr_auto_reviewer.domain.services.review_item_factory import ReviewItemFactory
 from .phase_run_outcome import _PhaseRunOutcome
 
 
