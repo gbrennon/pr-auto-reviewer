@@ -35,6 +35,7 @@ class FakeLocalRepository:
         self.list_tree_return = list_tree_return or ["src/main.py", "src/utils.py", "CONVENTIONS.md"]
 
         self.clone_calls: list[tuple[tuple, dict]] = []
+        self.clone_head_sha_calls: list[str | None] = []
         self.remove_calls: list[tuple[tuple, dict]] = []
         self.compute_diff_calls: list[tuple[tuple, dict]] = []
         self.commit_messages_calls: list[tuple[tuple, dict]] = []
@@ -48,8 +49,14 @@ class FakeLocalRepository:
     def last_clone_path(self) -> Path | None:
         return self._last_clone_path
 
-    def clone(self, pr_id: object, clone_url: str) -> Path:
+    def clone(
+        self,
+        pr_id: object,
+        clone_url: str,
+        head_sha: str | None = None,
+    ) -> Path:
         self.clone_calls.append(((pr_id, clone_url), {}))
+        self.clone_head_sha_calls.append(head_sha)
         return self.clone_return
 
     def remove(self, repo_path: Path) -> None:
