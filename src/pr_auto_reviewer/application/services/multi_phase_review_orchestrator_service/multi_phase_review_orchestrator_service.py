@@ -3,6 +3,7 @@ from dataclasses import replace
 from pr_auto_reviewer.application.ports.outbound.agent_chat_port import (
     AgentChatPort,
 )
+from pr_auto_reviewer.domain.services.review_item_factory import ReviewItemFactory
 from pr_auto_reviewer.domain.value_objects.conversation_purpose import (
     ConversationPurpose,
 )
@@ -12,7 +13,6 @@ from pr_auto_reviewer.domain.value_objects.review_execution_context import (
 from pr_auto_reviewer.domain.value_objects.sub_agent_role import SubAgentRole
 
 from ._shared import *
-from pr_auto_reviewer.domain.services.review_item_factory import ReviewItemFactory
 from .phase_run_outcome import _PhaseRunOutcome
 
 
@@ -164,9 +164,14 @@ class MultiPhaseReviewOrchestratorService(RunMultiPhaseReviewPort):
                 model,
                 last_failure,
             )
+            failure_detail = (
+                f" Last failure: {last_failure}"
+                if last_failure is not None
+                else ""
+            )
             raise ReviewVerdictError(
                 "All full-review attempts exhausted without a validated "
-                "review result."
+                "review result." + failure_detail
             ) from last_failure
 
         if not result.items and dropped_findings > 0:
@@ -966,7 +971,7 @@ class MultiPhaseReviewOrchestratorService(RunMultiPhaseReviewPort):
             item_text,
         ])
 
-    def _is_max_turns_exceeded(self, exc: LlmUnavailableError) -> bool:
+    def _is_max_turns_exceeded(self, exc: Exception) -> bool:
         return isinstance(exc, MaxTurnsExceededError)
 
     def _extract_repo_and_pr(self, repo_path: Path) -> tuple[str, str]:

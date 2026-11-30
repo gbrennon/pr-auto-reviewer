@@ -6,15 +6,18 @@ from pr_auto_reviewer.domain.exceptions.max_turns_exceeded_error import (
 from pr_auto_reviewer.domain.exceptions.review_budget_exhausted_error import (
     ReviewBudgetExhaustedError,
 )
+from pr_auto_reviewer.domain.exceptions.review_coverage_exhausted_error import (
+    ReviewCoverageExhaustedError,
+)
 from pr_auto_reviewer.domain.exceptions.review_verdict_error import ReviewVerdictError
+from pr_auto_reviewer.domain.value_objects.conversation_guardrails import (
+    ConversationGuardrails,
+)
 from pr_auto_reviewer.domain.value_objects.conversation_purpose import (
     ConversationPurpose,
 )
 
 from ._helpers import *
-from pr_auto_reviewer.domain.value_objects.conversation_guardrails import (
-    ConversationGuardrails,
-)
 
 _CONVERSATION_LOGGER = (
     "pr_auto_reviewer.application.services.agent_conversation_service"
@@ -437,11 +440,8 @@ class TestConversationLoopGuardrails:
         )
         command = _command(tool_execution)
     
-        try:
+        with pytest.raises(MaxTurnsExceededError, match="max turns"):
             service.execute(command)
-            assert False, "Expected LlmUnavailableError"
-        except LlmUnavailableError as e:
-            assert "max turns" in str(e).lower() or "exceeded" in str(e).lower()
 
     def test_build_phase_result_with_items(
         self, mock_chat_port, mock_command_bus,
@@ -834,13 +834,18 @@ class TestConversationLoopGuardrails:
             model="test-model",
         )
 
-        with pytest.raises(MaxTurnsExceededError):
+        with pytest.raises(ReviewCoverageExhaustedError) as error_info:
             AgentConversationService(
                 chat_port=mock_chat_port, command_bus=mock_command_bus,
                 max_turns=1,
             ).execute(command)
 
-        assert not final_requests
+        assert error_info.value.missing_files == (
+            "src/pr_auto_reviewer/__init__.py",
+            "src/pr_auto_reviewer/__main__.py",
+        )
+        assert error_info.value.turn == 9
+        assert error_info.value.tool_calls == 10
 
     def test_verdict_nudged_once_after_tool_budget(
         self, mock_chat_port, mock_command_bus,
@@ -914,6 +919,67 @@ class TestConversationLoopGuardrails:
             ).execute(_command(tool_execution))
 
         assert tool_execution.execute_tool.call_count == 6
+    def test_tool_budget_exhaustion_with_incomplete_coverage_is_review_failure(
+        self, mock_chat_port, mock_command_bus, tmp_path,
+    ) -> None:
+        target_file = tmp_path / "target.py"
+        target_file.write_text("value = True\n")
+        tool_execution = MagicMock()
+        tool_execution.execute_tool.return_value = ToolResult(
+            status="error", data=None, error="read failed",
+        )
+        tool_parses = [
+            TurnParseResult(
+                kind=TurnKind.TOOL_CALL,
+                tool_call=ToolCall(
+                    tool_name="search_codebase",
+                    arguments={"query": f"term-{index}"},
+                ),
+            )
+            for index in range(8)
+        ]
+        command = RunAgentConversationCommand(
+            system_prompt="Review the changes.",
+            repo_path=tmp_path,
+            changed_files=["target.py"],
+            coverage_files=("target.py",),
+            tool_execution=tool_execution,
+            phase_name="coverage-phase",
+            review_session="test-session",
+            model="test-model",
+        )
+        mock_chat_port.send.side_effect = [
+            *[f"tool-{index}" for index in range(8)],
+            None,
+            None,
+        ]
+        parsed_results = iter(tool_parses)
+        mock_command_bus.dispatch.side_effect = (
+            lambda command: (
+                next(parsed_results)
+                if isinstance(command, ParseReviewTurnCommand)
+                else None
+            )
+        )
+
+        with pytest.raises(ReviewCoverageExhaustedError) as error_info:
+            AgentConversationService(
+                chat_port=mock_chat_port,
+                command_bus=mock_command_bus,
+                max_turns=30,
+            ).execute(command)
+
+        error = error_info.value
+        assert not isinstance(error, LlmUnavailableError)
+        assert error.phase_name == "coverage-phase"
+        assert error.turn == 8
+        assert error.tool_calls == 8
+        assert error.missing_files == ("target.py",)
+        assert isinstance(error.cause, ReviewVerdictError)
+        assert error.__cause__ is error.cause
+        assert "coverage" in str(error).lower()
+        assert "target.py" in str(error)
+
     def test_partial_coverage_autofill_stops_at_remaining_tool_budget(
         self, mock_chat_port, mock_command_bus, tmp_path,
     ) -> None:
