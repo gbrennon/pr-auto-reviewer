@@ -6,11 +6,11 @@ from pr_auto_reviewer.domain.exceptions.max_turns_exceeded_error import (
 from pr_auto_reviewer.domain.exceptions.review_budget_exhausted_error import (
     ReviewBudgetExhaustedError,
 )
+from pr_auto_reviewer.domain.exceptions.review_verdict_error import ReviewVerdictError
 from pr_auto_reviewer.domain.value_objects.conversation_purpose import (
     ConversationPurpose,
 )
 
-from pr_auto_reviewer.domain.exceptions.review_verdict_error import ReviewVerdictError
 from ._helpers import *
 
 _CONVERSATION_LOGGER = (
@@ -99,6 +99,7 @@ class TestConversationLoopGuardrails:
         ]
         command.tool_execution.execute_tool.side_effect = [
             ToolResult(status="ok", data={"path": "first.py"}),
+            ToolResult(status="ok", data={"path": "second.py"}),
             ToolResult(status="ok", data={"path": "second.py"}),
         ]
 
@@ -782,7 +783,6 @@ class TestConversationLoopGuardrails:
             chat_port=mock_chat_port, command_bus=mock_command_bus,
             max_turns=30,
         )
-        # Budget is 8 tool calls; use 8 DISTINCT calls so none are refused.
         tool_parses = [
             TurnParseResult(
                 kind=TurnKind.TOOL_CALL,
@@ -791,9 +791,9 @@ class TestConversationLoopGuardrails:
                     arguments={"file": f"src/file_{i}.py"},
                 ),
             )
-            for i in range(8)
+            for i in range(6)
         ]
-        sends = [f"tool-{i}" for i in range(8)] + ["verdict"]
+        sends = [f"tool-{i}" for i in range(6)] + ["verdict"]
         mock_chat_port.send.side_effect = sends
         mock_command_bus.dispatch.side_effect = (
             [item for tp in tool_parses for item in (tp, None)]
@@ -803,13 +803,139 @@ class TestConversationLoopGuardrails:
         result = service.execute(_command(tool_execution))
 
         assert result.llm_verdict == "approved"
-        assert tool_execution.execute_tool.call_count == 8
+        assert tool_execution.execute_tool.call_count == 6
         final_messages = mock_chat_port.send.call_args_list[-1][0][0]
         nudge_count = sum(
             "You have explored enough. Conclude now" in message.content
             for message in final_messages
         )
         assert nudge_count == 1
+    def test_tool_calls_after_budget_nudge_abort_without_execution(
+        self, mock_chat_port, mock_command_bus,
+    ) -> None:
+        tool_execution = MagicMock()
+        tool_execution.execute_tool.return_value = ToolResult(
+            status="ok", data={"path": "src/file.py"},
+        )
+        tool_parses = [
+            TurnParseResult(
+                kind=TurnKind.TOOL_CALL,
+                tool_call=ToolCall(
+                    tool_name="search_codebase",
+                    arguments={"query": f"term-{index}"},
+                ),
+            )
+            for index in range(9)
+        ]
+        mock_chat_port.send.side_effect = [f"tool-{index}" for index in range(9)]
+        mock_command_bus.dispatch.side_effect = [
+            item for parse in tool_parses for item in (parse, None)
+        ]
+
+        with pytest.raises(
+            MaxTurnsExceededError,
+            match="without a verdict",
+        ):
+            AgentConversationService(
+                chat_port=mock_chat_port,
+                command_bus=mock_command_bus,
+                max_turns=30,
+            ).execute(_command(tool_execution))
+
+        assert tool_execution.execute_tool.call_count == 6
+    def test_partial_coverage_autofill_stops_at_remaining_tool_budget(
+        self, mock_chat_port, mock_command_bus, tmp_path,
+    ) -> None:
+        first_file = tmp_path / "first.py"
+        second_file = tmp_path / "second.py"
+        first_file.write_text("first = True\n")
+        second_file.write_text("second = True\n")
+        tool_execution = MagicMock()
+        tool_execution.execute_tool.return_value = ToolResult(
+            status="error", data=None, error="read failed",
+        )
+        search_parses = [
+            TurnParseResult(
+                kind=TurnKind.TOOL_CALL,
+                tool_call=ToolCall(
+                    tool_name="search_codebase",
+                    arguments={"query": f"term-{index}"},
+                ),
+            )
+            for index in range(6)
+        ]
+        post_demand_tool = TurnParseResult(
+            kind=TurnKind.TOOL_CALL,
+            tool_call=ToolCall(
+                tool_name="read_file",
+                arguments={"file": "third.py"},
+            ),
+        )
+        ignored_tool = TurnParseResult(
+            kind=TurnKind.TOOL_CALL,
+            tool_call=ToolCall(
+                tool_name="search_codebase",
+                arguments={"query": "ignored"},
+            ),
+        )
+        command = RunAgentConversationCommand(
+            system_prompt="Review the changes.",
+            repo_path=tmp_path,
+            changed_files=["first.py", "second.py"],
+            coverage_files=("first.py", "second.py"),
+            tool_execution=tool_execution,
+            phase_name="phase",
+            review_session="test-session",
+            model="test-model",
+        )
+        mock_chat_port.send.side_effect = [
+            *[f"search-{index}" for index in range(6)],
+            "first-verdict",
+            "post-demand-tool",
+            "ignored-tool",
+            "fallback-verdict",
+        ]
+        fallback_parse = TurnParseResult(
+            kind=TurnKind.VERDICT,
+            raw_items=[],
+            metadata={
+                "verdict": "changes_requested",
+                "reason": "Grounded partial review",
+                "summary": "Coverage remained incomplete",
+                "suggestions": [],
+                "praise": [],
+            },
+        )
+        parsed_results = iter([
+            *search_parses,
+            _verdict_parse(),
+            post_demand_tool,
+            ignored_tool,
+            fallback_parse,
+        ])
+        mock_command_bus.dispatch.side_effect = (
+            lambda command: (
+                next(parsed_results)
+                if isinstance(command, ParseReviewTurnCommand)
+                else None
+            )
+        )
+
+        result = AgentConversationService(
+            chat_port=mock_chat_port, command_bus=mock_command_bus,
+            max_turns=10,
+        ).execute(command)
+
+        assert result.llm_verdict == "changes_requested"
+        assert result.unread_changed_files == ("first.py", "second.py")
+
+        assert tool_execution.execute_tool.call_count == 9
+        assert (
+            tool_execution.execute_tool.call_args_list[-1].args[0].tool_name
+            == "read_file"
+        )
+
+
 
     def test_praise_and_suggestions_preserved_when_explore_before_verdict_reprompts(
         self, mock_chat_port, mock_command_bus,
