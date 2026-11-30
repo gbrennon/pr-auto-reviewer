@@ -164,9 +164,14 @@ class MultiPhaseReviewOrchestratorService(RunMultiPhaseReviewPort):
                 model,
                 last_failure,
             )
+            failure_detail = (
+                f" Last failure: {last_failure}"
+                if last_failure is not None
+                else ""
+            )
             raise ReviewVerdictError(
                 "All full-review attempts exhausted without a validated "
-                "review result."
+                "review result." + failure_detail
             ) from last_failure
 
         if not result.items and dropped_findings > 0:
@@ -966,7 +971,7 @@ class MultiPhaseReviewOrchestratorService(RunMultiPhaseReviewPort):
             item_text,
         ])
 
-    def _is_max_turns_exceeded(self, exc: LlmUnavailableError) -> bool:
+    def _is_max_turns_exceeded(self, exc: Exception) -> bool:
         return isinstance(exc, MaxTurnsExceededError)
 
     def _extract_repo_and_pr(self, repo_path: Path) -> tuple[str, str]:
