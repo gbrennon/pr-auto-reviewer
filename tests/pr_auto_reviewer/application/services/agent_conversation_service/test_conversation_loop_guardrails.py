@@ -12,6 +12,9 @@ from pr_auto_reviewer.domain.value_objects.conversation_purpose import (
 )
 
 from ._helpers import *
+from pr_auto_reviewer.domain.value_objects.conversation_guardrails import (
+    ConversationGuardrails,
+)
 
 _CONVERSATION_LOGGER = (
     "pr_auto_reviewer.application.services.agent_conversation_service"
@@ -709,8 +712,76 @@ class TestConversationLoopGuardrails:
             chat_port=mock_chat_port, command_bus=mock_command_bus,
             max_turns=1,
         ).execute(command)
+        assert result.llm_verdict == "approved"
+
+    def test_exhaustion_autofills_coverage_before_final_verdict(
+        self, mock_chat_port, mock_command_bus, tmp_path, monkeypatch,
+    ) -> None:
+        first_file = tmp_path / "first.py"
+        second_file = tmp_path / "second.py"
+        first_file.write_text("first = True\n")
+        second_file.write_text("second = True\n")
+        tool_execution = MagicMock()
+        tool_execution.execute_tool.side_effect = (
+            lambda tool_call: ToolResult(
+                status="ok",
+                data={
+                    "path": (
+                        tool_call.arguments.get("file", "")
+                        or "search-result"
+                    ),
+                },
+            )
+        )
+        initial_tool = TurnParseResult(
+            kind=TurnKind.TOOL_CALL,
+            tool_call=ToolCall(
+                tool_name="search_codebase",
+                arguments={"query": "first"},
+            ),
+        )
+
+        def dispatch(command):
+            if not isinstance(command, ParseReviewTurnCommand):
+                return None
+            if command.content == "initial-tool":
+                return initial_tool
+            if command.content == "final-verdict":
+                return _verdict_parse()
+            return None
+
+        mock_command_bus.dispatch.side_effect = dispatch
+        mock_chat_port.send.side_effect = ["initial-tool", "final-verdict"]
+        service = AgentConversationService(
+            chat_port=mock_chat_port,
+            command_bus=mock_command_bus,
+            max_turns=1,
+        )
+        monkeypatch.setattr(
+            service,
+            "_guardrails_for_files",
+            lambda repo_path, changed_files: ConversationGuardrails(
+                max_turns=1,
+                max_tool_calls=3,
+            ),
+        )
+        command = RunAgentConversationCommand(
+            system_prompt="Review the changes.",
+            repo_path=tmp_path,
+            changed_files=["first.py", "second.py"],
+            tool_execution=tool_execution,
+            phase_name="phase",
+            review_session="test-session",
+            model="test-model",
+        )
+
+        result = service.execute(command)
 
         assert result.llm_verdict == "approved"
+        assert result.read_file_paths == ("first.py", "second.py")
+        assert tool_execution.execute_tool.call_count == 3
+
+
 
     def test_exhaustion_without_full_coverage_rejects_final_verdict(
         self, mock_chat_port, mock_command_bus,
