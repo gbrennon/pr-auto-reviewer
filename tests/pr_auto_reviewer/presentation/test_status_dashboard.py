@@ -400,7 +400,7 @@ class TestStatusDashboard:
 
             await pilot.press("g")
             assert isinstance(pilot.app.screen, RepositoriesScreen)
-            assert "github: acme/widget" in str(
+            assert "github:acme/widget" in str(
                 pilot.app.screen.query_one("#allowed-repositories").render()
             )
             await pilot.press("q")

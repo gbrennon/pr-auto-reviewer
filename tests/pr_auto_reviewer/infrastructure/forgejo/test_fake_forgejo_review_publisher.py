@@ -17,6 +17,7 @@ class TestFakeForgejoReviewPublisher:
 
         # Create a minimal CodeReview for testing
         review = CodeReview(
+            items=[],
             verdict=ReviewVerdict.APPROVED,
             reason="test reason",
             summary="test summary",

@@ -63,6 +63,7 @@ class TestSuggestionScopeFallback:
             id="fileless",
         )
         review = CodeReview(
+            items=[],
             verdict=ReviewVerdict.APPROVED,
             reason="Review completed.",
             summary="No blocking findings.",

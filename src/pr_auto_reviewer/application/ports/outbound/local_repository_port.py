@@ -19,8 +19,13 @@ class LocalRepositoryPort(Protocol):
         """The path of the most recent clone, or None."""
         ...
 
-    def clone(self, pr_id: PullRequestId, clone_url: str) -> Path:
-        """Clone the repository and fetch the PR ref. Idempotent.
+    def clone(
+        self,
+        pr_id: PullRequestId,
+        clone_url: str,
+        head_sha: str | None = None,
+    ) -> Path:
+        """Clone the repository and prepare the requested PR head when provided.
 
         Returns the path to the cloned repository.
         """

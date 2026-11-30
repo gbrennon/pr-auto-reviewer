@@ -1057,6 +1057,7 @@ class TestReviewPullRequestService:
             description="Consider a clearer name",
         )
         prior_review = CodeReview(
+            items=[],
             verdict=ReviewVerdict.APPROVED,
             suggestions=[prior_suggestion],
             summary="Looks good",

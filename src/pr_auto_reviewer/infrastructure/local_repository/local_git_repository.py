@@ -92,7 +92,12 @@ class LocalGitRepository(LocalRepositoryPort):
                 env["GIT_CREDENTIAL_PASSWORD"] = self._credentials.secret
         return env
 
-    def clone(self, pr_id: PullRequestId, clone_url: str) -> Path:
+    def clone(
+        self,
+        pr_id: PullRequestId,
+        clone_url: str,
+        head_sha: str | None = None,
+    ) -> Path:
         dir_name = f"{pr_id.repository.replace('/', '_')}_{pr_id.number}"
         dest = self._temp_base_dir / dir_name
         remote_host = RemoteHostBackoff.host_from_url(clone_url)
@@ -141,6 +146,7 @@ class LocalGitRepository(LocalRepositoryPort):
                 ) from exc
             self._remote_host_backoff.record_success(remote_host)
 
+        self._pr_refs.pop(dest, None)
         pr_ref = f"pull/{pr_id.number}/head"
         pr_branch = f"pr-{pr_id.number}"
         self._remote_host_backoff.before_operation(remote_host)
@@ -155,28 +161,44 @@ class LocalGitRepository(LocalRepositoryPort):
             self._remote_host_backoff.record_failure(remote_host)
             logger.warning(
                 "Could not fetch PR ref %s — PR may be from a fork. "
-                "Falling back to diff against origin/HEAD.",
+                "Preparing the requested head SHA.",
                 pr_ref,
             )
+            if head_sha is not None:
+                self._activate_requested_head(dest, head_sha)
         except RuntimeError:
             logger.warning(
                 "Could not fetch PR ref %s — PR may be from a fork. "
-                "Falling back to diff against origin/HEAD.",
+                "Preparing the requested head SHA.",
                 pr_ref,
             )
+            if head_sha is not None:
+                self._activate_requested_head(dest, head_sha)
         else:
             self._remote_host_backoff.record_success(remote_host)
-            self._pr_refs[dest] = pr_branch
-            try:
-                self._run_git(dest, "checkout", pr_branch)
-            except RuntimeError:
-                logger.warning(
-                    "Could not fetch PR ref %s — PR may be from a fork. "
-                    "Falling back to diff against origin/HEAD.",
-                    pr_ref,
-                )
+            if head_sha is None:
+                self._pr_refs[dest] = pr_branch
+                try:
+                    self._run_git(dest, "checkout", pr_branch)
+                except RuntimeError:
+                    logger.warning(
+                        "Could not checkout PR ref %s.",
+                        pr_ref,
+                    )
+                    self._pr_refs.pop(dest, None)
+            else:
+                self._activate_requested_head(dest, head_sha)
         self._last_clone_path = dest
         return dest
+
+    def _activate_requested_head(self, repo_path: Path, head_sha: str) -> None:
+        try:
+            self._run_git(repo_path, "checkout", "--detach", head_sha)
+        except RuntimeError as exc:
+            raise RepositoryFetchError(
+                f"Could not checkout requested PR head {head_sha}: {exc}"
+            ) from exc
+        self._pr_refs[repo_path] = head_sha
 
     def remove(self, repo_path: Path) -> None:
         self._pr_refs.pop(repo_path, None)
