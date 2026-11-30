@@ -15,6 +15,11 @@ from pr_auto_reviewer.presentation.polling_daemon import PollingDaemonConfig
 from pr_auto_reviewer.domain.value_objects.review_execution_result import (
     ReviewExecutionResult,
 )
+from tests.e2e.vcr_matchers import ChatRequestRoleMatcher
+
+def pytest_recording_configure(config: Any, vcr: Any) -> None:
+    vcr.register_matcher("chat_role", ChatRequestRoleMatcher.matches)
+
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 
