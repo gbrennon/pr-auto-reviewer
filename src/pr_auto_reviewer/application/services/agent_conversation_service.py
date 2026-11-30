@@ -34,12 +34,11 @@ from pr_auto_reviewer.domain.exceptions.llm_unavailable_error import (
 from pr_auto_reviewer.domain.exceptions.max_turns_exceeded_error import (
     MaxTurnsExceededError,
 )
-from pr_auto_reviewer.domain.exceptions.review_coverage_exhausted_error import (
-    ReviewCoverageExhaustedError,
-)
-
 from pr_auto_reviewer.domain.exceptions.review_budget_exhausted_error import (
     ReviewBudgetExhaustedError,
+)
+from pr_auto_reviewer.domain.exceptions.review_coverage_exhausted_error import (
+    ReviewCoverageExhaustedError,
 )
 from pr_auto_reviewer.domain.exceptions.review_verdict_error import (
     ReviewVerdictError,
