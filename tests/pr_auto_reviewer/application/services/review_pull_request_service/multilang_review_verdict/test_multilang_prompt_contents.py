@@ -27,7 +27,7 @@ class TestMultilangPromptContents:
         correct file_paths and file content keyword."""
         _, ctx_factory = _run_review(
             diff_name,
-            CodeReview(verdict=ReviewVerdict.APPROVED, reason="test reason", summary="test summary", model_used="test model"),
+            CodeReview(items=[], verdict=ReviewVerdict.APPROVED, reason="test reason", summary="test summary", model_used="test model"),
             file_path,
             file_content=keyword,
         )

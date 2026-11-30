@@ -126,6 +126,7 @@ class TestReviewBodyRendererFields:
 
     def test_renders_numeric_suggestion_id_as_literal_text(self) -> None:
         review = CodeReview(
+            items=[],
             verdict=ReviewVerdict.APPROVED,
             reason="Review reason",
             summary="Review summary",

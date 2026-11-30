@@ -6,7 +6,7 @@ import json
 import logging
 import re
 import tempfile
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -34,11 +34,11 @@ from pr_auto_reviewer.domain.exceptions.llm_unavailable_error import (
 from pr_auto_reviewer.domain.exceptions.max_turns_exceeded_error import (
     MaxTurnsExceededError,
 )
-from pr_auto_reviewer.domain.exceptions.review_verdict_error import (
-    ReviewVerdictError,
-)
 from pr_auto_reviewer.domain.exceptions.review_budget_exhausted_error import (
     ReviewBudgetExhaustedError,
+)
+from pr_auto_reviewer.domain.exceptions.review_verdict_error import (
+    ReviewVerdictError,
 )
 from pr_auto_reviewer.domain.messages.commands.parse_review_turn_command import (
     ParseReviewTurnCommand,
@@ -58,6 +58,11 @@ from pr_auto_reviewer.domain.services.review_item_factory import (
 from pr_auto_reviewer.domain.services.suggestion_scope_policy import (
     SuggestionScopePolicy,
 )
+from pr_auto_reviewer.domain.value_objects.advisor_turn_evidence import (
+    EMPTY_TEXT,
+    AdvisorEvidenceKey,
+    AdvisorTurnEvidence,
+)
 from pr_auto_reviewer.domain.value_objects.conversation_decision import (
     ConversationDecision,
 )
@@ -67,20 +72,15 @@ from pr_auto_reviewer.domain.value_objects.conversation_guardrails import (
 from pr_auto_reviewer.domain.value_objects.conversation_message import (
     ConversationMessage,
 )
-from pr_auto_reviewer.domain.value_objects.advisor_turn_evidence import (
-    AdvisorEvidenceKey,
-    AdvisorTurnEvidence,
-    EMPTY_TEXT,
-)
 from pr_auto_reviewer.domain.value_objects.conversation_purpose import (
     ConversationPurpose,
 )
 from pr_auto_reviewer.domain.value_objects.phase_result import PhaseResult
 from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
 from pr_auto_reviewer.domain.value_objects.sub_agent_grade import SubAgentGrade
-from pr_auto_reviewer.domain.value_objects.turn_kind import TurnKind
 from pr_auto_reviewer.domain.value_objects.tool_call import ToolCall
 from pr_auto_reviewer.domain.value_objects.tool_result import ToolResult
+from pr_auto_reviewer.domain.value_objects.turn_kind import TurnKind
 from pr_auto_reviewer.domain.value_objects.turn_parse_result import TurnParseResult
 from pr_auto_reviewer.infrastructure.templates.conversation_renderers import (
     AdvisorBlockMessageRenderer,
@@ -101,8 +101,8 @@ _MIN_READ_FILE_REPLAY_FILES = 2
 _MAX_COVERAGE_FILES = 15
 
 
-from .final_verdict_context import _FinalVerdictContext
 from .conversation_loop_state import _ConversationLoopState
+from .final_verdict_context import _FinalVerdictContext
 
 
 class AgentConversationService(RunAgentConversationPort):
@@ -288,10 +288,13 @@ class AgentConversationService(RunAgentConversationPort):
         read_file_paths: set[str],
         messages: list[ConversationMessage],
         guardrails: ConversationGuardrails,
+        reserve_coverage: bool = False,
     ) -> tuple[ConversationGuardrails, int]:
-        """Read missing coverage targets within the remaining tool budget."""
-        available_calls = max(
-            0, guardrails.max_tool_calls - guardrails.tool_calls,
+        """Read missing coverage targets within the available budget."""
+        available_calls = (
+            len(missing_files)
+            if reserve_coverage
+            else max(0, guardrails.max_tool_calls - guardrails.tool_calls)
         )
         read_file_count = 0
         for missing_file in missing_files[:available_calls]:
@@ -340,6 +343,36 @@ class AgentConversationService(RunAgentConversationPort):
             "\nThe following changed files are still unread. Use read_file "
             "on each before concluding:\n" + files
         )
+
+    def _autofill_remaining_coverage(
+        self,
+        state: _ConversationLoopState,
+        tool_execution: Any,
+        repo_path: Path,
+        readable_changed_files: tuple[str, ...],
+        readable_coverage_files: tuple[str, ...],
+    ) -> None:
+        """Reserve final coverage reads before the verdict fallback."""
+        if state.coverage_autofill_attempted:
+            return
+        state.coverage_autofill_attempted = True
+
+        missing_files = sorted(
+            set(readable_coverage_files) - state.read_file_paths
+        )
+        if not missing_files:
+            return
+        state.guardrails, autofill_reads = self._autofill_coverage_targets(
+            missing_files,
+            tool_execution,
+            repo_path,
+            readable_changed_files,
+            state.read_file_paths,
+            state.messages,
+            state.guardrails,
+            reserve_coverage=True,
+        )
+        state.read_file_count += autofill_reads
 
     def _find_mentioned_file(
         self, text: str, changed_files: list[str]
@@ -572,6 +605,14 @@ class AgentConversationService(RunAgentConversationPort):
             if not should_continue:
                 break
 
+        self._autofill_remaining_coverage(
+            state,
+            tool_execution,
+            repo_path,
+            readable_changed_files,
+            readable_coverage_files,
+        )
+
         forced_result = self._attempt_final_verdict(
             state.messages, state.guardrails,
             _FinalVerdictContext(
@@ -768,9 +809,13 @@ class AgentConversationService(RunAgentConversationPort):
         state: _ConversationLoopState,
         call_key: tuple[str, str],
         tool_call: ToolCall,
+        changed_file_count: int,
     ) -> bool:
         """Append a cached read result when a replay is not allowed."""
-        if tool_call.tool_name != "read_file":
+        if (
+            tool_call.tool_name != "read_file"
+            or changed_file_count < _MIN_READ_FILE_REPLAY_FILES
+        ):
             return False
         cached_result = state.read_file_results.get(call_key)
         if cached_result is None:
@@ -792,9 +837,12 @@ class AgentConversationService(RunAgentConversationPort):
         state: _ConversationLoopState,
         call_key: tuple[str, str],
         tool_call: ToolCall,
+        changed_file_count: int,
     ) -> bool:
         """Refuse an unproductive repeated tool call."""
-        if self._append_cached_tool_result(state, call_key, tool_call):
+        if self._append_cached_tool_result(
+            state, call_key, tool_call, changed_file_count,
+        ):
             return True
         state.repeated_tool_call_streak += 1
         logger.debug(
@@ -866,7 +914,7 @@ class AgentConversationService(RunAgentConversationPort):
         )
         if call_key in state.seen_tool_calls and not allow_read_file_replay:
             return self._handle_repeated_tool_call(
-                state, call_key, tool_call,
+                state, call_key, tool_call, changed_file_count,
             )
         if state.verdict_nudged:
             logger.warning(
@@ -1081,70 +1129,70 @@ class AgentConversationService(RunAgentConversationPort):
         context: _FinalVerdictContext,
         purpose: ConversationPurpose,
     ) -> PhaseResult | None:
-        """Request one tool-free verdict as a last resort after exhaustion.
+        """Request a tool-free verdict as a last resort after exhaustion.
 
         The turn budget is spent and no verdict was accepted in-loop. Ask
-        once for a verdict-only response after the phase exhausts its turn
+        twice for a verdict-only response after the phase exhausts its turn
         budget. Incomplete coverage may produce findings, but cannot produce
         an approval.
         """
         if guardrails.tool_calls <= 0:
             return None
-        compact_messages = [
-            *messages[:2],
-            ConversationMessage(
-                role="user",
-                content=(
-                    "The review turn budget is exhausted. You inspected these "
-                    f"files: {', '.join(sorted(context.read_file_paths))}. "
-                    "Do not call tools. Respond with only final review JSON. "
-                    "Use changes_requested only for grounded items from "
-                    "inspected files. Use approved only when coverage is "
-                    "complete and no issues remain. Do not use commented."
-                ),
+        original_system = messages[0].content if messages else ""
+        final_system = ConversationMessage(
+            role="system",
+            content=(
+                f"{original_system}\n\nFinal verdict mode: do not call tools "
+                "or describe tool calls. Respond only with the final review "
+                "JSON object."
             ),
-        ]
-        messages.append(compact_messages[-1])
-        try:
-            final_content = self._chat_port.send(
-                compact_messages,
-                purpose=purpose,
-                session_id=self._budget_session_id(
-                    context.review_session, context.phase_name, purpose,
-                ),
-            )
-        except (StopIteration, LlmUnavailableError) as error:
-            logger.debug("Final verdict attempt failed: %s", error)
-            return None
-        if not final_content:
-            retry_messages = [
-                compact_messages[0],
-                ConversationMessage(
-                    role="user",
-                    content=(
-                        "Return only one JSON object with verdict, reason, "
-                        "summary, items, suggestions, and praise. Use "
-                        "changes_requested only for verified issues."
-                    ),
-                ),
+        )
+        final_prompts = (
+            (
+                "The review turn budget is exhausted. You inspected these "
+                f"files: {', '.join(sorted(context.read_file_paths))}. "
+                "Do not call tools. Respond with only final review JSON. "
+                "Use changes_requested only for grounded items from "
+                "inspected files. Use approved only when coverage is "
+                "complete and no issues remain. Do not use commented."
+            ),
+            (
+                "The previous response was not a verdict. Return exactly one "
+                "JSON object with verdict, reason, summary, items, "
+                "suggestions, and praise. Do not call tools."
+            ),
+        )
+        final_content: str | None = None
+        final_parsed: TurnParseResult | None = None
+        for prompt in final_prompts:
+            request_messages = [
+                final_system,
+                *messages[1:2],
+                ConversationMessage(role="user", content=prompt),
             ]
+            messages.append(request_messages[-1])
             try:
-                final_content = self._chat_port.send(
-                    retry_messages,
+                content = self._chat_port.send(
+                    request_messages,
                     purpose=purpose,
                     session_id=self._budget_session_id(
                         context.review_session, context.phase_name, purpose,
                     ),
                 )
             except (StopIteration, LlmUnavailableError) as error:
-                logger.debug("Final verdict retry failed: %s", error)
+                logger.debug("Final verdict attempt failed: %s", error)
                 return None
-        if not final_content:
-            return None
-        final_parsed = self._command_bus.dispatch(
-            ParseReviewTurnCommand(content=final_content)
-        )
-        if final_parsed.kind is not TurnKind.VERDICT:
+            if not content:
+                continue
+            parsed = self._command_bus.dispatch(
+                ParseReviewTurnCommand(content=content)
+            )
+            if parsed is not None and parsed.kind is TurnKind.VERDICT:
+                final_content = content
+                final_parsed = parsed
+                break
+            logger.debug("Final verdict response was not a verdict")
+        if final_content is None or final_parsed is None:
             return None
         verdict = (final_parsed.metadata or {}).get("verdict")
         coverage_complete = self._coverage_complete(
