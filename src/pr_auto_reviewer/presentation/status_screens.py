@@ -77,7 +77,17 @@ class ActiveReviewScreen(SnapshotDetailScreen):
             self.query_one("#active-review", Static).update("No active review")
             return
         phase = review.phase_name or "starting"
-        agent = review.subagent_role or "unassigned"
+        phase_progress = (
+            f"{review.phase_index}/{review.total_phases}"
+            if review.total_phases > 0
+            else "starting"
+        )
+        agent = review.subagent_role or "starting"
+        turn_progress = (
+            f"{review.current_turn}/{review.max_turns}"
+            if review.max_turns > 0
+            else "starting"
+        )
         latest_action = review.last_tool_call or "unavailable"
         if review.last_tool_args:
             latest_action = f"{latest_action} {review.last_tool_args}"
@@ -86,9 +96,9 @@ class ActiveReviewScreen(SnapshotDetailScreen):
             f"Pull request: #{review.pr_number} {review.pr_title}\n"
             f"Head SHA: {review.head_sha}\n"
             f"Started: {review.started_at}\n"
-            f"Phase: {phase} ({review.phase_index}/{review.total_phases})\n"
+            f"Phase: {phase} ({phase_progress})\n"
             f"Agent: {agent}\n"
-            f"Turn: {review.current_turn}/{review.max_turns}\n"
+            f"Turn: {turn_progress}\n"
             f"Latest action: {latest_action}"
         )
         self.query_one("#active-review", Static).update(details)
