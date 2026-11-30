@@ -113,6 +113,7 @@ class TestConversationLoopGuardrails:
             "verdict", "tool", "accepted",
         ]
         mock_command_bus.dispatch.side_effect = [
+            None,
             _verdict_parse(), None,
             _tool_parse(), None,
             _verdict_parse(), None, None,
@@ -159,6 +160,7 @@ class TestConversationLoopGuardrails:
             "first tool", "verdict", "second tool", "verdict", None,
         ]
         mock_command_bus.dispatch.side_effect = [
+            None,
             TurnParseResult(kind=TurnKind.TOOL_CALL, tool_call=first_tool),
             None,
             _verdict_parse(),
@@ -211,6 +213,7 @@ class TestConversationLoopGuardrails:
         )
         mock_chat_port.send.side_effect = ["first tool", "verdict", None]
         mock_command_bus.dispatch.side_effect = [
+            None,
             TurnParseResult(kind=TurnKind.TOOL_CALL, tool_call=first_tool),
             None,
             _verdict_parse(),
@@ -237,6 +240,7 @@ class TestConversationLoopGuardrails:
             "verdict", "verdict", "verdict",
         ]
         mock_command_bus.dispatch.side_effect = [
+            None,
             _verdict_parse(), None,
             _verdict_parse(), None,
             _verdict_parse(), None,
@@ -257,6 +261,7 @@ class TestConversationLoopGuardrails:
     ) -> None:
         mock_chat_port.send.side_effect = ["tool", "verdict"]
         mock_command_bus.dispatch.side_effect = [
+            None,
             _tool_parse(),
             None,
             _verdict_parse(),
@@ -435,6 +440,7 @@ class TestConversationLoopGuardrails:
             "", "tool", "verdict",
         ]
         mock_command_bus.dispatch.side_effect = [
+            None,
             _tool_parse(), None,
             _verdict_parse(), None, None,
         ]
@@ -455,6 +461,7 @@ class TestConversationLoopGuardrails:
             "not json", "tool", "verdict",
         ]
         mock_command_bus.dispatch.side_effect = [
+            None,
             _verdict_parse(), None,
             _tool_parse(), None,
             _verdict_parse(), None, None,
@@ -478,6 +485,7 @@ class TestConversationLoopGuardrails:
             "tool_call", None, _verdict_parse(),
         ]
         mock_command_bus.dispatch.side_effect = [
+            None,
             _tool_parse(),
             None,
             _verdict_parse(),
@@ -638,6 +646,7 @@ class TestConversationLoopGuardrails:
             "first", "second", "third",
         ]
         mock_command_bus.dispatch.side_effect = [
+            None,
             repeated_parse,
             None,
             repeated_parse,
@@ -681,6 +690,7 @@ class TestConversationLoopGuardrails:
             "first", "second", "third", "fourth",
         ]
         mock_command_bus.dispatch.side_effect = [
+            None,
             repeated_parse, None,
             repeated_parse, None,
             repeated_parse, None,
@@ -714,6 +724,7 @@ class TestConversationLoopGuardrails:
             "first", "second", "third", "fourth", "verdict",
         ]
         mock_command_bus.dispatch.side_effect = [
+            None,
             repeated_parse, None,
             repeated_parse, None,
             repeated_parse, None,
@@ -972,9 +983,10 @@ class TestConversationLoopGuardrails:
             for index in range(9)
         ]
         mock_chat_port.send.side_effect = [f"tool-{index}" for index in range(9)]
-        mock_command_bus.dispatch.side_effect = [
-            item for parse in tool_parses for item in (parse, None)
-        ]
+        mock_command_bus.dispatch.side_effect = (
+            [None]
+            + [item for parse in tool_parses for item in (parse, None)]
+        )
 
         with pytest.raises(
             MaxTurnsExceededError,
@@ -1189,6 +1201,7 @@ class TestConversationLoopGuardrails:
             "verdict-early", "tool-call", "verdict-final",
         ]
         mock_command_bus.dispatch.side_effect = [
+            None,
             early_verdict, None,
             tool_parse, None,
             final_verdict, None, None,
@@ -1245,6 +1258,7 @@ class TestConversationLoopGuardrails:
             "tool-call", "verdict", "suggestions-and-praise",
         ]
         mock_command_bus.dispatch.side_effect = [
+            None,
             tool_parse, None,
             verdict_parse, None,
             suggestions_praise_parse,
