@@ -78,6 +78,10 @@ from pr_auto_reviewer.presentation.ports.config_reloader_port import (
 logger = logging.getLogger(__name__)
 COMMAND_LOOKBACK_DAYS = 7
 _LLM_FAILURE_COOLDOWN_SECONDS = 300
+_MAX_EXCEPTION_CAUSE_DEPTH = 3
+_MAX_EXCEPTION_MESSAGE_LENGTH = 240
+
+
 
 
 class PollingDaemon:
@@ -347,8 +351,20 @@ class PollingDaemon:
 
     @staticmethod
     def _exception_message(error: BaseException) -> str:
-        message = str(error)
-        return message or type(error).__name__
+        parts: list[str] = []
+        seen: set[int] = set()
+        current: BaseException | None = error
+        for _ in range(_MAX_EXCEPTION_CAUSE_DEPTH):
+            if current is None or id(current) in seen:
+                break
+            seen.add(id(current))
+            detail = type(current).__name__
+            message = str(current).strip()
+            if message:
+                detail = f"{detail}: {message[:_MAX_EXCEPTION_MESSAGE_LENGTH]}"
+            parts.append(detail)
+            current = current.__cause__ or current.__context__
+        return "; caused by ".join(parts)
 
     def _qualified_pr_identity(self, pr: OpenPullRequest) -> str:
         repository = pr.pr_id.repository
