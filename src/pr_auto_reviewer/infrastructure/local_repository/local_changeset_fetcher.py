@@ -39,7 +39,11 @@ class LocalChangesetFetcher(ChangesetFetcherPort):
             clone_url, pr_id,
         )
 
-        repo_path = self._local_repo.clone(pr_id, clone_url)
+        repo_path = self._local_repo.clone(
+            pr_id,
+            clone_url,
+            head_sha=str(sha),
+        )
         pr_head_ref = str(sha)
         base_sha = self._local_repo.resolve_base_sha(repo_path, pr_id.number)
 
