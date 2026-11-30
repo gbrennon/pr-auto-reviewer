@@ -52,11 +52,11 @@ from pr_auto_reviewer.domain.messages.commands.run_agent_conversation_command im
 from pr_auto_reviewer.domain.messages.events.conversation_completed_event import (
     ConversationCompletedEvent,
 )
-from pr_auto_reviewer.domain.messages.events.review_turn_parsed_event import (
-    ReviewTurnParsedEvent,
-)
 from pr_auto_reviewer.domain.messages.events.review_phase_started_event import (
     ReviewPhaseStartedEvent,
+)
+from pr_auto_reviewer.domain.messages.events.review_turn_parsed_event import (
+    ReviewTurnParsedEvent,
 )
 from pr_auto_reviewer.domain.services.review_item_factory import (
     ReviewItemFactory,
