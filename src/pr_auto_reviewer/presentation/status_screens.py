@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import ClassVar
 
 from textual.app import ComposeResult
 from textual.binding import Binding
@@ -25,7 +26,7 @@ class SnapshotDetailScreen(NavigationScreen):
     .detail-panel { border: round $accent; margin: 1; padding: 1; height: auto; }
     #error { color: $error; margin: 1; }
     """
-    BINDINGS = [
+    BINDINGS: ClassVar[list[Binding]] = [
         Binding("q", "back", "Back", priority=True),
         Binding("escape", "back", "Back", priority=True),
     ]
@@ -56,7 +57,7 @@ class SnapshotDetailScreen(NavigationScreen):
         try:
             self._render_snapshot(self._status_provider())
             self.query_one("#error", Static).update("")
-        except Exception as error:
+        except (OSError, RuntimeError, TypeError, ValueError) as error:
             self.query_one("#error", Static).update(f"Error: {error}")
 
     def _render_snapshot(self, snapshot: DaemonStatusSnapshot) -> None:
