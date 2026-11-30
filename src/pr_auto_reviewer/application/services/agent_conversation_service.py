@@ -52,6 +52,9 @@ from pr_auto_reviewer.domain.messages.commands.run_agent_conversation_command im
 from pr_auto_reviewer.domain.messages.events.conversation_completed_event import (
     ConversationCompletedEvent,
 )
+from pr_auto_reviewer.domain.messages.events.review_phase_started_event import (
+    ReviewPhaseStartedEvent,
+)
 from pr_auto_reviewer.domain.messages.events.review_turn_parsed_event import (
     ReviewTurnParsedEvent,
 )
@@ -159,6 +162,9 @@ class AgentConversationService(RunAgentConversationPort):
             coverage_files=command.coverage_files,
             tool_execution=command.tool_execution,
             phase_name=command.phase_name,
+            phase_index=command.phase_index,
+            total_phases=command.total_phases,
+            subagent_role=command.subagent_role,
             review_session=command.review_session,
             existing_item_ids=command.existing_item_ids,
             purpose=command.purpose,
@@ -541,6 +547,9 @@ class AgentConversationService(RunAgentConversationPort):
         review_session: str,
         model: str,
         phase_name: str = "",
+        phase_index: int = 0,
+        total_phases: int = 0,
+        subagent_role: str = "",
         existing_item_ids: frozenset[str] = frozenset(),
         purpose: ConversationPurpose = ConversationPurpose.REVIEWER_PHASE,
     ) -> PhaseResult:
@@ -567,6 +576,13 @@ class AgentConversationService(RunAgentConversationPort):
             changed_files if coverage_files is None else list(coverage_files)
         )
         guardrails = self._guardrails_for_files(repo_path, coverage_targets)
+        self._publish(ReviewPhaseStartedEvent(
+            phase_name=phase_name,
+            phase_index=phase_index,
+            total_phases=total_phases,
+            subagent_role=subagent_role,
+            max_turns=guardrails.max_turns,
+        ))
         messages[1] = self._initial_message.render(
             file_listing=file_listing,
             repo_path=repo_path,

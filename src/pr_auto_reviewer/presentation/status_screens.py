@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import ClassVar
 
 from textual.app import ComposeResult
 from textual.binding import Binding
@@ -25,7 +26,7 @@ class SnapshotDetailScreen(NavigationScreen):
     .detail-panel { border: round $accent; margin: 1; padding: 1; height: auto; }
     #error { color: $error; margin: 1; }
     """
-    BINDINGS = [
+    BINDINGS: ClassVar[list[Binding]] = [
         Binding("q", "back", "Back", priority=True),
         Binding("escape", "back", "Back", priority=True),
     ]
@@ -56,7 +57,7 @@ class SnapshotDetailScreen(NavigationScreen):
         try:
             self._render_snapshot(self._status_provider())
             self.query_one("#error", Static).update("")
-        except Exception as error:
+        except (OSError, RuntimeError, TypeError, ValueError) as error:
             self.query_one("#error", Static).update(f"Error: {error}")
 
     def _render_snapshot(self, snapshot: DaemonStatusSnapshot) -> None:
@@ -77,7 +78,17 @@ class ActiveReviewScreen(SnapshotDetailScreen):
             self.query_one("#active-review", Static).update("No active review")
             return
         phase = review.phase_name or "starting"
-        agent = review.subagent_role or "unassigned"
+        phase_progress = (
+            f"{review.phase_index}/{review.total_phases}"
+            if review.total_phases > 0
+            else "starting"
+        )
+        agent = review.subagent_role or "starting"
+        turn_progress = (
+            f"{review.current_turn}/{review.max_turns}"
+            if review.max_turns > 0
+            else "starting"
+        )
         latest_action = review.last_tool_call or "unavailable"
         if review.last_tool_args:
             latest_action = f"{latest_action} {review.last_tool_args}"
@@ -86,9 +97,9 @@ class ActiveReviewScreen(SnapshotDetailScreen):
             f"Pull request: #{review.pr_number} {review.pr_title}\n"
             f"Head SHA: {review.head_sha}\n"
             f"Started: {review.started_at}\n"
-            f"Phase: {phase} ({review.phase_index}/{review.total_phases})\n"
+            f"Phase: {phase} ({phase_progress})\n"
             f"Agent: {agent}\n"
-            f"Turn: {review.current_turn}/{review.max_turns}\n"
+            f"Turn: {turn_progress}\n"
             f"Latest action: {latest_action}"
         )
         self.query_one("#active-review", Static).update(details)

@@ -24,8 +24,8 @@ from pr_auto_reviewer.domain.value_objects.daemon_runtime_status import (
 )
 from pr_auto_reviewer.domain.value_objects.daemon_state import DaemonState
 from pr_auto_reviewer.presentation.cli.settings_cli import SettingsSnapshot
-from pr_auto_reviewer.presentation.navigation import NavigationMode
 from pr_auto_reviewer.presentation.general_settings_screen import GeneralSettingsScreen
+from pr_auto_reviewer.presentation.navigation import NavigationMode
 from pr_auto_reviewer.presentation.settings_models import RepositoryCredentialStatus
 from pr_auto_reviewer.presentation.status_dashboard import StatusDashboard
 from pr_auto_reviewer.presentation.status_screens import (
@@ -394,9 +394,10 @@ class TestStatusDashboard:
             active_review = str(pilot.app.screen.query_one("#active-review").render())
             assert "github:acme/widget" in active_review
             assert "#7" in active_review
-            assert "security" in active_review
+            assert "Phase: Review (2/4)" in active_review
+            assert "Agent: security" in active_review
+            assert "Turn: 3/8" in active_review
             assert "git diff" in active_review
-            await pilot.press("q")
 
             await pilot.press("g")
             assert isinstance(pilot.app.screen, RepositoriesScreen)
@@ -411,6 +412,38 @@ class TestStatusDashboard:
             assert "reviewer" in capabilities
             assert "17s" in capabilities
             await pilot.press("q")
+
+    @pytest.mark.asyncio
+    async def test_shows_starting_progress_before_phase_event(self) -> None:
+        review = ActiveReviewProgress(
+            repository="forgejo:acme/widget",
+            pr_number=8,
+            pr_title="Start review",
+            head_sha="def456",
+            started_at="2026-11-30T10:00:00Z",
+        )
+        status = DaemonRuntimeStatus(
+            pid=1235,
+            daemon_mode=True,
+            state=DaemonState.REVIEWING,
+            updated_at="2026-11-30T10:00:01Z",
+            poll_interval_seconds=30,
+            allowed_repositories=("forgejo:acme/widget",),
+            current_review=review,
+        )
+        snapshot = DaemonStatusSnapshot(
+            runtime_status=status,
+            daemon_alive=True,
+            allowed_repositories=status.allowed_repositories,
+            capabilities=(),
+        )
+
+        async with StatusDashboard(lambda: snapshot).run_test() as pilot:
+            await pilot.press("i")
+            active_review = str(pilot.app.screen.query_one("#active-review").render())
+            assert "Phase: starting (starting)" in active_review
+            assert "Agent: starting" in active_review
+            assert "Turn: starting" in active_review
 
     @pytest.mark.asyncio
     async def test_dashboard_panels_render_at_constrained_size(self) -> None:
