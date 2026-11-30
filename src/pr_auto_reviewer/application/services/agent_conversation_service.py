@@ -37,6 +37,9 @@ from pr_auto_reviewer.domain.exceptions.max_turns_exceeded_error import (
 from pr_auto_reviewer.domain.exceptions.review_budget_exhausted_error import (
     ReviewBudgetExhaustedError,
 )
+from pr_auto_reviewer.domain.exceptions.review_coverage_exhausted_error import (
+    ReviewCoverageExhaustedError,
+)
 from pr_auto_reviewer.domain.exceptions.review_verdict_error import (
     ReviewVerdictError,
 )
@@ -343,6 +346,16 @@ class AgentConversationService(RunAgentConversationPort):
             "\nThe following changed files are still unread. Use read_file "
             "on each before concluding:\n" + files
         )
+    @staticmethod
+    def _missing_coverage_files(
+        readable_coverage_files: tuple[str, ...],
+        read_file_paths: set[str],
+    ) -> tuple[str, ...]:
+        """Return readable coverage targets that were not successfully read."""
+        return tuple(sorted(
+            set(readable_coverage_files) - read_file_paths
+        ))
+
 
     def _autofill_remaining_coverage(
         self,
@@ -534,8 +547,9 @@ class AgentConversationService(RunAgentConversationPort):
         """Run a single-phase multi-turn conversation.
 
         Raises:
-            LlmUnavailableError: If the conversation exhausts all turns
-                without reaching a verdict.
+            MaxTurnsExceededError: If the turn limit ends without a verdict.
+            ReviewCoverageExhaustedError: If exploration ends with unread
+                required coverage files.
         """
         file_listing = (
             "\n  - ".join(changed_files) if changed_files else "(none)"
@@ -613,7 +627,7 @@ class AgentConversationService(RunAgentConversationPort):
             readable_coverage_files,
         )
 
-        forced_result = self._attempt_final_verdict(
+        forced_result, final_error = self._attempt_final_verdict(
             state.messages, state.guardrails,
             _FinalVerdictContext(
                 phase_name=phase_name,
@@ -634,6 +648,22 @@ class AgentConversationService(RunAgentConversationPort):
         )
         if forced_result is not None:
             return forced_result
+
+        missing_files = self._missing_coverage_files(
+            readable_coverage_files, state.read_file_paths,
+        )
+        if state.verdict_nudged and missing_files:
+            cause = final_error or ReviewVerdictError(
+                "No valid final verdict was produced after the "
+                "exploration budget was exhausted."
+            )
+            raise ReviewCoverageExhaustedError(
+                phase_name=phase_name,
+                turn=state.guardrails.turn,
+                tool_calls=state.guardrails.tool_calls,
+                missing_files=missing_files,
+                cause=cause,
+            ) from cause
 
         self._log_conversation(
             phase_name, state.messages, state.guardrails.turn, None,
@@ -1128,7 +1158,7 @@ class AgentConversationService(RunAgentConversationPort):
         guardrails: ConversationGuardrails,
         context: _FinalVerdictContext,
         purpose: ConversationPurpose,
-    ) -> PhaseResult | None:
+    ) -> tuple[PhaseResult | None, Exception | None]:
         """Request a tool-free verdict as a last resort after exhaustion.
 
         The turn budget is spent and no verdict was accepted in-loop. Ask
@@ -1137,7 +1167,7 @@ class AgentConversationService(RunAgentConversationPort):
         an approval.
         """
         if guardrails.tool_calls <= 0:
-            return None
+            return None, None
         original_system = messages[0].content if messages else ""
         final_system = ConversationMessage(
             role="system",
@@ -1164,6 +1194,7 @@ class AgentConversationService(RunAgentConversationPort):
         )
         final_content: str | None = None
         final_parsed: TurnParseResult | None = None
+        last_failure: Exception | None = None
         for prompt in final_prompts:
             request_messages = [
                 final_system,
@@ -1179,10 +1210,15 @@ class AgentConversationService(RunAgentConversationPort):
                         context.review_session, context.phase_name, purpose,
                     ),
                 )
-            except (StopIteration, LlmUnavailableError) as error:
+            except StopIteration as error:
                 logger.debug("Final verdict attempt failed: %s", error)
-                return None
+                return None, error
+            except LlmUnavailableError:
+                raise
             if not content:
+                last_failure = ReviewVerdictError(
+                    "Final verdict response was empty."
+                )
                 continue
             parsed = self._command_bus.dispatch(
                 ParseReviewTurnCommand(content=content)
@@ -1191,9 +1227,12 @@ class AgentConversationService(RunAgentConversationPort):
                 final_content = content
                 final_parsed = parsed
                 break
-            logger.debug("Final verdict response was not a verdict")
+            last_failure = ReviewVerdictError(
+                "Final verdict response was not a verdict."
+            )
+            logger.debug("%s", last_failure)
         if final_content is None or final_parsed is None:
-            return None
+            return None, last_failure
         verdict = (final_parsed.metadata or {}).get("verdict")
         coverage_complete = self._coverage_complete(
             guardrails,
@@ -1201,20 +1240,22 @@ class AgentConversationService(RunAgentConversationPort):
             context.read_file_paths,
         )
         if verdict == "approved" and not coverage_complete:
-            logger.warning(
-                "Refusing approval after exhaustion with incomplete coverage"
+            last_failure = ReviewVerdictError(
+                "Final approval rejected because coverage is incomplete."
             )
-            return None
+            logger.warning(str(last_failure))
+            return None, last_failure
         messages.append(
             ConversationMessage(role="assistant", content=final_content)
         )
         try:
-            return self._finish_final_verdict(
+            phase_result = self._finish_final_verdict(
                 final_parsed, messages, guardrails, context,
             )
         except ReviewVerdictError as error:
             logger.debug("Final verdict validation failed: %s", error)
-            return None
+            return None, error
+        return phase_result, None
 
     def _finish_final_verdict(
         self,
