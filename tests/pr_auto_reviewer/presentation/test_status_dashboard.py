@@ -414,6 +414,38 @@ class TestStatusDashboard:
             await pilot.press("q")
 
     @pytest.mark.asyncio
+    async def test_shows_starting_progress_before_phase_event(self) -> None:
+        review = ActiveReviewProgress(
+            repository="forgejo:acme/widget",
+            pr_number=8,
+            pr_title="Start review",
+            head_sha="def456",
+            started_at="2026-11-30T10:00:00Z",
+        )
+        status = DaemonRuntimeStatus(
+            pid=1235,
+            daemon_mode=True,
+            state=DaemonState.REVIEWING,
+            updated_at="2026-11-30T10:00:01Z",
+            poll_interval_seconds=30,
+            allowed_repositories=("forgejo:acme/widget",),
+            current_review=review,
+        )
+        snapshot = DaemonStatusSnapshot(
+            runtime_status=status,
+            daemon_alive=True,
+            allowed_repositories=status.allowed_repositories,
+            capabilities=(),
+        )
+
+        async with StatusDashboard(lambda: snapshot).run_test() as pilot:
+            await pilot.press("i")
+            active_review = str(pilot.app.screen.query_one("#active-review").render())
+            assert "Phase: starting (starting)" in active_review
+            assert "Agent: starting" in active_review
+            assert "Turn: starting" in active_review
+
+    @pytest.mark.asyncio
     async def test_dashboard_panels_render_at_constrained_size(self) -> None:
         snapshot = DaemonStatusSnapshot(
             runtime_status=None,
