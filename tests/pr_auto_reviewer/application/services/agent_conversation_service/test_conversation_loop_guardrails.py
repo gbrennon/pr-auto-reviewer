@@ -3,9 +3,6 @@ import pytest
 from pr_auto_reviewer.domain.exceptions.max_turns_exceeded_error import (
     MaxTurnsExceededError,
 )
-from pr_auto_reviewer.domain.messages.events.review_phase_started_event import (
-    ReviewPhaseStartedEvent,
-)
 from pr_auto_reviewer.domain.exceptions.review_budget_exhausted_error import (
     ReviewBudgetExhaustedError,
 )
