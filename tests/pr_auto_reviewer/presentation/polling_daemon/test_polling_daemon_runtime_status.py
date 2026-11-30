@@ -7,8 +7,17 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from pr_auto_reviewer.domain.entities.pull_request import PullRequest
+from pr_auto_reviewer.domain.exceptions.llm_unavailable_error import (
+    LlmUnavailableError,
+)
 from pr_auto_reviewer.domain.exceptions.repository_fetch_error import (
     RepositoryFetchError,
+)
+from pr_auto_reviewer.domain.exceptions.review_budget_exhausted_error import (
+    ReviewBudgetExhaustedError,
+)
+from pr_auto_reviewer.domain.exceptions.review_verdict_error import (
+    ReviewVerdictError,
 )
 from pr_auto_reviewer.domain.value_objects.commit_sha import CommitSha
 from pr_auto_reviewer.domain.value_objects.daemon_state import DaemonState
@@ -435,6 +444,71 @@ class TestPollingDaemonRuntimeStatus:
         assert error_status.state == DaemonState.ERROR
         assert error_status.last_error == expected_message
         assert error_status.current_review is None
+
+    @pytest.mark.parametrize(
+        ("cause_type", "cause_message"),
+        [
+            (
+                ReviewBudgetExhaustedError,
+                "phase exceeded max turns (100)",
+            ),
+            (LlmUnavailableError, "LLM authentication failed"),
+        ],
+    )
+    def test_chained_exception_text_records_underlying_cause(
+        self,
+        cause_type: type[Exception],
+        cause_message: str,
+    ) -> None:
+        state_port = MagicMock()
+        config = PollingDaemonConfig(
+            poll_interval_seconds=300,
+            repos_filter=None,
+            run_once=True,
+            repos_allow_list=("owner/repo",),
+        )
+        repo_lister = MagicMock()
+        pr_lister = MagicMock()
+        review_service = MagicMock()
+        cause = cause_type(cause_message)
+        error = ReviewVerdictError(
+            "All full-review attempts exhausted without a validated "
+            "review result."
+        )
+        error.__cause__ = cause
+        review_service.execute.side_effect = error
+        daemon = PollingDaemon(
+            config,
+            repo_lister,
+            pr_lister,
+            review_service,
+            runtime_state=state_port,
+        )
+
+        daemon._process_pr(
+            OpenPullRequest(
+                pr_id=PullRequestId("owner/repo", 42),
+                head_sha=CommitSha("abc1234"),
+                title="PR Title",
+            )
+        )
+
+        error_status = state_port.record_status.call_args_list[-1].args[0]
+        assert error_status.last_error == (
+            "ReviewVerdictError: All full-review attempts exhausted without a "
+            "validated review result.; caused by "
+            f"{cause_type.__name__}: {cause_message}"
+        )
+
+    def test_exception_text_uses_type_names_and_stops_cycles(self) -> None:
+        outer = ReviewVerdictError()
+        inner = RuntimeError()
+        outer.__cause__ = inner
+        inner.__cause__ = outer
+
+        assert PollingDaemon._exception_message(outer) == (
+            "ReviewVerdictError; caused by RuntimeError"
+        )
 
     def test_logs_platform_qualified_identity_for_unqualified_pr(
         self,
