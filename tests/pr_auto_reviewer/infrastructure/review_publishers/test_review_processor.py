@@ -155,6 +155,7 @@ class TestReviewPublisherProcessor:
             status_explanation="Dismissed by command",
         )
         review = CodeReview(
+            items=[],
             verdict=ReviewVerdict.APPROVED,
             reason="Approved",
             summary="No active findings.",
@@ -195,6 +196,7 @@ class TestReviewPublisherProcessor:
             description="clear boundary",
         )
         review = CodeReview(
+            items=[],
             verdict=ReviewVerdict.APPROVED,
             reason="All checks passed.",
             summary="Clean review.",
@@ -217,6 +219,7 @@ class TestReviewPublisherProcessor:
 
     def test_formal_path_publishes_praise(self) -> None:
         review = CodeReview(
+            items=[],
             verdict=ReviewVerdict.APPROVED,
             reason="test reason",
             summary="ok",

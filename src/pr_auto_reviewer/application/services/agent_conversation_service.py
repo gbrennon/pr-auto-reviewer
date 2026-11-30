@@ -6,7 +6,7 @@ import json
 import logging
 import re
 import tempfile
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -34,11 +34,11 @@ from pr_auto_reviewer.domain.exceptions.llm_unavailable_error import (
 from pr_auto_reviewer.domain.exceptions.max_turns_exceeded_error import (
     MaxTurnsExceededError,
 )
-from pr_auto_reviewer.domain.exceptions.review_verdict_error import (
-    ReviewVerdictError,
-)
 from pr_auto_reviewer.domain.exceptions.review_budget_exhausted_error import (
     ReviewBudgetExhaustedError,
+)
+from pr_auto_reviewer.domain.exceptions.review_verdict_error import (
+    ReviewVerdictError,
 )
 from pr_auto_reviewer.domain.messages.commands.parse_review_turn_command import (
     ParseReviewTurnCommand,
@@ -58,6 +58,11 @@ from pr_auto_reviewer.domain.services.review_item_factory import (
 from pr_auto_reviewer.domain.services.suggestion_scope_policy import (
     SuggestionScopePolicy,
 )
+from pr_auto_reviewer.domain.value_objects.advisor_turn_evidence import (
+    EMPTY_TEXT,
+    AdvisorEvidenceKey,
+    AdvisorTurnEvidence,
+)
 from pr_auto_reviewer.domain.value_objects.conversation_decision import (
     ConversationDecision,
 )
@@ -67,19 +72,15 @@ from pr_auto_reviewer.domain.value_objects.conversation_guardrails import (
 from pr_auto_reviewer.domain.value_objects.conversation_message import (
     ConversationMessage,
 )
-from pr_auto_reviewer.domain.value_objects.advisor_turn_evidence import (
-    AdvisorEvidenceKey,
-    AdvisorTurnEvidence,
-    EMPTY_TEXT,
-)
 from pr_auto_reviewer.domain.value_objects.conversation_purpose import (
     ConversationPurpose,
 )
 from pr_auto_reviewer.domain.value_objects.phase_result import PhaseResult
 from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
 from pr_auto_reviewer.domain.value_objects.sub_agent_grade import SubAgentGrade
-from pr_auto_reviewer.domain.value_objects.turn_kind import TurnKind
+from pr_auto_reviewer.domain.value_objects.tool_call import ToolCall
 from pr_auto_reviewer.domain.value_objects.tool_result import ToolResult
+from pr_auto_reviewer.domain.value_objects.turn_kind import TurnKind
 from pr_auto_reviewer.domain.value_objects.turn_parse_result import TurnParseResult
 from pr_auto_reviewer.infrastructure.templates.conversation_renderers import (
     AdvisorBlockMessageRenderer,
@@ -100,6 +101,7 @@ _MIN_READ_FILE_REPLAY_FILES = 2
 _MAX_COVERAGE_FILES = 15
 
 
+from .conversation_loop_state import _ConversationLoopState
 from .final_verdict_context import _FinalVerdictContext
 
 
@@ -277,6 +279,47 @@ class AgentConversationService(RunAgentConversationPort):
             )
             if normalized is not None:
                 read_file_paths.add(normalized)
+    def _autofill_coverage_targets(
+        self,
+        missing_files: list[str],
+        tool_execution: Any,
+        repo_path: Path,
+        readable_changed_files: tuple[str, ...],
+        read_file_paths: set[str],
+        messages: list[ConversationMessage],
+        guardrails: ConversationGuardrails,
+        reserve_coverage: bool = False,
+    ) -> tuple[ConversationGuardrails, int]:
+        """Read missing coverage targets within the available budget."""
+        available_calls = (
+            len(missing_files)
+            if reserve_coverage
+            else max(0, guardrails.max_tool_calls - guardrails.tool_calls)
+        )
+        read_file_count = 0
+        for missing_file in missing_files[:available_calls]:
+            coverage_result = tool_execution.execute_tool(ToolCall(
+                tool_name="read_file",
+                arguments={"file": missing_file},
+            ))
+            guardrails = guardrails.record_tool_call()
+            read_file_count += 1
+            self._record_read_file(
+                coverage_result,
+                repo_path,
+                readable_changed_files,
+                read_file_paths,
+            )
+            messages.append(ConversationMessage(
+                role="user",
+                content=json.dumps({
+                    "status": coverage_result.status,
+                    "data": coverage_result.data,
+                    "error": coverage_result.error,
+                }),
+                tool_result=coverage_result,
+            ))
+        return guardrails, read_file_count
 
     @staticmethod
     def _coverage_complete(
@@ -300,6 +343,36 @@ class AgentConversationService(RunAgentConversationPort):
             "\nThe following changed files are still unread. Use read_file "
             "on each before concluding:\n" + files
         )
+
+    def _autofill_remaining_coverage(
+        self,
+        state: _ConversationLoopState,
+        tool_execution: Any,
+        repo_path: Path,
+        readable_changed_files: tuple[str, ...],
+        readable_coverage_files: tuple[str, ...],
+    ) -> None:
+        """Reserve final coverage reads before the verdict fallback."""
+        if state.coverage_autofill_attempted:
+            return
+        state.coverage_autofill_attempted = True
+
+        missing_files = sorted(
+            set(readable_coverage_files) - state.read_file_paths
+        )
+        if not missing_files:
+            return
+        state.guardrails, autofill_reads = self._autofill_coverage_targets(
+            missing_files,
+            tool_execution,
+            repo_path,
+            readable_changed_files,
+            state.read_file_paths,
+            state.messages,
+            state.guardrails,
+            reserve_coverage=True,
+        )
+        state.read_file_count += autofill_reads
 
     def _find_mentioned_file(
         self, text: str, changed_files: list[str]
@@ -491,319 +564,57 @@ class AgentConversationService(RunAgentConversationPort):
         readable_coverage_files = self._readable_changed_files(
             repo_path, coverage_targets,
         )
-        seen_tool_calls: set[tuple[str, str]] = set()
-        read_file_paths: set[str] = set()
-        read_file_results: dict[tuple[str, str], ToolResult] = {}
-        accumulated_praise: list[dict[str, Any]] = []
-        accumulated_suggestions: list[dict[str, Any]] = []
-        consecutive_blocks = 0
-        verdict_nudged = False
-        read_file_count = 0
-        run_snippet_count = 0
-        repeated_tool_call_streak = 0
-        read_file_replays: dict[tuple[str, str], int] = {}
+        state = _ConversationLoopState(
+            messages=messages,
+            guardrails=guardrails,
+            seen_tool_calls=set(),
+            read_file_paths=set(),
+            read_file_results={},
+            accumulated_praise=[],
+            accumulated_suggestions=[],
+            consecutive_blocks=0,
+            verdict_nudged=False,
+            coverage_autofill_attempted=False,
+            read_file_count=0,
+            run_snippet_count=0,
+            repeated_tool_call_streak=0,
+            read_file_replays={},
+        )
 
-        while guardrails.has_turns_remaining():
+        while state.guardrails.has_turns_remaining():
             logger.debug(
-                "Turn %d/%d", guardrails.turn + 1, guardrails.max_turns
+                "Turn %d/%d",
+                state.guardrails.turn + 1,
+                state.guardrails.max_turns,
             )
-            content = self._chat_port.send(
-                messages,
-                purpose=purpose,
-                session_id=self._budget_session_id(
-                    review_session, phase_name, purpose,
-                ),
+            should_continue, phase_result = self._process_conversation_turn(
+                state,
+                tool_execution,
+                repo_path,
+                changed_files,
+                readable_changed_files,
+                readable_coverage_files,
+                existing_item_ids,
+                phase_name,
+                review_session,
+                model,
+                purpose,
             )
-            guardrails = guardrails.advance_turn()
-            if not content:
-                decision, guardrails = guardrails.record_empty_response()
-                if decision is ConversationDecision.EXCEEDED_EMPTY:
-                    raise LlmUnavailableError(
-                        f"LLM returned empty response "
-                        f"{guardrails.consecutive_empty} consecutive times "
-                        f"at turn {guardrails.turn}"
-                    )
-                logger.debug(
-                    "Empty response at turn %d; reprompting", guardrails.turn
-                )
-                messages.append(self._empty_message.render())
-                continue
+            if phase_result is not None:
+                return phase_result
+            if not should_continue:
+                break
 
-            guardrails = guardrails.mark_consecutive_success()
-
-            parsed = self._command_bus.dispatch(
-                ParseReviewTurnCommand(content=content)
-            )
-            self._publish(ReviewTurnParsedEvent(
-                turn_number=guardrails.turn, result=parsed
-            ))
-            if parsed.metadata:
-                if parsed.metadata.get("praise"):
-                    accumulated_praise = list(parsed.metadata["praise"])
-                if parsed.metadata.get("suggestions"):
-                    accumulated_suggestions = list(parsed.metadata["suggestions"])
-            if self._turn_observer is not None and parsed.kind is not TurnKind.VERDICT:
-                directive = self._turn_observer.observe(
-                    self._advisor_turn_evidence(parsed, phase_name),
-                    review_session,
-                    pr_identifier_service=self._derive_pr_identifier(repo_path),
-                )
-                if directive.blocks_output:
-                    consecutive_blocks += 1
-                    messages.append(
-                        self._advisor_block_message.render(
-                            feedback=directive.feedback
-                        )
-                    )
-                    if consecutive_blocks >= self._max_advisor_blocks:
-                        self._log_conversation(
-                            phase_name, messages, guardrails.turn, None,
-                            model=model,
-                            repo_path=repo_path, review_session=review_session,
-                        )
-                        raise AdvisorBlockedError(
-                            f"Advisor blocked phase {phase_name} after "
-                            f"{consecutive_blocks} blocking grades"
-                        )
-                else:
-                    consecutive_blocks = 0
-                    if directive.feedback and directive.grade is (
-                        SubAgentGrade.WHATEVER
-                    ):
-                        messages.append(
-                            self._advisor_feedback_message.render(
-                                feedback=directive.feedback
-                            )
-                        )
-
-            if parsed.kind is not TurnKind.TOOL_CALL:
-                repeated_tool_call_streak = 0
-            if parsed.kind is TurnKind.UNPARSEABLE:
-                decision, guardrails = guardrails.record_unparseable_response()
-                if decision is ConversationDecision.EXCEEDED_UNPARSEABLE:
-                    raise LlmUnavailableError(
-                        f"LLM returned unparseable response "
-                        f"{guardrails.consecutive_unparseable} consecutive "
-                        f"times at turn {guardrails.turn}"
-                    )
-                logger.debug(
-                    "Unparseable response at turn %d; reprompting",
-                    guardrails.turn,
-                )
-                messages.append(self._unparseable_message.render())
-                continue
-
-            messages.append(ConversationMessage(
-                role="assistant", content=content
-            ))
-
-            if parsed.kind is TurnKind.TOOL_CALL and parsed.tool_call is not None:
-                tool_call = parsed.tool_call
-                logger.debug(
-                    "Tool call — action=%s args=%s",
-                    tool_call.tool_name,
-                    str(tool_call.arguments)[:200],
-                )
-                call_key = (
-                    tool_call.tool_name,
-                    json.dumps(
-                        tool_call.arguments, sort_keys=True, default=str
-                    ),
-                )
-                is_read_file_replay = (
-                    tool_call.tool_name == "read_file"
-                    and call_key in seen_tool_calls
-                )
-                allow_read_file_replay = (
-                    is_read_file_replay
-                    and len(changed_files) >= _MIN_READ_FILE_REPLAY_FILES
-                    and read_file_replays.get(call_key, 0)
-                    < _MAX_READ_FILE_REPLAYS
-                )
-                if call_key in seen_tool_calls and not allow_read_file_replay:
-                    if tool_call.tool_name == "read_file":
-                        cached_result = read_file_results.get(call_key)
-                        if cached_result is not None:
-                            repeated_tool_call_streak = 0
-                            messages.append(ConversationMessage(
-                                role="user",
-                                content=json.dumps({
-                                    "status": cached_result.status,
-                                    "data": cached_result.data,
-                                    "error": cached_result.error,
-                                }),
-                                tool_result=cached_result,
-                            ))
-                            continue
-                    repeated_tool_call_streak += 1
-                    logger.debug(
-                        "Tool call repeated (%s); refusing and reprompting",
-                        tool_call.tool_name,
-                    )
-                    if repeated_tool_call_streak >= _MAX_REPEATED_TOOL_CALLS:
-                        logger.warning(
-                            "Aborting conversation after %d repeated tool calls",
-                            repeated_tool_call_streak,
-                        )
-                        raise ReviewBudgetExhaustedError(
-                            "Conversation made no progress after repeated tool calls"
-                        )
-                    messages.append(self._repeated_tool_message.render())
-                    continue
-                repeated_tool_call_streak = 0
-                if is_read_file_replay:
-                    read_file_replays[call_key] = (
-                        read_file_replays.get(call_key, 0) + 1
-                    )
-                seen_tool_calls.add(call_key)
-                result = tool_execution.execute_tool(tool_call)
-                if tool_call.tool_name == "read_file":
-                    read_file_results[call_key] = result
-                guardrails = guardrails.record_tool_call()
-                if tool_call.tool_name == "read_file":
-                    read_file_count += 1
-                    self._record_read_file(
-                        result,
-                        repo_path,
-                        readable_changed_files,
-                        read_file_paths,
-                    )
-                elif tool_call.tool_name == "run_snippet":
-                    run_snippet_count += 1
-                result_json = json.dumps({
-                    "status": result.status,
-                    "data": result.data,
-                    "error": result.error,
-                })
-                logger.debug(
-                    "Tool result (%d chars): %s",
-                    len(result_json),
-                    result_json[:300],
-                )
-                messages.append(ConversationMessage(
-                    role="user",
-                    content=result_json,
-                    tool_result=result,
-                ))
-                if (
-                    guardrails.should_force_verdict()
-                    and not verdict_nudged
-                    and (
-                        guardrails.turn >= guardrails.min_turns
-                        or self._coverage_complete(
-                            guardrails,
-                            readable_coverage_files,
-                            read_file_paths,
-                        )
-                    )
-                ):
-                    verdict_nudged = True
-                    logger.debug(
-                        "Tool budget reached (%d); nudging verdict",
-                        guardrails.tool_calls,
-                    )
-                    messages.append(self._force_verdict_message.render())
-                continue
-
-            if parsed.kind is TurnKind.VERDICT:
-                coverage_complete = self._coverage_complete(
-                    guardrails,
-                    readable_coverage_files,
-                    read_file_paths,
-                )
-                decision, guardrails = guardrails.judge_verdict(
-                    exploration_complete=coverage_complete,
-                )
-                if decision is ConversationDecision.ACCEPT_VERDICT:
-                    logger.debug("Got verdict at turn %d", guardrails.turn)
-                    if guardrails.has_turns_remaining():
-                        messages.append(self._suggestions_praise_message.render())
-                        guardrails = guardrails.advance_turn()
-                        try:
-                            sp_content = self._chat_port.send(
-                                messages,
-                                purpose=purpose,
-                                session_id=self._budget_session_id(
-                                    review_session, phase_name, purpose,
-                                ),
-                            )
-                        except (StopIteration, LlmUnavailableError) as error:
-                            logger.debug(
-                                "Suggestions/praise turn skipped: %s", error
-                            )
-                            sp_content = None
-                        if sp_content:
-                            messages.append(ConversationMessage(
-                                role="assistant", content=sp_content
-                            ))
-                            sp_parsed = self._command_bus.dispatch(
-                                ParseReviewTurnCommand(content=sp_content)
-                            )
-                            if sp_parsed is not None and getattr(sp_parsed, "metadata", None):
-                                new_praise = sp_parsed.metadata.get("praise") or []
-                                for p in new_praise:
-                                    if p not in accumulated_praise:
-                                        accumulated_praise.append(p)
-                                new_suggestions = sp_parsed.metadata.get("suggestions") or []
-                                for s in new_suggestions:
-                                    if s not in accumulated_suggestions:
-                                        accumulated_suggestions.append(s)
-                    phase_result = self._build_phase_result(
-                        parsed, repo_path, changed_files,
-                        turn_count=guardrails.turn,
-                        read_file_calls=read_file_count,
-                        read_file_paths=tuple(sorted(read_file_paths)),
-                        run_snippet_calls=run_snippet_count,
-                        unread_changed_files=tuple(
-                            sorted(
-                                set(readable_changed_files) - read_file_paths
-                            )
-                        ),
-                        existing_ids=existing_item_ids,
-                        accumulated_praise=accumulated_praise,
-                        accumulated_suggestions=accumulated_suggestions,
-                    )
-                    self._log_conversation(
-                        phase_name, messages, guardrails.turn, phase_result,
-                        model=model,
-                        repo_path=repo_path, review_session=review_session,
-                    )
-                    self._publish(ConversationCompletedEvent(
-                        phase_result=phase_result
-                    ))
-                    return phase_result
-                if (
-                    decision
-                    == ConversationDecision.REFUSED_EXPLORATION
-                ):
-                    logger.warning(
-                        "Model refused exploration after %d "
-                        "demand(s); aborting phase",
-                        guardrails.demands_issued,
-                    )
-                    raise MaxTurnsExceededError(
-                        "Model refused exploration after "
-                        f"{guardrails.demands_issued} demand(s)"
-                    )
-                missing_files = sorted(
-                    set(readable_coverage_files) - read_file_paths
-                )
-                logger.debug(
-                    "Verdict at turn %d without complete changed-file "
-                    "coverage; demanding exploration",
-                    guardrails.turn,
-                )
-                demand = self._explore_message.render()
-                messages.append(
-                    ConversationMessage(
-                        role="user",
-                        content=demand.content + self._coverage_demand(missing_files),
-                    )
-                )
-                continue
+        self._autofill_remaining_coverage(
+            state,
+            tool_execution,
+            repo_path,
+            readable_changed_files,
+            readable_coverage_files,
+        )
 
         forced_result = self._attempt_final_verdict(
-            messages, guardrails,
+            state.messages, state.guardrails,
             _FinalVerdictContext(
                 phase_name=phase_name,
                 repo_path=repo_path,
@@ -812,12 +623,12 @@ class AgentConversationService(RunAgentConversationPort):
                 model=model,
                 readable_changed_files=readable_changed_files,
                 readable_coverage_files=readable_coverage_files,
-                read_file_paths=read_file_paths,
-                read_file_count=read_file_count,
-                run_snippet_count=run_snippet_count,
+                read_file_paths=state.read_file_paths,
+                read_file_count=state.read_file_count,
+                run_snippet_count=state.run_snippet_count,
                 existing_item_ids=existing_item_ids,
-                accumulated_praise=accumulated_praise,
-                accumulated_suggestions=accumulated_suggestions,
+                accumulated_praise=state.accumulated_praise,
+                accumulated_suggestions=state.accumulated_suggestions,
             ),
             purpose,
         )
@@ -825,7 +636,7 @@ class AgentConversationService(RunAgentConversationPort):
             return forced_result
 
         self._log_conversation(
-            phase_name, messages, guardrails.turn, None,
+            phase_name, state.messages, state.guardrails.turn, None,
             model=model,
             repo_path=repo_path, review_session=review_session,
         )
@@ -835,14 +646,480 @@ class AgentConversationService(RunAgentConversationPort):
         )
         with open(fd, "w") as f:
             json.dump(
-                [{"role": m.role, "content": m.content} for m in messages],
+                [{"role": m.role, "content": m.content} for m in state.messages],
                 f,
                 indent=2,
                 default=str,
             )
         raise MaxTurnsExceededError(
-            f"Phase exceeded max turns ({guardrails.max_turns}) "
+            f"Phase exceeded max turns ({state.guardrails.max_turns}) "
             f"without a verdict. Full conversation dumped to {dump_path}"
+        )
+
+    def _process_conversation_turn(
+        self,
+        state: _ConversationLoopState,
+        tool_execution: Any,
+        repo_path: Path,
+        changed_files: list[str],
+        readable_changed_files: tuple[str, ...],
+        readable_coverage_files: tuple[str, ...],
+        existing_item_ids: frozenset[str],
+        phase_name: str,
+        review_session: str,
+        model: str,
+        purpose: ConversationPurpose,
+    ) -> tuple[bool, PhaseResult | None]:
+        """Process one model response and return its loop decision."""
+        content = self._chat_port.send(
+            state.messages,
+            purpose=purpose,
+            session_id=self._budget_session_id(
+                review_session, phase_name, purpose,
+            ),
+        )
+        state.guardrails = state.guardrails.advance_turn()
+        if not content:
+            decision, state.guardrails = (
+                state.guardrails.record_empty_response()
+            )
+            if decision is ConversationDecision.EXCEEDED_EMPTY:
+                raise LlmUnavailableError(
+                    f"LLM returned empty response "
+                    f"{state.guardrails.consecutive_empty} consecutive times "
+                    f"at turn {state.guardrails.turn}"
+                )
+            state.messages.append(self._empty_message.render())
+            return True, None
+
+        state.guardrails = state.guardrails.mark_consecutive_success()
+        parsed = self._command_bus.dispatch(
+            ParseReviewTurnCommand(content=content)
+        )
+        self._publish(ReviewTurnParsedEvent(
+            turn_number=state.guardrails.turn, result=parsed
+        ))
+        self._record_turn_metadata(parsed, state)
+        if self._turn_observer is not None and parsed.kind is not TurnKind.VERDICT:
+            self._apply_turn_observer(
+                parsed, state, phase_name, review_session, model, repo_path,
+            )
+
+        if parsed.kind is not TurnKind.TOOL_CALL:
+            state.repeated_tool_call_streak = 0
+        if parsed.kind is TurnKind.UNPARSEABLE:
+            decision, state.guardrails = (
+                state.guardrails.record_unparseable_response()
+            )
+            if decision is ConversationDecision.EXCEEDED_UNPARSEABLE:
+                raise LlmUnavailableError(
+                    f"LLM returned unparseable response "
+                    f"{state.guardrails.consecutive_unparseable} consecutive "
+                    f"times at turn {state.guardrails.turn}"
+                )
+            state.messages.append(self._unparseable_message.render())
+            return True, None
+
+        state.messages.append(ConversationMessage(
+            role="assistant", content=content,
+        ))
+        if parsed.kind is TurnKind.TOOL_CALL and parsed.tool_call is not None:
+            should_continue = self._process_tool_turn(
+                state,
+                parsed.tool_call,
+                len(changed_files),
+                tool_execution,
+                repo_path,
+                readable_changed_files,
+                readable_coverage_files,
+            )
+            return should_continue, None
+        if parsed.kind is not TurnKind.VERDICT:
+            state.repeated_tool_call_streak = 0
+            return True, None
+        return self._process_verdict_turn(
+            state,
+            parsed,
+            tool_execution,
+            repo_path,
+            readable_changed_files,
+            readable_coverage_files,
+            changed_files,
+            existing_item_ids,
+            phase_name,
+            review_session,
+            model,
+            purpose,
+        )
+
+    def _record_turn_metadata(
+        self,
+        parsed: TurnParseResult,
+        state: _ConversationLoopState,
+    ) -> None:
+        """Keep praise and suggestions emitted during any turn."""
+        if not parsed.metadata:
+            return
+        if parsed.metadata.get("praise"):
+            state.accumulated_praise = list(parsed.metadata["praise"])
+        if parsed.metadata.get("suggestions"):
+            state.accumulated_suggestions = list(parsed.metadata["suggestions"])
+
+    def _apply_turn_observer(
+        self,
+        parsed: TurnParseResult,
+        state: _ConversationLoopState,
+        phase_name: str,
+        review_session: str,
+        model: str,
+        repo_path: Path,
+    ) -> None:
+        """Apply advisor feedback and raise when the advisor blocks the phase."""
+        directive = self._turn_observer.observe(
+            self._advisor_turn_evidence(parsed, phase_name),
+            review_session,
+            pr_identifier_service=self._derive_pr_identifier(repo_path),
+        )
+        if directive.blocks_output:
+            state.consecutive_blocks += 1
+            state.messages.append(
+                self._advisor_block_message.render(feedback=directive.feedback)
+            )
+            if state.consecutive_blocks >= self._max_advisor_blocks:
+                self._log_conversation(
+                    phase_name, state.messages, state.guardrails.turn, None,
+                    model=model, repo_path=repo_path,
+                    review_session=review_session,
+                )
+                raise AdvisorBlockedError(
+                    f"Advisor blocked phase {phase_name} after "
+                    f"{state.consecutive_blocks} blocking grades"
+                )
+            return
+        state.consecutive_blocks = 0
+        if directive.feedback and directive.grade is SubAgentGrade.WHATEVER:
+            state.messages.append(
+                self._advisor_feedback_message.render(
+                    feedback=directive.feedback
+                )
+            )
+
+    def _append_cached_tool_result(
+        self,
+        state: _ConversationLoopState,
+        call_key: tuple[str, str],
+        tool_call: ToolCall,
+        changed_file_count: int,
+    ) -> bool:
+        """Append a cached read result when a replay is not allowed."""
+        if (
+            tool_call.tool_name != "read_file"
+            or changed_file_count < _MIN_READ_FILE_REPLAY_FILES
+        ):
+            return False
+        cached_result = state.read_file_results.get(call_key)
+        if cached_result is None:
+            return False
+        state.repeated_tool_call_streak = 0
+        state.messages.append(ConversationMessage(
+            role="user",
+            content=json.dumps({
+                "status": cached_result.status,
+                "data": cached_result.data,
+                "error": cached_result.error,
+            }),
+            tool_result=cached_result,
+        ))
+        return True
+
+    def _handle_repeated_tool_call(
+        self,
+        state: _ConversationLoopState,
+        call_key: tuple[str, str],
+        tool_call: ToolCall,
+        changed_file_count: int,
+    ) -> bool:
+        """Refuse an unproductive repeated tool call."""
+        if self._append_cached_tool_result(
+            state, call_key, tool_call, changed_file_count,
+        ):
+            return True
+        state.repeated_tool_call_streak += 1
+        logger.debug(
+            "Tool call repeated (%s); refusing and reprompting",
+            tool_call.tool_name,
+        )
+        if state.repeated_tool_call_streak >= _MAX_REPEATED_TOOL_CALLS:
+            raise ReviewBudgetExhaustedError(
+                "Conversation made no progress after repeated tool calls"
+            )
+        state.messages.append(self._repeated_tool_message.render())
+        return True
+
+    def _nudge_after_tool(
+        self,
+        state: _ConversationLoopState,
+        readable_coverage_files: tuple[str, ...],
+    ) -> None:
+        """Nudge the model once the exploration lower bound is reached."""
+        if (
+            not state.guardrails.should_force_verdict()
+            or state.verdict_nudged
+            or (
+                state.guardrails.turn < state.guardrails.min_turns
+                and not self._coverage_complete(
+                    state.guardrails,
+                    readable_coverage_files,
+                    state.read_file_paths,
+                )
+            )
+        ):
+            return
+        state.verdict_nudged = True
+        logger.debug(
+            "Tool budget reached (%d); nudging verdict",
+            state.guardrails.tool_calls,
+        )
+        state.messages.append(self._force_verdict_message.render())
+
+    def _process_tool_turn(
+        self,
+        state: _ConversationLoopState,
+        tool_call: ToolCall,
+        changed_file_count: int,
+        tool_execution: Any,
+        repo_path: Path,
+        readable_changed_files: tuple[str, ...],
+        readable_coverage_files: tuple[str, ...],
+    ) -> bool:
+        """Execute one tool turn or report that the loop should stop."""
+        logger.debug(
+            "Tool call — action=%s args=%s",
+            tool_call.tool_name,
+            str(tool_call.arguments)[:200],
+        )
+        call_key = (
+            tool_call.tool_name,
+            json.dumps(tool_call.arguments, sort_keys=True, default=str),
+        )
+        is_read_file_replay = (
+            tool_call.tool_name == "read_file"
+            and call_key in state.seen_tool_calls
+        )
+        allow_read_file_replay = (
+            is_read_file_replay
+            and changed_file_count >= _MIN_READ_FILE_REPLAY_FILES
+            and state.read_file_replays.get(call_key, 0)
+            < _MAX_READ_FILE_REPLAYS
+        )
+        if call_key in state.seen_tool_calls and not allow_read_file_replay:
+            return self._handle_repeated_tool_call(
+                state, call_key, tool_call, changed_file_count,
+            )
+        if state.verdict_nudged:
+            logger.warning(
+                "Model continued exploring after the tool budget was exhausted",
+            )
+            return False
+        state.repeated_tool_call_streak = 0
+        if is_read_file_replay:
+            state.read_file_replays[call_key] = (
+                state.read_file_replays.get(call_key, 0) + 1
+            )
+        state.seen_tool_calls.add(call_key)
+        result = tool_execution.execute_tool(tool_call)
+        if tool_call.tool_name == "read_file":
+            state.read_file_results[call_key] = result
+            state.read_file_count += 1
+            self._record_read_file(
+                result,
+                repo_path,
+                readable_changed_files,
+                state.read_file_paths,
+            )
+        elif tool_call.tool_name == "run_snippet":
+            state.run_snippet_count += 1
+        state.guardrails = state.guardrails.record_tool_call()
+        self._append_tool_result(state, result)
+        self._nudge_after_tool(
+            state, readable_coverage_files,
+        )
+        return True
+
+    @staticmethod
+    def _append_tool_result(
+        state: _ConversationLoopState,
+        result: ToolResult,
+    ) -> None:
+        """Append a serialized tool result to the conversation."""
+        result_json = json.dumps({
+            "status": result.status,
+            "data": result.data,
+            "error": result.error,
+        })
+        logger.debug(
+            "Tool result (%d chars): %s",
+            len(result_json),
+            result_json[:300],
+        )
+        state.messages.append(ConversationMessage(
+            role="user",
+            content=result_json,
+            tool_result=result,
+        ))
+
+    def _process_verdict_turn(
+        self,
+        state: _ConversationLoopState,
+        parsed: TurnParseResult,
+        tool_execution: Any,
+        repo_path: Path,
+        readable_changed_files: tuple[str, ...],
+        readable_coverage_files: tuple[str, ...],
+        changed_files: list[str],
+        existing_item_ids: frozenset[str],
+        phase_name: str,
+        review_session: str,
+        model: str,
+        purpose: ConversationPurpose,
+    ) -> tuple[bool, PhaseResult | None]:
+        """Accept a verdict or demand bounded additional exploration."""
+        coverage_complete = self._coverage_complete(
+            state.guardrails,
+            readable_coverage_files,
+            state.read_file_paths,
+        )
+        if state.verdict_nudged and not coverage_complete:
+            logger.warning("Final verdict omitted required changed-file coverage")
+            return False, None
+        decision, state.guardrails = state.guardrails.judge_verdict(
+            exploration_complete=coverage_complete,
+        )
+        if decision is ConversationDecision.ACCEPT_VERDICT:
+            return False, self._accept_verdict(
+                state, parsed, repo_path, changed_files,
+                readable_changed_files, existing_item_ids,
+                phase_name, review_session, model, purpose,
+            )
+        if decision is ConversationDecision.REFUSED_EXPLORATION:
+            raise MaxTurnsExceededError(
+                "Model refused exploration after "
+                f"{state.guardrails.demands_issued} demand(s)"
+            )
+        missing_files = sorted(
+            set(readable_coverage_files) - state.read_file_paths
+        )
+        if missing_files and not state.coverage_autofill_attempted:
+            state.coverage_autofill_attempted = True
+            state.guardrails, autofill_reads = (
+                self._autofill_coverage_targets(
+                    missing_files,
+                    tool_execution,
+                    repo_path,
+                    readable_changed_files,
+                    state.read_file_paths,
+                    state.messages,
+                    state.guardrails,
+                )
+            )
+            state.read_file_count += autofill_reads
+            missing_files = sorted(
+                set(readable_coverage_files) - state.read_file_paths
+            )
+            if (
+                missing_files
+                and state.guardrails.tool_calls >= state.guardrails.max_tool_calls
+            ):
+                state.verdict_nudged = True
+                state.messages.append(self._force_verdict_message.render())
+                return True, None
+        logger.debug(
+            "Verdict at turn %d without complete changed-file coverage; "
+            "demanding exploration",
+            state.guardrails.turn,
+        )
+        demand = self._explore_message.render()
+        state.messages.append(ConversationMessage(
+            role="user",
+            content=demand.content + self._coverage_demand(missing_files),
+        ))
+        return True, None
+
+    def _accept_verdict(
+        self,
+        state: _ConversationLoopState,
+        parsed: TurnParseResult,
+        repo_path: Path,
+        changed_files: list[str],
+        readable_changed_files: tuple[str, ...],
+        existing_item_ids: frozenset[str],
+        phase_name: str,
+        review_session: str,
+        model: str,
+        purpose: ConversationPurpose,
+    ) -> PhaseResult:
+        """Build and publish a phase result after accepting a verdict."""
+        self._collect_praise_and_suggestions(
+            state, phase_name, review_session, purpose,
+        )
+        phase_result = self._build_phase_result(
+            parsed, repo_path, changed_files,
+            turn_count=state.guardrails.turn,
+            read_file_calls=state.read_file_count,
+            read_file_paths=tuple(sorted(state.read_file_paths)),
+            run_snippet_calls=state.run_snippet_count,
+            unread_changed_files=tuple(
+                sorted(set(readable_changed_files) - state.read_file_paths)
+            ),
+            existing_ids=existing_item_ids,
+            accumulated_praise=state.accumulated_praise,
+            accumulated_suggestions=state.accumulated_suggestions,
+        )
+        self._log_conversation(
+            phase_name, state.messages, state.guardrails.turn, phase_result,
+            model=model, repo_path=repo_path, review_session=review_session,
+        )
+        self._publish(ConversationCompletedEvent(phase_result=phase_result))
+        return phase_result
+
+    def _collect_praise_and_suggestions(
+        self,
+        state: _ConversationLoopState,
+        phase_name: str,
+        review_session: str,
+        purpose: ConversationPurpose,
+    ) -> None:
+        """Collect optional praise and suggestions after a verdict."""
+        if not state.guardrails.has_turns_remaining():
+            return
+        state.messages.append(self._suggestions_praise_message.render())
+        state.guardrails = state.guardrails.advance_turn()
+        try:
+            content = self._chat_port.send(
+                state.messages,
+                purpose=purpose,
+                session_id=self._budget_session_id(
+                    review_session, phase_name, purpose,
+                ),
+            )
+        except (StopIteration, LlmUnavailableError) as error:
+            logger.debug("Suggestions/praise turn skipped: %s", error)
+            return
+        if not content:
+            return
+        state.messages.append(ConversationMessage(
+            role="assistant", content=content,
+        ))
+        parsed = self._command_bus.dispatch(
+            ParseReviewTurnCommand(content=content)
+        )
+        if parsed is None or not getattr(parsed, "metadata", None):
+            return
+        state.accumulated_praise = self._merge_metadata_items(
+            state.accumulated_praise, parsed.metadata.get("praise"),
+        )
+        state.accumulated_suggestions = self._merge_metadata_items(
+            state.accumulated_suggestions, parsed.metadata.get("suggestions"),
         )
 
     def _attempt_final_verdict(
@@ -852,70 +1129,70 @@ class AgentConversationService(RunAgentConversationPort):
         context: _FinalVerdictContext,
         purpose: ConversationPurpose,
     ) -> PhaseResult | None:
-        """Request one tool-free verdict as a last resort after exhaustion.
+        """Request a tool-free verdict as a last resort after exhaustion.
 
         The turn budget is spent and no verdict was accepted in-loop. Ask
-        once for a verdict-only response after the phase exhausts its turn
+        twice for a verdict-only response after the phase exhausts its turn
         budget. Incomplete coverage may produce findings, but cannot produce
         an approval.
         """
         if guardrails.tool_calls <= 0:
             return None
-        compact_messages = [
-            *messages[:2],
-            ConversationMessage(
-                role="user",
-                content=(
-                    "The review turn budget is exhausted. You inspected these "
-                    f"files: {', '.join(sorted(context.read_file_paths))}. "
-                    "Do not call tools. Respond with only final review JSON. "
-                    "Use changes_requested only for grounded items from "
-                    "inspected files. Use approved only when coverage is "
-                    "complete and no issues remain. Do not use commented."
-                ),
+        original_system = messages[0].content if messages else ""
+        final_system = ConversationMessage(
+            role="system",
+            content=(
+                f"{original_system}\n\nFinal verdict mode: do not call tools "
+                "or describe tool calls. Respond only with the final review "
+                "JSON object."
             ),
-        ]
-        messages.append(compact_messages[-1])
-        try:
-            final_content = self._chat_port.send(
-                compact_messages,
-                purpose=purpose,
-                session_id=self._budget_session_id(
-                    context.review_session, context.phase_name, purpose,
-                ),
-            )
-        except (StopIteration, LlmUnavailableError) as error:
-            logger.debug("Final verdict attempt failed: %s", error)
-            return None
-        if not final_content:
-            retry_messages = [
-                compact_messages[0],
-                ConversationMessage(
-                    role="user",
-                    content=(
-                        "Return only one JSON object with verdict, reason, "
-                        "summary, items, suggestions, and praise. Use "
-                        "changes_requested only for verified issues."
-                    ),
-                ),
+        )
+        final_prompts = (
+            (
+                "The review turn budget is exhausted. You inspected these "
+                f"files: {', '.join(sorted(context.read_file_paths))}. "
+                "Do not call tools. Respond with only final review JSON. "
+                "Use changes_requested only for grounded items from "
+                "inspected files. Use approved only when coverage is "
+                "complete and no issues remain. Do not use commented."
+            ),
+            (
+                "The previous response was not a verdict. Return exactly one "
+                "JSON object with verdict, reason, summary, items, "
+                "suggestions, and praise. Do not call tools."
+            ),
+        )
+        final_content: str | None = None
+        final_parsed: TurnParseResult | None = None
+        for prompt in final_prompts:
+            request_messages = [
+                final_system,
+                *messages[1:2],
+                ConversationMessage(role="user", content=prompt),
             ]
+            messages.append(request_messages[-1])
             try:
-                final_content = self._chat_port.send(
-                    retry_messages,
+                content = self._chat_port.send(
+                    request_messages,
                     purpose=purpose,
                     session_id=self._budget_session_id(
                         context.review_session, context.phase_name, purpose,
                     ),
                 )
             except (StopIteration, LlmUnavailableError) as error:
-                logger.debug("Final verdict retry failed: %s", error)
+                logger.debug("Final verdict attempt failed: %s", error)
                 return None
-        if not final_content:
-            return None
-        final_parsed = self._command_bus.dispatch(
-            ParseReviewTurnCommand(content=final_content)
-        )
-        if final_parsed.kind is not TurnKind.VERDICT:
+            if not content:
+                continue
+            parsed = self._command_bus.dispatch(
+                ParseReviewTurnCommand(content=content)
+            )
+            if parsed is not None and parsed.kind is TurnKind.VERDICT:
+                final_content = content
+                final_parsed = parsed
+                break
+            logger.debug("Final verdict response was not a verdict")
+        if final_content is None or final_parsed is None:
             return None
         verdict = (final_parsed.metadata or {}).get("verdict")
         coverage_complete = self._coverage_complete(
@@ -1000,17 +1277,28 @@ class AgentConversationService(RunAgentConversationPort):
             *(item for item in additions or [] if item not in existing),
         ]
 
-    def _build_phase_result(
-        self, parsed: TurnParseResult, repo_path: Path, changed_files: list[str],
-        turn_count: int = 0, read_file_calls: int = 0,
-        read_file_paths: tuple[str, ...] = (),
-        run_snippet_calls: int = 0,
-        unread_changed_files: tuple[str, ...] = (),
-        existing_ids: frozenset[str] = frozenset(),
-        accumulated_praise: list[dict[str, Any]] | None = None,
-        accumulated_suggestions: list[dict[str, Any]] | None = None,
-    ) -> PhaseResult:
-        """Build a ``PhaseResult`` from parsed turn data, validating against disk."""
+    def _phase_collection(
+        self,
+        metadata: dict[str, Any],
+        key: str,
+        accumulated: list[dict[str, Any]] | None,
+    ) -> list[Any]:
+        """Merge a required verdict collection with prior turn metadata."""
+        if key in metadata:
+            return self._merge_metadata_items(
+                accumulated or [], metadata[key],
+            )
+        if accumulated is not None:
+            return accumulated
+        raise ReviewVerdictError(f"Phase {key} are required.")
+
+    def _validate_phase_metadata(
+        self,
+        parsed: TurnParseResult,
+        accumulated_praise: list[dict[str, Any]] | None,
+        accumulated_suggestions: list[dict[str, Any]] | None,
+    ) -> tuple[list[Any], ReviewVerdict, str, str, list[Any], list[Any]]:
+        """Validate and merge structured verdict metadata."""
         raw_items = parsed.raw_items
         metadata = parsed.metadata
         if not isinstance(raw_items, list) or not isinstance(metadata, dict):
@@ -1032,29 +1320,40 @@ class AgentConversationService(RunAgentConversationPort):
             raise ReviewVerdictError(
                 "Phase verdict reason and summary are required."
             )
-        if "suggestions" in metadata:
-            raw_suggestions = self._merge_metadata_items(
-                accumulated_suggestions or [],
-                metadata["suggestions"],
-            )
-        elif accumulated_suggestions is not None:
-            raw_suggestions = accumulated_suggestions
-        else:
-            raise ReviewVerdictError("Phase suggestions are required.")
-        if "praise" in metadata:
-            raw_praise = self._merge_metadata_items(
-                accumulated_praise or [],
-                metadata["praise"],
-            )
-        elif accumulated_praise is not None:
-            raw_praise = accumulated_praise
-        else:
-            raise ReviewVerdictError("Phase praise is required.")
+        raw_suggestions = self._phase_collection(
+            metadata, "suggestions", accumulated_suggestions,
+        )
+        raw_praise = self._phase_collection(
+            metadata, "praise", accumulated_praise,
+        )
         if (
             not isinstance(raw_suggestions, list)
             or not isinstance(raw_praise, list)
         ):
             raise ReviewVerdictError("Phase collections must be lists.")
+        return raw_items, verdict, reason, summary, raw_suggestions, raw_praise
+
+    def _build_phase_result(
+        self, parsed: TurnParseResult, repo_path: Path, changed_files: list[str],
+        turn_count: int = 0, read_file_calls: int = 0,
+        read_file_paths: tuple[str, ...] = (),
+        run_snippet_calls: int = 0,
+        unread_changed_files: tuple[str, ...] = (),
+        existing_ids: frozenset[str] = frozenset(),
+        accumulated_praise: list[dict[str, Any]] | None = None,
+        accumulated_suggestions: list[dict[str, Any]] | None = None,
+    ) -> PhaseResult:
+        """Build a ``PhaseResult`` from parsed turn data, validating against disk."""
+        (
+            raw_items,
+            verdict,
+            reason,
+            summary,
+            raw_suggestions,
+            raw_praise,
+        ) = self._validate_phase_metadata(
+            parsed, accumulated_praise, accumulated_suggestions,
+        )
 
         review_items, skip_reasons = ReviewItemFactory().create(
             raw_items, repo_path, changed_files, existing_ids=existing_ids

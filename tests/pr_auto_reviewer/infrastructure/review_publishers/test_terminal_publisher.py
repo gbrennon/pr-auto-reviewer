@@ -93,6 +93,7 @@ class TestTerminalPublisher:
 
     def test_string_suggestion_omits_empty_code_fields(self, tmp_path: Path) -> None:
         review = CodeReview(
+            items=[],
             verdict=ReviewVerdict.APPROVED,
             reason="ok",
             summary="ok",
@@ -118,6 +119,7 @@ class TestTerminalPublisher:
 
     def test_praise_omits_empty_file(self, tmp_path: Path) -> None:
         review = CodeReview(
+            items=[],
             verdict=ReviewVerdict.APPROVED,
             reason="ok",
             summary="ok",

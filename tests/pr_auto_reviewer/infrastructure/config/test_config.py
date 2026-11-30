@@ -113,6 +113,16 @@ class TestLoadConfig:
 
         assert cfg.llm_context_tokens == 24_000
 
+    def test_blank_llm_model_uses_default(self, monkeypatch, tmp_path: Path):
+        from pr_auto_reviewer.infrastructure.config.config import load_config
+
+        self._enter_dev_mode(tmp_path)
+        monkeypatch.setenv("LLM_MODEL", "   ")
+
+        cfg = load_config()
+
+        assert cfg.llm_model == "code-review:latest"
+
     def test_llm_defaults_are_used_when_unconfigured(self, tmp_path: Path):
         from pr_auto_reviewer.infrastructure.config.config import load_config
 
