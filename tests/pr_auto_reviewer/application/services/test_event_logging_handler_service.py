@@ -133,6 +133,7 @@ class TestEventLoggingHandler:
         caplog.set_level(logging.INFO)
         event = FindingsAggregatedEvent(
             code_review=CodeReview(
+                items=[],
                 verdict=ReviewVerdict.APPROVED, model_used="test",
                 reason="test reason",
                 summary="test summary",

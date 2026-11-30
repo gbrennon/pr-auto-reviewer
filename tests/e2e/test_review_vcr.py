@@ -39,7 +39,15 @@ def default_cassette_name(request: pytest.FixtureRequest) -> str:
 def vcr_config(scenario: ReviewScenario):
     return {
         "cassette_library_dir": "tests/e2e/cassettes/review_vcr",
-        "match_on": ["method", "scheme", "host", "port", "path", "query"],
+        "match_on": [
+            "method",
+            "scheme",
+            "host",
+            "port",
+            "path",
+            "query",
+            "chat_role",
+        ],
         "filter_headers": ["authorization"],
         "cassette_name": _cassette_name(scenario),
     }

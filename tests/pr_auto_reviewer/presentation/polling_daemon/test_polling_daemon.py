@@ -1004,6 +1004,11 @@ class TestPollingDaemon:
                 if "Review inconclusive for PR #%d" in str(c)
             ]
             assert len(inconclusive_warnings) == 1
+            assert (
+                "same SHA is suppressed until a new review trigger "
+                "(new head, review request, platform review change, or "
+                "force trigger)"
+            ) in str(inconclusive_warnings[0])
             unexpected_calls = [
                 c for c in mock_logger.exception.call_args_list
                 if "Unexpected error processing PR #1" in str(c)

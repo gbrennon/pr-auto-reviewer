@@ -56,6 +56,7 @@ class TestLocalChangesetFetcher:
         fetcher.fetch(pr_id, sha)
 
         assert repo.clone_calls == [((pr_id, "https://codeberg.org/test-org/test-repo.git"), {})]
+        assert repo.clone_head_sha_calls == [str(sha)]
 
     def test_fetch_keeps_repo_for_multi_turn(self) -> None:
         """Repository is NOT removed after fetch — clone persists for multi-turn reuse."""

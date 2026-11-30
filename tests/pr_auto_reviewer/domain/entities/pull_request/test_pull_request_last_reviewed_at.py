@@ -23,7 +23,7 @@ class TestPullRequestLastReviewedAt:
             head_sha=CommitSha(value="aaa"),
             last_reviewed_at="2025-01-01T00:00:00Z",
         )
-        review = CodeReview(verdict=ReviewVerdict.APPROVED, summary="ok", reason="test reason", model_used="test model")
+        review = CodeReview(items=[], verdict=ReviewVerdict.APPROVED, summary="ok", reason="test reason", model_used="test model")
         pr = pr.add_review(review, CommitSha(value="aaa"))
         assert not pr.needs_review(CommitSha(value="aaa"))
         assert pr.needs_review(CommitSha(value="bbb"))

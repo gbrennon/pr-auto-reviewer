@@ -86,6 +86,35 @@ class TestLocalGitRepository:
 
         assert sut._pr_refs[clone_path] == "pr-42"
 
+    def test_clone_fallback_checks_out_requested_head_sha(
+        self, tmp_path: Path,
+    ) -> None:
+        repo_path = self._init_repo(tmp_path, "source")
+        subprocess.run(
+            ["git", "-C", str(repo_path), "checkout", "-b", "feature"],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        self._create_commit(repo_path, "new.py", "print('new')\n")
+        head_sha = self._get_head_sha(repo_path)
+        subprocess.run(
+            ["git", "-C", str(repo_path), "checkout", "main"],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+
+        sut = LocalGitRepository(tmp_path / "clones")
+        clone_path = sut.clone(
+            PullRequestId("owner/repo", 42),
+            str(repo_path),
+            head_sha=head_sha,
+        )
+
+        assert sut._pr_refs[clone_path] == head_sha
+        assert sut.read_file(clone_path, "new.py") == "print('new')\n"
+
     def test_remove_deletes_directory(self, tmp_path: Path) -> None:
         repo_path = self._init_repo(tmp_path, "source")
         sut = LocalGitRepository(tmp_path / "clones")
