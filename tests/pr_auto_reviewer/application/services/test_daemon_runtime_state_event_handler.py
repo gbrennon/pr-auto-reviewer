@@ -8,6 +8,9 @@ from pr_auto_reviewer.application.services.daemon_runtime_state_event_handler im
 from pr_auto_reviewer.domain.messages.events.phase_completed_event import (
     PhaseCompletedEvent,
 )
+from pr_auto_reviewer.domain.messages.events.review_phase_started_event import (
+    ReviewPhaseStartedEvent,
+)
 from pr_auto_reviewer.domain.messages.events.review_turn_parsed_event import (
     ReviewTurnParsedEvent,
 )
@@ -58,6 +61,55 @@ class TestDaemonRuntimeStateEventHandler:
         assert state_port.record_status.called
         recorded = state_port.record_status.call_args[0][0]
         assert recorded.current_review.phase_name == "Bug Hunt"
+    def test_phase_started_merges_metadata_and_resets_stale_turn_details(
+        self,
+    ) -> None:
+        state_port = MagicMock()
+        status = DaemonRuntimeStatus(
+            pid=123,
+            daemon_mode=True,
+            state=DaemonState.REVIEWING,
+            updated_at="2026-11-09T18:00:00Z",
+            poll_interval_seconds=600,
+            allowed_repositories=("owner/repo",),
+            current_review=ActiveReviewProgress(
+                repository="owner/repo",
+                pr_number=42,
+                pr_title="PR title",
+                head_sha="sha123",
+                started_at="2026-11-09T18:00:00Z",
+                phase_name="Old phase",
+                phase_index=2,
+                total_phases=3,
+                subagent_role="architect",
+                current_turn=7,
+                max_turns=18,
+                last_tool_call="git_diff",
+                last_tool_args="{}",
+            ),
+        )
+        state_port.read_status.return_value = status
+        handler = DaemonRuntimeStateEventHandler(state_port)
+
+        handler.handle_phase_started(ReviewPhaseStartedEvent(
+            phase_name="Bug Hunt",
+            phase_index=1,
+            total_phases=4,
+            subagent_role="engineer",
+            max_turns=14,
+        ))
+
+        recorded = state_port.record_status.call_args[0][0]
+        review = recorded.current_review
+        assert review.phase_name == "Bug Hunt"
+        assert review.phase_index == 1
+        assert review.total_phases == 4
+        assert review.subagent_role == "engineer"
+        assert review.current_turn == 0
+        assert review.max_turns == 14
+        assert review.last_tool_call == ""
+        assert review.last_tool_args == ""
+
 
     def test_updates_turn_and_tool_on_turn_parsed_event(self) -> None:
         state_port = MagicMock()
@@ -74,6 +126,11 @@ class TestDaemonRuntimeStateEventHandler:
                 pr_title="PR title",
                 head_sha="sha123",
                 started_at="2026-11-09T18:00:00Z",
+                phase_name="Bug Hunt",
+                phase_index=1,
+                total_phases=4,
+                subagent_role="engineer",
+                max_turns=14,
             ),
         )
         state_port.read_status.return_value = status
@@ -93,3 +150,8 @@ class TestDaemonRuntimeStateEventHandler:
         recorded = state_port.record_status.call_args[0][0]
         assert recorded.current_review.current_turn == 4
         assert recorded.current_review.last_tool_call == "read_file"
+        assert recorded.current_review.phase_name == "Bug Hunt"
+        assert recorded.current_review.phase_index == 1
+        assert recorded.current_review.total_phases == 4
+        assert recorded.current_review.subagent_role == "engineer"
+        assert recorded.current_review.max_turns == 14

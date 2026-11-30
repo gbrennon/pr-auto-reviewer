@@ -394,9 +394,10 @@ class TestStatusDashboard:
             active_review = str(pilot.app.screen.query_one("#active-review").render())
             assert "github:acme/widget" in active_review
             assert "#7" in active_review
-            assert "security" in active_review
+            assert "Phase: Review (2/4)" in active_review
+            assert "Agent: security" in active_review
+            assert "Turn: 3/8" in active_review
             assert "git diff" in active_review
-            await pilot.press("q")
 
             await pilot.press("g")
             assert isinstance(pilot.app.screen, RepositoriesScreen)

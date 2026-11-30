@@ -1,10 +1,68 @@
 from dataclasses import replace
+from pr_auto_reviewer.domain.entities.architect_agent import ArchitectAgent
+from pr_auto_reviewer.domain.value_objects.review_execution_context import (
+    ReviewExecutionContext,
+)
 
 from ._helpers import *
 
 
 class TestMultiPhaseReviewOrchestrator:
     """Tests for the MultiPhaseReviewOrchestratorService."""
+    def test_phase_loop_assigns_one_based_index_total_and_role(
+        self, mock_command_bus, mock_tool_factory,
+    ) -> None:
+        orchestrator = MultiPhaseReviewOrchestratorService(
+            command_bus=mock_command_bus,
+            tool_factory=mock_tool_factory,
+        )
+        seen: list[dict[str, object]] = []
+        orchestrator.__dict__["_run_phase_with_retry"] = (
+            lambda **kwargs: (seen.append(kwargs) or _phase_result())
+        )
+        orchestrator.__dict__["_adjudicate_phase"] = (
+            lambda **kwargs: kwargs["phase_result"]
+        )
+        plan = ReviewPlan(
+            phases=(
+                ReviewPhase(
+                    phase_id="engineer",
+                    phase_name="Engineer Review",
+                    system_prompt="",
+                    role=EngineerAgent(),
+                ),
+                ReviewPhase(
+                    phase_id="architect",
+                    phase_name="Architect Review",
+                    system_prompt="",
+                    role=ArchitectAgent(),
+                ),
+            ),
+            methodology="",
+        )
+
+        orchestrator._run_phases_with_context(
+            plan,
+            ReviewExecutionContext(
+                repo_path=Path("."),
+                changed_files=(),
+                model="test",
+                base_sha="",
+                existing_item_ids=frozenset(),
+                pr_identifier_service="owner/repo#1",
+                review_session="session",
+            ),
+        )
+
+        assert [
+            (
+                item["phase_index"],
+                item["total_phases"],
+                item["subagent_role"],
+            )
+            for item in seen
+        ] == [(1, 2, "engineer"), (2, 2, "architect")]
+
 
     def test_execute_full_retry(
         self, mock_command_bus, mock_tool_factory,

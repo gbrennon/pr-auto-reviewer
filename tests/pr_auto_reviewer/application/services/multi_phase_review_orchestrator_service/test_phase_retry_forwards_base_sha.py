@@ -15,6 +15,9 @@ class TestPhaseRetryForwardsBaseSha:
 
         def _phase_stub(command: RunAgentConversationCommand) -> PhaseResult:
             seen["phase_name"] = command.phase_name
+            seen["phase_index"] = command.phase_index
+            seen["total_phases"] = command.total_phases
+            seen["subagent_role"] = command.subagent_role
             return PhaseResult(
                 items=[],
                 llm_verdict="approved",
@@ -35,12 +38,18 @@ class TestPhaseRetryForwardsBaseSha:
             model="test-model",
             base_sha="d896687cafc093f113ade5444f02df98fcfc9042",
             review_session="test-session",
+            phase_index=2,
+            total_phases=5,
+            subagent_role="engineer",
         )
 
         assert result.llm_verdict == "approved"
         assert seen["base_sha"] == "d896687cafc093f113ade5444f02df98fcfc9042"
         assert seen["changed_files"] == ["src/a.py"]
         assert seen["phase_name"] == "Bug Hunt — Diff"
+        assert seen["phase_index"] == 2
+        assert seen["total_phases"] == 5
+        assert seen["subagent_role"] == "engineer"
 
 
     def test_factory_accepts_empty_model_identity(self) -> None:

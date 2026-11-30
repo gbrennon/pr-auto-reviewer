@@ -74,6 +74,9 @@ from pr_auto_reviewer.domain.messages.events.findings_aggregated_event import (
 from pr_auto_reviewer.domain.messages.events.phase_completed_event import (
     PhaseCompletedEvent,
 )
+from pr_auto_reviewer.domain.messages.events.review_phase_started_event import (
+    ReviewPhaseStartedEvent,
+)
 from pr_auto_reviewer.domain.messages.events.review_turn_parsed_event import (
     ReviewTurnParsedEvent,
 )
@@ -352,6 +355,9 @@ def wire_core_services(
     )
     command_bus.register(
         PhaseCompletedEvent, event_logger.handle_phase_completed
+    )
+    command_bus.register(
+        ReviewPhaseStartedEvent, event_logger._handle_phase_started
     )
     command_bus.register(
         FindingsAggregatedEvent, event_logger.handle_findings_aggregated

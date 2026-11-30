@@ -12,6 +12,9 @@ from pr_auto_reviewer.application.ports.outbound.daemon_runtime_state_port impor
 from pr_auto_reviewer.domain.messages.events.phase_completed_event import (
     PhaseCompletedEvent,
 )
+from pr_auto_reviewer.domain.messages.events.review_phase_started_event import (
+    ReviewPhaseStartedEvent,
+)
 from pr_auto_reviewer.domain.messages.events.review_turn_parsed_event import (
     ReviewTurnParsedEvent,
 )
@@ -23,6 +26,30 @@ class DaemonRuntimeStateEventHandler:
 
     def __init__(self, state_port: DaemonRuntimeStatePort) -> None:
         self._state_port = state_port
+
+    def handle_phase_started(self, event: ReviewPhaseStartedEvent) -> None:
+        """Reset live phase progress when a phase starts or retries."""
+        status = self._state_port.read_status()
+        if status is None or status.current_review is None:
+            return
+        updated_review = replace(
+            status.current_review,
+            phase_name=event.phase_name,
+            phase_index=event.phase_index,
+            total_phases=event.total_phases,
+            subagent_role=event.subagent_role,
+            current_turn=0,
+            max_turns=event.max_turns,
+            last_tool_call="",
+            last_tool_args="",
+        )
+        self._state_port.record_status(
+            replace(
+                status,
+                current_review=updated_review,
+                updated_at=datetime.now(UTC).isoformat(),
+            )
+        )
 
     def handle_phase_completed(self, event: PhaseCompletedEvent) -> None:
         """Update phase name and findings when a phase completes."""

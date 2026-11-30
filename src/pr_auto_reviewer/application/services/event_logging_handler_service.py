@@ -18,6 +18,9 @@ from pr_auto_reviewer.domain.messages.events.findings_aggregated_event import (
 from pr_auto_reviewer.domain.messages.events.phase_completed_event import (
     PhaseCompletedEvent,
 )
+from pr_auto_reviewer.domain.messages.events.review_phase_started_event import (
+    ReviewPhaseStartedEvent,
+)
 from pr_auto_reviewer.domain.messages.events.review_turn_parsed_event import (
     ReviewTurnParsedEvent,
 )
@@ -72,6 +75,16 @@ class EventLoggingHandlerService:
             "Conversation completed: verdict=%s items=%d",
             event.phase_result.llm_verdict or "unknown",
             len(event.phase_result.items),
+        )
+
+    def _handle_phase_started(self, event: ReviewPhaseStartedEvent) -> None:
+        logger.info(
+            "Phase '%s' started: %d/%d role=%s max_turns=%d",
+            event.phase_name,
+            event.phase_index,
+            event.total_phases,
+            event.subagent_role or "agent",
+            event.max_turns,
         )
 
     def handle_phase_completed(self, event: PhaseCompletedEvent) -> None:

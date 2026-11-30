@@ -3,6 +3,9 @@ import pytest
 from pr_auto_reviewer.domain.exceptions.max_turns_exceeded_error import (
     MaxTurnsExceededError,
 )
+from pr_auto_reviewer.domain.messages.events.review_phase_started_event import (
+    ReviewPhaseStartedEvent,
+)
 from pr_auto_reviewer.domain.exceptions.review_budget_exhausted_error import (
     ReviewBudgetExhaustedError,
 )
@@ -25,6 +28,69 @@ _CONVERSATION_LOGGER = (
 
 class TestConversationLoopGuardrails:
     """Guardrail behaviour of the AgentConversationService loop."""
+    def test_emits_phase_started_before_first_model_call_with_effective_budget(
+        self, mock_chat_port, mock_command_bus, tmp_path,
+    ) -> None:
+        source = tmp_path / "src" / "a.py"
+        source.parent.mkdir()
+        source.write_text("value = 1\n")
+        timeline: list[object] = []
+        responses = iter(["tool", "verdict"])
+        parses = iter([_tool_parse(), _verdict_parse()])
+        mock_chat_port.send.side_effect = (
+            lambda *args, **kwargs: (
+                timeline.append("model"),
+                next(responses),
+            )[1]
+        )
+        tool_execution = MagicMock()
+        tool_execution.execute_tool.return_value = ToolResult(
+            status="ok",
+            data={"path": "src/a.py", "output": "value = 1\n"},
+        )
+
+        def dispatch(command: object) -> object:
+            timeline.append(command)
+            if isinstance(command, ParseReviewTurnCommand):
+                return next(parses)
+            return None
+
+        mock_command_bus.dispatch.side_effect = dispatch
+        command = RunAgentConversationCommand(
+            system_prompt="Review the changes.",
+            repo_path=tmp_path,
+            changed_files=["src/a.py"],
+            coverage_files=("src/a.py",),
+            tool_execution=tool_execution,
+            phase_name="Bug Hunt",
+            phase_index=1,
+            total_phases=3,
+            subagent_role="engineer",
+            review_session="test-session",
+            existing_item_ids=frozenset(),
+            purpose=ConversationPurpose.REVIEWER_PHASE,
+            model="test-model",
+        )
+
+        result = AgentConversationService(
+            chat_port=mock_chat_port, command_bus=mock_command_bus,
+            max_turns=4,
+        ).execute(command)
+
+        assert result.llm_verdict == "approved"
+        phase_events = [
+            entry for entry in timeline
+            if isinstance(entry, ReviewPhaseStartedEvent)
+        ]
+        assert len(phase_events) == 1
+        event = phase_events[0]
+        assert event.phase_name == "Bug Hunt"
+        assert event.phase_index == 1
+        assert event.total_phases == 3
+        assert event.subagent_role == "engineer"
+        assert event.max_turns == 14
+        assert timeline.index(event) < timeline.index("model")
+
 
     def test_reviewer_budget_session_is_scoped_to_phase(self) -> None:
         session_id = AgentConversationService._budget_session_id(
@@ -691,7 +757,8 @@ class TestConversationLoopGuardrails:
             + ["final-verdict"]
         )
         mock_command_bus.dispatch.side_effect = (
-            [item for _ in range(5) for item in (tool_parse, None)]
+            [None]
+            + [item for _ in range(5) for item in (tool_parse, None)]
             + [_verdict_parse(), None, None]
         )
         command = RunAgentConversationCommand(
@@ -872,7 +939,8 @@ class TestConversationLoopGuardrails:
         sends = [f"tool-{i}" for i in range(6)] + ["verdict"]
         mock_chat_port.send.side_effect = sends
         mock_command_bus.dispatch.side_effect = (
-            [item for tp in tool_parses for item in (tp, None)]
+            [None]
+            + [item for tp in tool_parses for item in (tp, None)]
             + [_verdict_parse(), None, None]
         )
 
