@@ -50,7 +50,7 @@ class TestMultiPhaseReviewOrchestrator:
         # After max retries with no findings, refusing a default outcome is
         # mandatory: no silent COMMENTED fallback may be published.
 
-        with _pytest.raises(ReviewVerdictError):
+        with _pytest.raises(ReviewVerdictError) as error_info:
             orchestrator.execute(
                 RunMultiPhaseReviewCommand(
                     plan=plan,
@@ -60,6 +60,51 @@ class TestMultiPhaseReviewOrchestrator:
                     review_session="test-session",
                 )
             )
+
+        error = error_info.value
+        assert "Phase exceeded max turns (attempt 1)" in str(error)
+        assert isinstance(error.__cause__, MaxTurnsExceededError)
+
+    def test_coverage_exhaustion_is_not_retried(
+        self, mock_command_bus, mock_tool_factory,
+    ) -> None:
+        orchestrator = MultiPhaseReviewOrchestratorService(
+            command_bus=mock_command_bus,
+            tool_factory=mock_tool_factory,
+            max_retries=3,
+        )
+        plan = ReviewPlan(phases=_plan(), methodology="sub-agent-multi-phase")
+        attempts = iter([
+            ReviewCoverageExhaustedError(
+                phase_name="coverage",
+                turn=18,
+                tool_calls=8,
+                missing_files=("src/main.py",),
+            ),
+            _outcome(
+                items=[_make_review_item("src/main.py", "retried")],
+            ),
+        ])
+
+        def run_phases(*args, **kwargs):
+            outcome = next(attempts)
+            if isinstance(outcome, Exception):
+                raise outcome
+            return outcome
+
+        orchestrator.__dict__["_run_phases"] = run_phases
+
+        with _pytest.raises(
+            ReviewCoverageExhaustedError, match="missing coverage",
+        ):
+            orchestrator._run_phases_full_retry(
+                plan=plan,
+                repo_path=Path("/tmp"),
+                changed_files=["src/main.py"],
+                model="test",
+                review_session="test-session",
+            )
+
 
     def test_execute_propagates_manager_llm_unavailable_error(
         self, mock_command_bus, mock_tool_factory,
@@ -437,6 +482,15 @@ class TestMultiPhaseReviewOrchestrator:
         assert not orchestrator._is_max_turns_exceeded(
             LlmUnavailableError("Ollama unreachable")
         )
+        assert not orchestrator._is_max_turns_exceeded(
+            ReviewCoverageExhaustedError(
+                phase_name="coverage",
+                turn=18,
+                tool_calls=8,
+                missing_files=("src/main.py",),
+            )
+        )
+
 
     def test_execute_with_command_bus(
         self, mock_command_bus, mock_tool_factory,

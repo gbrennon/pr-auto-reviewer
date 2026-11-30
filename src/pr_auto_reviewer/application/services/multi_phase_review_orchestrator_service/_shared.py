@@ -37,6 +37,10 @@ from pr_auto_reviewer.domain.exceptions.llm_unavailable_error import (
 from pr_auto_reviewer.domain.exceptions.max_turns_exceeded_error import (
     MaxTurnsExceededError,
 )
+from pr_auto_reviewer.domain.exceptions.review_coverage_exhausted_error import (
+    ReviewCoverageExhaustedError,
+)
+
 from pr_auto_reviewer.domain.exceptions.review_budget_exhausted_error import (
     ReviewBudgetExhaustedError,
 )
@@ -88,4 +92,4 @@ logger = logging.getLogger(__name__)
 _FINDINGS_MARKER = "__PREVIOUS_FINDINGS__"
 
 
-__all__ = ['_FINDINGS_MARKER', 'AdvisorBlockedError', 'AdvisorCorrectionRenderer', 'AdvisorDirective', 'AggregateReviewFindingsCommand', 'Any', 'AssessPhasePort', 'BriefNextPhasePort', 'Callable', 'CodeReview', 'CommandBusPort', 'FeedbackContextRenderer', 'FindingsAggregatedEvent', 'IdentifierGroundingFilterService', 'IssueCategory', 'ItemSeverity', 'LlmUnavailableError', 'MaxTurnsExceededError', 'PRIdentifierService', 'Path', 'PhaseCompletedEvent', 'PhasePromptRenderer', 'PhaseResult', 'ReviewBudgetExhaustedError', 'ReviewItem', 'ReviewPhase', 'ReviewPlan', 'ReviewVerdict', 'ReviewVerdictError', 'RunAgentConversationCommand', 'RunMultiPhaseReviewCommand', 'RunMultiPhaseReviewPort', 'SubReviewGuardrails', 'VerifyFindingsCommand', 'annotations', 'cast', 'dataclass', 'json', 'logger', 'logging']
+__all__ = ['_FINDINGS_MARKER', 'AdvisorBlockedError', 'AdvisorCorrectionRenderer', 'AdvisorDirective', 'AggregateReviewFindingsCommand', 'Any', 'AssessPhasePort', 'BriefNextPhasePort', 'Callable', 'CodeReview', 'CommandBusPort', 'FeedbackContextRenderer', 'FindingsAggregatedEvent', 'IdentifierGroundingFilterService', 'IssueCategory', 'ItemSeverity', 'LlmUnavailableError', 'MaxTurnsExceededError', 'PRIdentifierService', 'Path', 'PhaseCompletedEvent', 'PhasePromptRenderer', 'PhaseResult', 'ReviewBudgetExhaustedError', 'ReviewCoverageExhaustedError', 'ReviewItem', 'ReviewPhase', 'ReviewPlan', 'ReviewVerdict', 'ReviewVerdictError', 'RunAgentConversationCommand', 'RunMultiPhaseReviewCommand', 'RunMultiPhaseReviewPort', 'SubReviewGuardrails', 'VerifyFindingsCommand', 'annotations', 'cast', 'dataclass', 'json', 'logger', 'logging']
