@@ -1,6 +1,10 @@
 import logging
 from pathlib import Path
 
+from pr_auto_reviewer.application.dtos.daemon_status_snapshot import (
+    DaemonStatusSnapshot,
+)
+from pr_auto_reviewer.application.dtos.show_status_request import ShowStatusRequest
 from pr_auto_reviewer.application.ports.outbound.git_credential_provider_port import (
     GitCredentialProviderPort,
 )
@@ -16,10 +20,6 @@ from pr_auto_reviewer.application.services.list_allowed_repositories_service imp
 from pr_auto_reviewer.application.services.register_issue_service import (
     RegisterIssueService,
 )
-from pr_auto_reviewer.application.dtos.daemon_status_snapshot import (
-    DaemonStatusSnapshot,
-)
-from pr_auto_reviewer.application.dtos.show_status_request import ShowStatusRequest
 from pr_auto_reviewer.application.services.show_status_service import (
     ShowStatusService,
 )
@@ -28,6 +28,9 @@ from pr_auto_reviewer.domain.messages.commands.register_issue_command import (
 )
 from pr_auto_reviewer.domain.messages.events.phase_completed_event import (
     PhaseCompletedEvent,
+)
+from pr_auto_reviewer.domain.messages.events.review_phase_started_event import (
+    ReviewPhaseStartedEvent,
 )
 from pr_auto_reviewer.domain.messages.events.review_turn_parsed_event import (
     ReviewTurnParsedEvent,
@@ -53,11 +56,11 @@ from pr_auto_reviewer.infrastructure.git_credentials import (
     InteractiveGitCredentialPrompter,
 )
 from pr_auto_reviewer.infrastructure.git_platform.git_provider import GitProvider
-from pr_auto_reviewer.infrastructure.process_liveness import SystemProcessLiveness
-from pr_auto_reviewer.presentation.status_text_formatter import StatusTextFormatter
 from pr_auto_reviewer.infrastructure.persistence.json_daemon_runtime_state_store import (
     JsonDaemonRuntimeStateStore,
 )
+from pr_auto_reviewer.infrastructure.process_liveness import SystemProcessLiveness
+from pr_auto_reviewer.presentation.status_text_formatter import StatusTextFormatter
 
 from ._shared import (
     CliRunner,
@@ -132,6 +135,9 @@ class CompositionRoot:
         event_handler = DaemonRuntimeStateEventHandler(runtime_state)
         self._container.command_bus.register(
             PhaseCompletedEvent, event_handler.handle_phase_completed
+        )
+        self._container.command_bus.register(
+            ReviewPhaseStartedEvent, event_handler.handle_phase_started
         )
         self._container.command_bus.register(
             ReviewTurnParsedEvent, event_handler.handle_turn_parsed
