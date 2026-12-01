@@ -26,6 +26,9 @@ class RunAgentConversationCommand:
     """Opaque review-run key (start timestamp) grouping transcripts for one run."""
     model: str = ""
     phase_name: str = ""
+    phase_index: int = 0
+    total_phases: int = 0
+    subagent_role: str = ""
     purpose: ConversationPurpose = ConversationPurpose.REVIEWER_PHASE
     existing_item_ids: frozenset[str] = frozenset()
     coverage_files: tuple[str, ...] | None = None

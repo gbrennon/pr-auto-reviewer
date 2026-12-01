@@ -31,6 +31,7 @@ def test_repeated_read_file_reuses_result_after_replay_limit(
         "tool-5", "tool-6", "tool-7", "verdict",
     ]
     mock_command_bus.dispatch.side_effect = [
+        None,
         repeated_parse, None,
         repeated_parse, None,
         repeated_parse, None,
