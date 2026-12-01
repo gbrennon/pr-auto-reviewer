@@ -1,3 +1,10 @@
+from pr_auto_reviewer.domain.value_objects.conversation_message import (
+    ConversationMessage,
+)
+from pr_auto_reviewer.domain.value_objects.conversation_purpose import (
+    ConversationPurpose,
+)
+
 from ._helpers import *
 
 
@@ -5,7 +12,13 @@ class _BudgetTrackingChatPort:
     def __init__(self) -> None:
         self.calls_started = 0
 
-    def send(self, messages, *, purpose, session_id) -> str:
+    def send(
+        self,
+        messages: list[ConversationMessage],
+        *,
+        purpose: ConversationPurpose = ConversationPurpose.REVIEWER_PHASE,
+        session_id: str = "",
+    ) -> str:
         self.calls_started += 1
         return ""
 

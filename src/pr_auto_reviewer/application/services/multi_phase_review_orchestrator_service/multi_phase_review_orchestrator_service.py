@@ -3,6 +3,7 @@ from dataclasses import replace
 from pr_auto_reviewer.application.ports.outbound.agent_chat_port import (
     AgentChatPort,
 )
+from pr_auto_reviewer.domain.services.review_item_factory import ReviewItemFactory
 from pr_auto_reviewer.domain.value_objects.conversation_purpose import (
     ConversationPurpose,
 )
@@ -12,7 +13,6 @@ from pr_auto_reviewer.domain.value_objects.review_execution_context import (
 from pr_auto_reviewer.domain.value_objects.sub_agent_role import SubAgentRole
 
 from ._shared import *
-from pr_auto_reviewer.domain.services.review_item_factory import ReviewItemFactory
 from .phase_run_outcome import _PhaseRunOutcome
 
 
@@ -164,9 +164,14 @@ class MultiPhaseReviewOrchestratorService(RunMultiPhaseReviewPort):
                 model,
                 last_failure,
             )
+            failure_detail = (
+                f" Last failure: {last_failure}"
+                if last_failure is not None
+                else ""
+            )
             raise ReviewVerdictError(
                 "All full-review attempts exhausted without a validated "
-                "review result."
+                "review result." + failure_detail
             ) from last_failure
 
         if not result.items and dropped_findings > 0:
@@ -463,6 +468,9 @@ class MultiPhaseReviewOrchestratorService(RunMultiPhaseReviewPort):
                     review_session=review_session,
                     existing_item_ids=existing_ids,
                     purpose=self._purpose_for_phase(phase),
+                    phase_index=idx + 1,
+                    total_phases=len(phase_sequence),
+                    subagent_role=phase.role.role if phase.role else "",
                 )
             except ReviewBudgetExhaustedError:
                 logger.warning(
@@ -832,6 +840,9 @@ class MultiPhaseReviewOrchestratorService(RunMultiPhaseReviewPort):
         base_sha: str = "",
         existing_item_ids: frozenset[str] = frozenset(),
         purpose: ConversationPurpose = ConversationPurpose.REVIEWER_PHASE,
+        phase_index: int = 0,
+        total_phases: int = 0,
+        subagent_role: str = "",
     ) -> PhaseResult:
         """Run a single phase with per-phase retry on exhaustion."""
         tool_service = self._tool_factory(
@@ -858,6 +869,9 @@ class MultiPhaseReviewOrchestratorService(RunMultiPhaseReviewPort):
                         model=model.strip(),
                         tool_execution=tool_service,
                         phase_name=phase_name,
+                        phase_index=phase_index,
+                        total_phases=total_phases,
+                        subagent_role=subagent_role,
                         existing_item_ids=existing_item_ids,
                         review_session=review_session,
                         purpose=purpose,
@@ -966,7 +980,7 @@ class MultiPhaseReviewOrchestratorService(RunMultiPhaseReviewPort):
             item_text,
         ])
 
-    def _is_max_turns_exceeded(self, exc: LlmUnavailableError) -> bool:
+    def _is_max_turns_exceeded(self, exc: Exception) -> bool:
         return isinstance(exc, MaxTurnsExceededError)
 
     def _extract_repo_and_pr(self, repo_path: Path) -> tuple[str, str]:

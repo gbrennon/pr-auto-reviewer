@@ -92,9 +92,13 @@ class TestJsonDaemonRuntimeStateStore:
         assert result.current_review.repository == "owner/repo"
         assert result.current_review.pr_number == 42
         assert result.current_review.phase_name == "Bug Hunt — Diff"
+        assert result.current_review.phase_index == 1
+        assert result.current_review.total_phases == 3
         assert result.current_review.subagent_role == "engineer"
         assert result.current_review.current_turn == 3
+        assert result.current_review.max_turns == 11
         assert result.current_review.last_tool_call == "read_file"
+        assert result.current_review.last_tool_args == "src/main.py"
 
     def test_clear_removes_status_file(self, tmp_path: Path) -> None:
         state_path = tmp_path / "daemon-status.json"

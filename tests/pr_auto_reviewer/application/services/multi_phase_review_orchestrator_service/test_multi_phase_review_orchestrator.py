@@ -1,10 +1,69 @@
 from dataclasses import replace
 
+from pr_auto_reviewer.domain.entities.architect_agent import ArchitectAgent
+from pr_auto_reviewer.domain.value_objects.review_execution_context import (
+    ReviewExecutionContext,
+)
+
 from ._helpers import *
 
 
 class TestMultiPhaseReviewOrchestrator:
     """Tests for the MultiPhaseReviewOrchestratorService."""
+    def test_phase_loop_assigns_one_based_index_total_and_role(
+        self, mock_command_bus, mock_tool_factory,
+    ) -> None:
+        orchestrator = MultiPhaseReviewOrchestratorService(
+            command_bus=mock_command_bus,
+            tool_factory=mock_tool_factory,
+        )
+        seen: list[dict[str, object]] = []
+        orchestrator.__dict__["_run_phase_with_retry"] = (
+            lambda **kwargs: (seen.append(kwargs) or _phase_result())
+        )
+        orchestrator.__dict__["_adjudicate_phase"] = (
+            lambda **kwargs: kwargs["phase_result"]
+        )
+        plan = ReviewPlan(
+            phases=(
+                ReviewPhase(
+                    phase_id="engineer",
+                    phase_name="Engineer Review",
+                    system_prompt="",
+                    role=EngineerAgent(),
+                ),
+                ReviewPhase(
+                    phase_id="architect",
+                    phase_name="Architect Review",
+                    system_prompt="",
+                    role=ArchitectAgent(),
+                ),
+            ),
+            methodology="",
+        )
+
+        orchestrator._run_phases_with_context(
+            plan,
+            ReviewExecutionContext(
+                repo_path=Path("."),
+                changed_files=(),
+                model="test",
+                base_sha="",
+                existing_item_ids=frozenset(),
+                pr_identifier_service="owner/repo#1",
+                review_session="session",
+            ),
+        )
+
+        assert [
+            (
+                item["phase_index"],
+                item["total_phases"],
+                item["subagent_role"],
+            )
+            for item in seen
+        ] == [(1, 2, "engineer"), (2, 2, "architect")]
+
 
     def test_execute_full_retry(
         self, mock_command_bus, mock_tool_factory,
@@ -50,7 +109,7 @@ class TestMultiPhaseReviewOrchestrator:
         # After max retries with no findings, refusing a default outcome is
         # mandatory: no silent COMMENTED fallback may be published.
 
-        with _pytest.raises(ReviewVerdictError):
+        with _pytest.raises(ReviewVerdictError) as error_info:
             orchestrator.execute(
                 RunMultiPhaseReviewCommand(
                     plan=plan,
@@ -60,6 +119,51 @@ class TestMultiPhaseReviewOrchestrator:
                     review_session="test-session",
                 )
             )
+
+        error = error_info.value
+        assert "Phase exceeded max turns (attempt 1)" in str(error)
+        assert isinstance(error.__cause__, MaxTurnsExceededError)
+
+    def test_coverage_exhaustion_is_not_retried(
+        self, mock_command_bus, mock_tool_factory,
+    ) -> None:
+        orchestrator = MultiPhaseReviewOrchestratorService(
+            command_bus=mock_command_bus,
+            tool_factory=mock_tool_factory,
+            max_retries=3,
+        )
+        plan = ReviewPlan(phases=_plan(), methodology="sub-agent-multi-phase")
+        attempts = iter([
+            ReviewCoverageExhaustedError(
+                phase_name="coverage",
+                turn=18,
+                tool_calls=8,
+                missing_files=("src/main.py",),
+            ),
+            _outcome(
+                items=[_make_review_item("src/main.py", "retried")],
+            ),
+        ])
+
+        def run_phases(*args, **kwargs):
+            outcome = next(attempts)
+            if isinstance(outcome, Exception):
+                raise outcome
+            return outcome
+
+        orchestrator.__dict__["_run_phases"] = run_phases
+
+        with _pytest.raises(
+            ReviewCoverageExhaustedError, match="missing coverage",
+        ):
+            orchestrator._run_phases_full_retry(
+                plan=plan,
+                repo_path=Path("/tmp"),
+                changed_files=["src/main.py"],
+                model="test",
+                review_session="test-session",
+            )
+
 
     def test_execute_propagates_manager_llm_unavailable_error(
         self, mock_command_bus, mock_tool_factory,
@@ -437,6 +541,15 @@ class TestMultiPhaseReviewOrchestrator:
         assert not orchestrator._is_max_turns_exceeded(
             LlmUnavailableError("Ollama unreachable")
         )
+        assert not orchestrator._is_max_turns_exceeded(
+            ReviewCoverageExhaustedError(
+                phase_name="coverage",
+                turn=18,
+                tool_calls=8,
+                missing_files=("src/main.py",),
+            )
+        )
+
 
     def test_execute_with_command_bus(
         self, mock_command_bus, mock_tool_factory,
