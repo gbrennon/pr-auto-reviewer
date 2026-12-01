@@ -130,7 +130,7 @@ class TestConversationLoopGuardrails:
             system_prompt="Review the changes.",
             repo_path=tmp_path,
             changed_files=["first.py", "second.py"],
-            coverage_files=(),
+            coverage_files=("first.py",),
             tool_execution=MagicMock(),
             phase_name="phase",
             review_session="test-session",
@@ -159,7 +159,7 @@ class TestConversationLoopGuardrails:
 
         assert result.llm_verdict == "approved"
         assert result.read_file_paths == ("first.py",)
-        assert result.unread_changed_files == ("second.py",)
+        assert result.unread_changed_files == ()
 
     def test_verdict_repeated_without_tools_is_refused(
         self, mock_chat_port, mock_command_bus,
