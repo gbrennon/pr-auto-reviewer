@@ -2,14 +2,19 @@
 
 from __future__ import annotations
 
-import logging
 from collections.abc import Sequence
 
-from pr_auto_reviewer.application.ports.inbound.prepare_issue_content_port import (
-    PrepareIssueContentPort,
+from pr_auto_reviewer.application.dtos.requests.register_issue_request import (
+    RegisterIssueRequest,
+)
+from pr_auto_reviewer.application.dtos.responses.register_issue_response import (
+    RegisterIssueResponse,
 )
 from pr_auto_reviewer.application.ports.inbound.register_issue_port import (
     RegisterIssuePort,
+)
+from pr_auto_reviewer.application.ports.outbound.issue_content_preparation_port import (
+    IssueContentPreparationPort,
 )
 from pr_auto_reviewer.application.ports.outbound.issue_tracker_port import (
     IssueTrackerPort,
@@ -18,6 +23,7 @@ from pr_auto_reviewer.application.ports.outbound.pull_request_repository_port im
     PullRequestRepositoryPort,
 )
 from pr_auto_reviewer.domain.entities.issue import Issue
+from pr_auto_reviewer.domain.entities.pull_request import PullRequest
 from pr_auto_reviewer.domain.entities.review_item import ReviewItem
 from pr_auto_reviewer.domain.exceptions.pull_request_not_found_error import (
     PullRequestNotFoundError,
@@ -25,14 +31,9 @@ from pr_auto_reviewer.domain.exceptions.pull_request_not_found_error import (
 from pr_auto_reviewer.domain.exceptions.review_item_not_found_error import (
     ReviewItemNotFoundError,
 )
-from pr_auto_reviewer.domain.messages.commands.prepare_issue_content_command import (
-    PrepareIssueContentCommand,
-)
-from pr_auto_reviewer.domain.messages.commands.register_issue_command import (
-    RegisterIssueCommand,
-)
-
-logger = logging.getLogger(__name__)
+from pr_auto_reviewer.domain.ports.logger_port import LoggerPort
+from pr_auto_reviewer.domain.value_objects.issue_content import IssueContent
+from pr_auto_reviewer.domain.value_objects.pull_request_id import PullRequestId
 
 
 class RegisterIssueService(RegisterIssuePort):
@@ -41,32 +42,33 @@ class RegisterIssueService(RegisterIssuePort):
     def __init__(
         self,
         pr_repository: PullRequestRepositoryPort,
-        issue_content_preparer: PrepareIssueContentPort,
+        issue_content_preparer: IssueContentPreparationPort,
         issue_tracker: IssueTrackerPort,
+        logger: LoggerPort,
     ) -> None:
         self._pr_repository = pr_repository
         self._issue_content_preparer = issue_content_preparer
         self._issue_tracker = issue_tracker
+        self._logger = logger
 
-    def execute(self, command: RegisterIssueCommand) -> Issue:
-        """Register the review item identified by command as an issue and return it."""
-        logger.info(
-            "Registering issue '%s' for PR %s",
-            command.issue_id,
-            command.pr_id,
+    def execute(
+        self, request: RegisterIssueRequest
+    ) -> RegisterIssueResponse:
+        """Register the requested review item and return primitive issue data."""
+        pr_id = PullRequestId(
+            repository=request.repository,
+            number=request.pull_request_number,
+        )
+        self._logger.info(
+            f"Registering issue '{request.issue_id}' for PR {pr_id}"
         )
 
-        pr = self._pr_repository.find(command.pr_id)
+        pr = self._pr_repository.find(pr_id)
         if pr is None:
-            raise PullRequestNotFoundError(
-                f"PullRequest {command.pr_id} not found"
-            )
+            raise PullRequestNotFoundError(f"PullRequest {pr_id} not found")
 
-        items = pr.latest_review_items()
-        item = self._find_item(items, command.issue_id)
-        content = self._issue_content_preparer.execute(
-            PrepareIssueContentCommand(pr_id=pr.id, item=item)
-        )
+        item = self._find_item(pr.latest_review_items(), request.issue_id)
+        content = self._prepare_content(pr, item)
 
         created_issue = self._issue_tracker.create(
             repository=pr.id.repository,
@@ -76,13 +78,30 @@ class RegisterIssueService(RegisterIssuePort):
             source_item_id=item.id,
         )
 
-        logger.info(
-            "Issue '%s' registered for PR %s as issue #%s",
-            command.issue_id,
-            command.pr_id,
-            created_issue.id,
+        self._logger.info(
+            f"Issue '{request.issue_id}' registered for PR {pr_id} "
+            f"as issue #{created_issue.id}"
         )
-        return created_issue
+        return self._to_response(created_issue)
+
+    def _prepare_content(
+        self, pr: PullRequest, item: ReviewItem,
+    ) -> IssueContent:
+        return self._issue_content_preparer.prepare(pr.id, item)
+
+
+    @staticmethod
+    def _to_response(issue: Issue) -> RegisterIssueResponse:
+        return RegisterIssueResponse(
+            issue_id=issue.id,
+            repository=issue.repository,
+            title=issue.title,
+            body=issue.body,
+            source_repository=issue.source_pr_id.repository,
+            source_pull_request_number=issue.source_pr_id.number,
+            source_item_id=issue.source_item_id,
+            is_closed=issue.is_closed(),
+        )
 
     @staticmethod
     def _find_item(items: Sequence[ReviewItem], issue_id: str) -> ReviewItem:

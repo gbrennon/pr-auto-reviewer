@@ -15,14 +15,15 @@ from ._helpers import (
     PullRequestId,
     ReviewItem,
     ReviewPullRequestCommand,
+    ReviewPullRequestRequest,
     ReviewPullRequestService,
     ReviewVerdict,
     _cmd,
     _diff_fixture,
     _pr,
     _pr_id,
+    _request,
     _review,
-    _sha,
     annotations,
     logging,
     pytest,
@@ -32,4 +33,4 @@ from .test_review_pull_request_service_token_verifier import (
     TestReviewPullRequestServiceTokenVerifier,
 )
 
-__all__ = ['FIXTURES', 'CodeReview', 'CommitSha', 'ComposedPrompt', 'EmptyDiffError', 'IssueCategory', 'ItemSeverity', 'MagicMock', 'Path', 'PullRequest', 'PullRequestDiff', 'PullRequestId', 'ReviewItem', 'ReviewPullRequestCommand', 'ReviewPullRequestService', 'ReviewVerdict', 'TestReviewPullRequestService', 'TestReviewPullRequestServiceTokenVerifier', 'annotations', 'logging', 'pytest']
+__all__ = ['FIXTURES', 'CodeReview', 'CommitSha', 'ComposedPrompt', 'EmptyDiffError', 'IssueCategory', 'ItemSeverity', 'MagicMock', 'Path', 'PullRequest', 'PullRequestDiff', 'PullRequestId', 'ReviewItem', 'ReviewPullRequestCommand', 'ReviewPullRequestDependencies', 'ReviewPullRequestRequest', 'ReviewPullRequestService', 'ReviewVerdict', 'TestReviewPullRequestService', 'TestReviewPullRequestServiceTokenVerifier', '_cmd', '_diff_fixture', '_pr', '_pr_id', '_request', '_review', '_sha', 'annotations', 'logging', 'pytest']

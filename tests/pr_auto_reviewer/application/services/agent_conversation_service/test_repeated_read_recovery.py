@@ -1,9 +1,6 @@
 from pathlib import Path
 from unittest.mock import MagicMock
 
-from pr_auto_reviewer.application.services.agent_conversation_service import (
-    AgentConversationService,
-)
 from pr_auto_reviewer.domain.messages.commands.run_agent_conversation_command import (
     RunAgentConversationCommand,
 )
@@ -11,8 +8,9 @@ from pr_auto_reviewer.domain.value_objects.tool_call import ToolCall
 from pr_auto_reviewer.domain.value_objects.tool_result import ToolResult
 from pr_auto_reviewer.domain.value_objects.turn_kind import TurnKind
 from pr_auto_reviewer.domain.value_objects.turn_parse_result import TurnParseResult
+from tests.fakes import FakeConversationPromptRenderer
 
-from ._helpers import _verdict_parse
+from ._helpers import _agent_service, _verdict_parse
 
 
 def test_repeated_read_file_reuses_result_after_replay_limit(
@@ -33,7 +31,6 @@ def test_repeated_read_file_reuses_result_after_replay_limit(
         "tool-5", "tool-6", "tool-7", "verdict",
     ]
     mock_command_bus.dispatch.side_effect = [
-        None,
         repeated_parse, None,
         repeated_parse, None,
         repeated_parse, None,
@@ -54,10 +51,11 @@ def test_repeated_read_file_reuses_result_after_replay_limit(
         model="test-model",
     )
 
-    result = AgentConversationService(
+    result = _agent_service(
         chat_port=mock_chat_port, command_bus=mock_command_bus,
         max_turns=10,
-    ).execute(command)
+        prompt_renderer=FakeConversationPromptRenderer(),
+    ).run(command)
 
     assert result.llm_verdict == "approved"
     assert tool_execution.execute_tool.call_count == 3

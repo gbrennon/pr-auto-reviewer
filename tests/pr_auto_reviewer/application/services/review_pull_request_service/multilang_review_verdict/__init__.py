@@ -16,7 +16,7 @@ from ._helpers import (
     PullRequestDiff,
     PullRequestId,
     ReviewItem,
-    ReviewPullRequestCommand,
+    ReviewPullRequestRequest,
     ReviewPullRequestService,
     ReviewVerdict,
     _load,
@@ -28,4 +28,4 @@ from .test_approved_multilang import TestApprovedMultilang
 from .test_changes_requested_multilang import TestChangesRequestedMultilang
 from .test_multilang_prompt_contents import TestMultilangPromptContents
 
-__all__ = ['FIXTURES', 'ClassVar', 'CodeReview', 'CommitSha', 'FakeChangesetFetcher', 'FakeLlmReview', 'FakePullRequestRepository', 'FakeReviewContextFactory', 'FakeReviewPublisher', 'IssueCategory', 'ItemSeverity', 'Path', 'PullRequestDiff', 'PullRequestId', 'ReviewItem', 'ReviewPullRequestCommand', 'ReviewPullRequestService', 'ReviewVerdict', 'TestApprovedMultilang', 'TestChangesRequestedMultilang', 'TestMultilangPromptContents', 'annotations', 'pytest']
+__all__ = ['FIXTURES', 'ClassVar', 'CodeReview', 'CommitSha', 'FakeChangesetFetcher', 'FakeLlmReview', 'FakePullRequestRepository', 'FakeReviewContextFactory', 'FakeReviewPublisher', 'IssueCategory', 'ItemSeverity', 'Path', 'PullRequestDiff', 'PullRequestId', 'ReviewItem', 'ReviewPullRequestDependencies', 'ReviewPullRequestRequest', 'ReviewPullRequestService', 'ReviewVerdict', 'TestApprovedMultilang', 'TestChangesRequestedMultilang', 'TestMultilangPromptContents', 'annotations', 'pytest']

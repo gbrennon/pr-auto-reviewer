@@ -1,10 +1,12 @@
 """Tests for FindingAggregatorService application service."""
 
 import pytest
+
 from pr_auto_reviewer.application.services.finding_aggregator_service import (
     FindingAggregatorService,
 )
 from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.exceptions.review_verdict_error import ReviewVerdictError
 from pr_auto_reviewer.domain.messages.commands.aggregate_review_findings_command import (
     AggregateReviewFindingsCommand,
 )
@@ -12,9 +14,11 @@ from pr_auto_reviewer.domain.value_objects.issue_category import IssueCategory
 from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
 from pr_auto_reviewer.domain.value_objects.phase_result import PhaseResult
 from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
+from pr_auto_reviewer.infrastructure.command_bus.aggregate_review_findings_command_adapter import (
+    AggregateReviewFindingsCommandAdapter,
+)
 
 
-from pr_auto_reviewer.domain.exceptions.review_verdict_error import ReviewVerdictError
 def _review_item(
     description: str,
     *,
@@ -50,6 +54,9 @@ def _phase_result(
         llm_praise=praise or [],
     )
 
+def _execute(aggregator, command):
+    return AggregateReviewFindingsCommandAdapter(aggregator).execute(command)
+
 
 class TestFindingAggregator:
     """Behaviour of FindingAggregatorService.execute(command) -> CodeReview."""
@@ -66,7 +73,7 @@ class TestFindingAggregator:
         aggregator = FindingAggregatorService(mock_reason_factory)
 
         with pytest.raises(ReviewVerdictError):
-            aggregator.execute(
+            _execute(aggregator,
                 AggregateReviewFindingsCommand(items=items, model_used="m")
             )
 
@@ -80,7 +87,7 @@ class TestFindingAggregator:
         mock_reason_factory.make.return_value = "Stub reason"
         aggregator = FindingAggregatorService(mock_reason_factory)
 
-        review = aggregator.execute(
+        review = _execute(aggregator,
             AggregateReviewFindingsCommand(
                 items=items,
                 phase_result=_phase_result(),
@@ -104,7 +111,7 @@ class TestFindingAggregator:
         mock_reason_factory.make.return_value = "Stub reason"
         aggregator = FindingAggregatorService(mock_reason_factory)
 
-        review = aggregator.execute(
+        review = _execute(aggregator,
             AggregateReviewFindingsCommand(
                 items=items,
                 phase_result=_phase_result(),
@@ -121,7 +128,7 @@ class TestFindingAggregator:
         aggregator = FindingAggregatorService(mock_reason_factory)
 
         with pytest.raises(ReviewVerdictError):
-            aggregator.execute(
+            _execute(aggregator,
                 AggregateReviewFindingsCommand(
                     items=items, model_used="test model",
                 )
@@ -140,7 +147,7 @@ class TestFindingAggregator:
         aggregator = FindingAggregatorService(mock_reason_factory)
 
         with pytest.raises(ReviewVerdictError):
-            aggregator.execute(
+            _execute(aggregator,
                 AggregateReviewFindingsCommand(
                     items=items, model_used="test model",
                 )
@@ -155,7 +162,7 @@ class TestFindingAggregator:
         )
         aggregator = FindingAggregatorService(mock_reason_factory)
 
-        review = aggregator.execute(
+        review = _execute(aggregator,
             AggregateReviewFindingsCommand(
                 items=[],
                 phase_result=phase_result,
@@ -174,7 +181,7 @@ class TestFindingAggregator:
         aggregator = FindingAggregatorService(mock_reason_factory)
 
         with pytest.raises(ReviewVerdictError):
-            aggregator.execute(
+            _execute(aggregator,
                 AggregateReviewFindingsCommand(items=[], model_used="test model")
             )
 
@@ -186,7 +193,7 @@ class TestFindingAggregator:
         mock_reason_factory.make.return_value = "Stub reason"
         aggregator = FindingAggregatorService(mock_reason_factory)
 
-        review = aggregator.execute(
+        review = _execute(aggregator,
             AggregateReviewFindingsCommand(items=items, phase_result=phase_result, model_used="test model")
         )
 
@@ -202,7 +209,7 @@ class TestFindingAggregator:
         mock_reason_factory.make.return_value = "Stub reason"
         aggregator = FindingAggregatorService(mock_reason_factory)
 
-        review = aggregator.execute(
+        review = _execute(aggregator,
             AggregateReviewFindingsCommand(items=items, phase_result=phase_result, model_used="test model")
         )
 
@@ -222,7 +229,7 @@ class TestFindingAggregator:
         mock_reason_factory.make.return_value = "Stub reason"
         aggregator = FindingAggregatorService(mock_reason_factory)
 
-        review = aggregator.execute(
+        review = _execute(aggregator,
             AggregateReviewFindingsCommand(items=items, phase_result=phase_result, model_used="test model")
         )
 
@@ -260,7 +267,7 @@ class TestFindingAggregator:
         mock_reason_factory.make.return_value = "Stub reason"
         aggregator = FindingAggregatorService(mock_reason_factory)
 
-        review = aggregator.execute(
+        review = _execute(aggregator,
             AggregateReviewFindingsCommand(
                 items=items,
                 phase_result=phase_result,
@@ -281,7 +288,7 @@ class TestFindingAggregator:
         mock_reason_factory.make.return_value = ""
         aggregator = FindingAggregatorService(mock_reason_factory)
 
-        review = aggregator.execute(
+        review = _execute(aggregator,
             AggregateReviewFindingsCommand(items=items, phase_result=phase_result, model_used="test model")
         )
 
@@ -304,7 +311,7 @@ class TestFindingAggregator:
         mock_reason_factory.make.return_value = "Stub reason"
         aggregator = FindingAggregatorService(mock_reason_factory)
 
-        review = aggregator.execute(
+        review = _execute(aggregator,
             AggregateReviewFindingsCommand(
                 items=items,
                 phase_result=phase_result,
@@ -331,7 +338,7 @@ class TestFindingAggregator:
         mock_reason_factory.make.return_value = "Generic count reason"
         aggregator = FindingAggregatorService(mock_reason_factory)
 
-        review = aggregator.execute(
+        review = _execute(aggregator,
             AggregateReviewFindingsCommand(items=items, phase_result=phase_result, model_used="test model")
         )
 
@@ -362,7 +369,7 @@ class TestFindingAggregator:
             suggested_fix="if self_level is None:\n    raise ArchitectureError()",
         )
         aggregator = FindingAggregatorService(mock_reason_factory)
-        review = aggregator.execute(
+        review = _execute(aggregator,
             AggregateReviewFindingsCommand(
                 items=[item1, item2],
                 phase_result=_phase_result(),
@@ -395,7 +402,7 @@ class TestFindingAggregator:
             description="Major style violation on line 12",
         )
         aggregator = FindingAggregatorService(mock_reason_factory)
-        review = aggregator.execute(
+        review = _execute(aggregator,
             AggregateReviewFindingsCommand(
                 items=[item1, item2],
                 phase_result=_phase_result(),
@@ -419,7 +426,7 @@ class TestFindingAggregator:
             ],
         )
         aggregator = FindingAggregatorService(mock_reason_factory)
-        review = aggregator.execute(
+        review = _execute(aggregator,
             AggregateReviewFindingsCommand(items=[], phase_result=phase_result, model_used="test model")
         )
 
@@ -451,7 +458,7 @@ class TestFindingAggregator:
             reason="The helper needs a clearer boundary.",
         )
         aggregator = FindingAggregatorService(mock_reason_factory)
-        review = aggregator.execute(
+        review = _execute(aggregator,
             AggregateReviewFindingsCommand(
                 items=[item1, item2],
                 phase_result=last_phase,

@@ -2,7 +2,9 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
-from pr_auto_reviewer.application.dtos.show_status_request import ShowStatusRequest
+from pr_auto_reviewer.application.dtos.requests.show_status_request import (
+    ShowStatusRequest,
+)
 from pr_auto_reviewer.application.services.show_status_service import (
     ShowStatusService,
 )
@@ -10,6 +12,7 @@ from pr_auto_reviewer.domain.value_objects.daemon_runtime_status import (
     DaemonRuntimeStatus,
 )
 from pr_auto_reviewer.domain.value_objects.daemon_state import DaemonState
+from pr_auto_reviewer.presentation.status_snapshot_mapper import StatusSnapshotMapper
 
 
 class FakeProcessLiveness:
@@ -41,7 +44,7 @@ class TestShowStatusSnapshot:
         )
 
         response = service.execute(ShowStatusRequest())
-        snapshot = response.snapshot
+        snapshot = StatusSnapshotMapper().from_payload(response.snapshot)
 
         assert snapshot.runtime_status == status
         assert snapshot.daemon_alive is True
@@ -66,7 +69,9 @@ class TestShowStatusSnapshot:
             allowed_repositories=(),
         )
 
-        snapshot = service.execute(ShowStatusRequest()).snapshot
+        snapshot = StatusSnapshotMapper().from_payload(
+            service.execute(ShowStatusRequest()).snapshot
+        )
 
         assert snapshot.runtime_status == status
         assert snapshot.daemon_alive is False
@@ -80,7 +85,9 @@ class TestShowStatusSnapshot:
             allowed_repositories=("owner/repo",),
         )
 
-        snapshot = service.execute(ShowStatusRequest()).snapshot
+        snapshot = StatusSnapshotMapper().from_payload(
+            service.execute(ShowStatusRequest()).snapshot
+        )
 
         assert snapshot.runtime_status is None
         assert snapshot.daemon_alive is False

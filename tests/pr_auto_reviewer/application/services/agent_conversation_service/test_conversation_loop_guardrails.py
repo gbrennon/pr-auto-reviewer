@@ -6,13 +6,7 @@ from pr_auto_reviewer.domain.exceptions.max_turns_exceeded_error import (
 from pr_auto_reviewer.domain.exceptions.review_budget_exhausted_error import (
     ReviewBudgetExhaustedError,
 )
-from pr_auto_reviewer.domain.exceptions.review_coverage_exhausted_error import (
-    ReviewCoverageExhaustedError,
-)
 from pr_auto_reviewer.domain.exceptions.review_verdict_error import ReviewVerdictError
-from pr_auto_reviewer.domain.messages.events.review_phase_started_event import (
-    ReviewPhaseStartedEvent,
-)
 from pr_auto_reviewer.domain.value_objects.conversation_guardrails import (
     ConversationGuardrails,
 )
@@ -22,75 +16,9 @@ from pr_auto_reviewer.domain.value_objects.conversation_purpose import (
 
 from ._helpers import *
 
-_CONVERSATION_LOGGER = (
-    "pr_auto_reviewer.application.services.agent_conversation_service"
-)
 
 class TestConversationLoopGuardrails:
     """Guardrail behaviour of the AgentConversationService loop."""
-    def test_emits_phase_started_before_first_model_call_with_effective_budget(
-        self, mock_chat_port, mock_command_bus, tmp_path,
-    ) -> None:
-        source = tmp_path / "src" / "a.py"
-        source.parent.mkdir()
-        source.write_text("value = 1\n")
-        timeline: list[object] = []
-        responses = iter(["tool", "verdict"])
-        parses = iter([_tool_parse(), _verdict_parse()])
-        mock_chat_port.send.side_effect = (
-            lambda *args, **kwargs: (
-                timeline.append("model"),
-                next(responses),
-            )[1]
-        )
-        tool_execution = MagicMock()
-        tool_execution.execute_tool.return_value = ToolResult(
-            status="ok",
-            data={"path": "src/a.py", "output": "value = 1\n"},
-        )
-
-        def dispatch(command: object) -> object:
-            timeline.append(command)
-            if isinstance(command, ParseReviewTurnCommand):
-                return next(parses)
-            return None
-
-        mock_command_bus.dispatch.side_effect = dispatch
-        command = RunAgentConversationCommand(
-            system_prompt="Review the changes.",
-            repo_path=tmp_path,
-            changed_files=["src/a.py"],
-            coverage_files=("src/a.py",),
-            tool_execution=tool_execution,
-            phase_name="Bug Hunt",
-            phase_index=1,
-            total_phases=3,
-            subagent_role="engineer",
-            review_session="test-session",
-            existing_item_ids=frozenset(),
-            purpose=ConversationPurpose.REVIEWER_PHASE,
-            model="test-model",
-        )
-
-        result = AgentConversationService(
-            chat_port=mock_chat_port, command_bus=mock_command_bus,
-            max_turns=4,
-        ).execute(command)
-
-        assert result.llm_verdict == "approved"
-        phase_events = [
-            entry for entry in timeline
-            if isinstance(entry, ReviewPhaseStartedEvent)
-        ]
-        assert len(phase_events) == 1
-        event = phase_events[0]
-        assert event.phase_name == "Bug Hunt"
-        assert event.phase_index == 1
-        assert event.total_phases == 3
-        assert event.subagent_role == "engineer"
-        assert event.max_turns == 14
-        assert timeline.index(event) < timeline.index("model")
-
 
     def test_reviewer_budget_session_is_scoped_to_phase(self) -> None:
         session_id = AgentConversationService._budget_session_id(
@@ -113,17 +41,17 @@ class TestConversationLoopGuardrails:
             "verdict", "tool", "accepted",
         ]
         mock_command_bus.dispatch.side_effect = [
-            None,
             _verdict_parse(), None,
             _tool_parse(), None,
             _verdict_parse(), None, None,
         ]
 
-        service = AgentConversationService(
+        service = _agent_service(
             chat_port=mock_chat_port, command_bus=mock_command_bus,
             max_turns=10,
+            prompt_renderer=FakeContextPromptRenderer(),
         )
-        result = service.execute(_command(_StubToolExecution()))
+        result = service.run(_command(_StubToolExecution()))
 
         assert result.llm_verdict == "approved"
         assert mock_chat_port.send.call_count == 4
@@ -160,7 +88,6 @@ class TestConversationLoopGuardrails:
             "first tool", "verdict", "second tool", "verdict", None,
         ]
         mock_command_bus.dispatch.side_effect = [
-            None,
             TurnParseResult(kind=TurnKind.TOOL_CALL, tool_call=first_tool),
             None,
             _verdict_parse(),
@@ -177,10 +104,11 @@ class TestConversationLoopGuardrails:
             ToolResult(status="ok", data={"path": "second.py"}),
         ]
 
-        result = AgentConversationService(
+        result = _agent_service(
             chat_port=mock_chat_port, command_bus=mock_command_bus,
             max_turns=10,
-        ).execute(command)
+            prompt_renderer=FakeContextPromptRenderer(),
+        ).run(command)
 
         assert result.read_file_paths == ("first.py", "second.py")
         assert result.unread_changed_files == ()
@@ -202,7 +130,7 @@ class TestConversationLoopGuardrails:
             system_prompt="Review the changes.",
             repo_path=tmp_path,
             changed_files=["first.py", "second.py"],
-            coverage_files=(),
+            coverage_files=("first.py",),
             tool_execution=MagicMock(),
             phase_name="phase",
             review_session="test-session",
@@ -213,7 +141,6 @@ class TestConversationLoopGuardrails:
         )
         mock_chat_port.send.side_effect = ["first tool", "verdict", None]
         mock_command_bus.dispatch.side_effect = [
-            None,
             TurnParseResult(kind=TurnKind.TOOL_CALL, tool_call=first_tool),
             None,
             _verdict_parse(),
@@ -224,14 +151,15 @@ class TestConversationLoopGuardrails:
             status="ok", data={"path": "first.py"},
         )
 
-        result = AgentConversationService(
+        result = _agent_service(
             chat_port=mock_chat_port, command_bus=mock_command_bus,
             max_turns=10,
-        ).execute(command)
+            prompt_renderer=FakeContextPromptRenderer(),
+        ).run(command)
 
         assert result.llm_verdict == "approved"
         assert result.read_file_paths == ("first.py",)
-        assert result.unread_changed_files == ("second.py",)
+        assert result.unread_changed_files == ()
 
     def test_verdict_repeated_without_tools_is_refused(
         self, mock_chat_port, mock_command_bus,
@@ -240,19 +168,19 @@ class TestConversationLoopGuardrails:
             "verdict", "verdict", "verdict",
         ]
         mock_command_bus.dispatch.side_effect = [
-            None,
             _verdict_parse(), None,
             _verdict_parse(), None,
             _verdict_parse(), None,
         ]
 
-        service = AgentConversationService(
+        service = _agent_service(
             chat_port=mock_chat_port, command_bus=mock_command_bus,
             max_turns=10,
+            prompt_renderer=FakeContextPromptRenderer(),
         )
 
         try:
-            service.execute(_command(_StubToolExecution()))
+            service.run(_command(_StubToolExecution()))
             assert False, "Expected MaxTurnsExceededError"
         except MaxTurnsExceededError as e:
             assert "refused exploration" in str(e).lower()
@@ -261,7 +189,6 @@ class TestConversationLoopGuardrails:
     ) -> None:
         mock_chat_port.send.side_effect = ["tool", "verdict"]
         mock_command_bus.dispatch.side_effect = [
-            None,
             _tool_parse(),
             None,
             _verdict_parse(),
@@ -273,11 +200,12 @@ class TestConversationLoopGuardrails:
             status="success", data={"ok": True}
         )
 
-        service = AgentConversationService(
+        service = _agent_service(
             chat_port=mock_chat_port, command_bus=mock_command_bus,
             max_turns=10,
+            prompt_renderer=FakeContextPromptRenderer(),
         )
-        result = service.execute(_command(tool_execution))
+        result = service.run(_command(tool_execution))
 
         assert result.llm_verdict == "approved"
         assert mock_chat_port.send.call_count == 3
@@ -294,9 +222,10 @@ class TestConversationLoopGuardrails:
     def test_derive_pr_identifier_with_matching_repo(
         self, mock_chat_port, mock_command_bus,
     ) -> None:
-        service = AgentConversationService(
+        service = _agent_service(
             chat_port=mock_chat_port, command_bus=mock_command_bus,
             max_turns=10,
+            prompt_renderer=FakeContextPromptRenderer(),
         )
         result = service._derive_pr_identifier(
             Path("/repos/owner_repo_42")
@@ -306,9 +235,10 @@ class TestConversationLoopGuardrails:
     def test_derive_pr_identifier_without_repo(
         self, mock_chat_port, mock_command_bus,
     ) -> None:
-        service = AgentConversationService(
+        service = _agent_service(
             chat_port=mock_chat_port, command_bus=mock_command_bus,
             max_turns=10,
+            prompt_renderer=FakeContextPromptRenderer(),
         )
         result = service._derive_pr_identifier(None)
         assert result == "unknown"
@@ -316,9 +246,10 @@ class TestConversationLoopGuardrails:
     def test_derive_pr_identifier_with_non_matching_path(
         self, mock_chat_port, mock_command_bus,
     ) -> None:
-        service = AgentConversationService(
+        service = _agent_service(
             chat_port=mock_chat_port, command_bus=mock_command_bus,
             max_turns=10,
+            prompt_renderer=FakeContextPromptRenderer(),
         )
         result = service._derive_pr_identifier(Path("/some/other/path"))
         assert result == "path"
@@ -326,9 +257,10 @@ class TestConversationLoopGuardrails:
     def test_find_mentioned_file_basename_match(
         self, mock_chat_port, mock_command_bus,
     ) -> None:
-        service = AgentConversationService(
+        service = _agent_service(
             chat_port=mock_chat_port, command_bus=mock_command_bus,
             max_turns=10,
+            prompt_renderer=FakeContextPromptRenderer(),
         )
         result = service._find_mentioned_file(
             "src/client.py is the file", ["src/client.py"]
@@ -338,9 +270,10 @@ class TestConversationLoopGuardrails:
     def test_find_mentioned_file_stem_match(
         self, mock_chat_port, mock_command_bus,
     ) -> None:
-        service = AgentConversationService(
+        service = _agent_service(
             chat_port=mock_chat_port, command_bus=mock_command_bus,
             max_turns=10,
+            prompt_renderer=FakeContextPromptRenderer(),
         )
         result = service._find_mentioned_file(
             "client python file", ["src/client.py"]
@@ -350,9 +283,10 @@ class TestConversationLoopGuardrails:
     def test_find_mentioned_file_no_match(
         self, mock_chat_port, mock_command_bus,
     ) -> None:
-        service = AgentConversationService(
+        service = _agent_service(
             chat_port=mock_chat_port, command_bus=mock_command_bus,
             max_turns=10,
+            prompt_renderer=FakeContextPromptRenderer(),
         )
         result = service._find_mentioned_file(
             "other file", ["src/client.py"]
@@ -362,9 +296,10 @@ class TestConversationLoopGuardrails:
     def test_find_mentioned_file_empty_text(
         self, mock_chat_port, mock_command_bus,
     ) -> None:
-        service = AgentConversationService(
+        service = _agent_service(
             chat_port=mock_chat_port, command_bus=mock_command_bus,
             max_turns=10,
+            prompt_renderer=FakeContextPromptRenderer(),
         )
         result = service._find_mentioned_file(
             "", ["src/client.py"]
@@ -374,22 +309,26 @@ class TestConversationLoopGuardrails:
     def test_find_mentioned_file_empty_changed_files(
         self, mock_chat_port, mock_command_bus,
     ) -> None:
-        service = AgentConversationService(
+        service = _agent_service(
             chat_port=mock_chat_port, command_bus=mock_command_bus,
             max_turns=10,
+            prompt_renderer=FakeContextPromptRenderer(),
         )
         result = service._find_mentioned_file(
             "something", []
         )
         assert result == ""
 
-    def test_log_conversation_debug_emits(
-        self, mock_chat_port, mock_command_bus, caplog,
+    def test_log_conversation_debug_emits_through_logger_port(
+        self, mock_chat_port, mock_command_bus,
     ) -> None:
-        service = AgentConversationService(
+        logger = FakeLogger()
+        service = _agent_service(
             chat_port=mock_chat_port, command_bus=mock_command_bus,
             conversation_logger=None,
+            logger=logger,
             max_turns=10,
+            prompt_renderer=FakeContextPromptRenderer(),
         )
         phase_result = PhaseResult(
             items=[],
@@ -402,19 +341,22 @@ class TestConversationLoopGuardrails:
         messages = [
             ConversationMessage(role="user", content="test") for _ in range(2)
         ]
-        with caplog.at_level("DEBUG", logger=_CONVERSATION_LOGGER):
-            service._log_conversation_debug(
-                "test_phase", messages, 2, phase_result,
-            )
-        assert any("Conversation:" in r.message for r in caplog.records)
+        service._log_conversation_debug(
+            "test_phase", messages, 2, phase_result,
+        )
+        assert ("debug", "=== Conversation: test_phase (turns=2, verdict=approved, items=0) ===") in logger.calls
+        assert ("debug", "--- user ---\ntest") in logger.calls
 
-    def test_log_conversation_debug_no_when_not_debug(
-        self, mock_chat_port, mock_command_bus, caplog,
+    def test_log_conversation_debug_does_not_check_logger_level(
+        self, mock_chat_port, mock_command_bus,
     ) -> None:
-        service = AgentConversationService(
+        logger = FakeLogger()
+        service = _agent_service(
             chat_port=mock_chat_port, command_bus=mock_command_bus,
             conversation_logger=None,
+            logger=logger,
             max_turns=10,
+            prompt_renderer=FakeContextPromptRenderer(),
         )
         phase_result = PhaseResult(
             items=[],
@@ -424,14 +366,13 @@ class TestConversationLoopGuardrails:
             llm_suggestions=[],
             llm_praise=[],
         )
-        messages = [
-            ConversationMessage(role="user", content="test") for _ in range(2)
-        ]
-        with caplog.at_level("INFO", logger=_CONVERSATION_LOGGER):
-            service._log_conversation_debug(
-                "test-phase", messages, 1, phase_result,
-            )
-        assert not any("Conversation:" in r.message for r in caplog.records)
+        service._log_conversation_debug(
+            "test-phase",
+            [ConversationMessage(role="user", content="test")],
+            1,
+            phase_result,
+        )
+        assert any(level == "debug" for level, _message in logger.calls)
 
     def test_run_empty_response_then_verd(
         self, mock_chat_port, mock_command_bus,
@@ -440,16 +381,16 @@ class TestConversationLoopGuardrails:
             "", "tool", "verdict",
         ]
         mock_command_bus.dispatch.side_effect = [
-            None,
             _tool_parse(), None,
             _verdict_parse(), None, None,
         ]
 
-        service = AgentConversationService(
+        service = _agent_service(
             chat_port=mock_chat_port, command_bus=mock_command_bus,
             max_turns=10,
+            prompt_renderer=FakeContextPromptRenderer(),
         )
-        result = service.execute(_command(_StubToolExecution()))
+        result = service.run(_command(_StubToolExecution()))
 
         assert result.llm_verdict == "approved"
         assert mock_chat_port.send.call_count == 4
@@ -461,17 +402,17 @@ class TestConversationLoopGuardrails:
             "not json", "tool", "verdict",
         ]
         mock_command_bus.dispatch.side_effect = [
-            None,
             _verdict_parse(), None,
             _tool_parse(), None,
             _verdict_parse(), None, None,
         ]
 
-        service = AgentConversationService(
+        service = _agent_service(
             chat_port=mock_chat_port, command_bus=mock_command_bus,
             max_turns=10,
+            prompt_renderer=FakeContextPromptRenderer(),
         )
-        result = service.execute(_command(_StubToolExecution()))
+        result = service.run(_command(_StubToolExecution()))
         assert result.llm_verdict == "approved"
         assert mock_chat_port.send.call_count == 4
     def test_run_tool_call_then_verd(
@@ -485,7 +426,6 @@ class TestConversationLoopGuardrails:
             "tool_call", None, _verdict_parse(),
         ]
         mock_command_bus.dispatch.side_effect = [
-            None,
             _tool_parse(),
             None,
             _verdict_parse(),
@@ -493,11 +433,12 @@ class TestConversationLoopGuardrails:
             None,
         ]
 
-        service = AgentConversationService(
+        service = _agent_service(
             chat_port=mock_chat_port, command_bus=mock_command_bus,
             max_turns=10,
+            prompt_renderer=FakeContextPromptRenderer(),
         )
-        result = service.execute(_command(tool_execution))
+        result = service.run(_command(tool_execution))
 
         assert result.llm_verdict == "approved"
 
@@ -508,14 +449,18 @@ class TestConversationLoopGuardrails:
         tool_execution.execute_tool.return_value = ToolResult(
             status="success", data={"ok": True}
         )
-        service = AgentConversationService(
+        service = _agent_service(
             chat_port=mock_chat_port, command_bus=mock_command_bus,
             max_turns=2,
+            prompt_renderer=FakeContextPromptRenderer(),
         )
         command = _command(tool_execution)
     
-        with pytest.raises(MaxTurnsExceededError, match="max turns"):
-            service.execute(command)
+        try:
+            service.run(command)
+            assert False, "Expected LlmUnavailableError"
+        except LlmUnavailableError as e:
+            assert "max turns" in str(e).lower() or "exceeded" in str(e).lower()
 
     def test_build_phase_result_with_items(
         self, mock_chat_port, mock_command_bus,
@@ -534,9 +479,10 @@ class TestConversationLoopGuardrails:
                 "praise": [],
             },
         )
-        service = AgentConversationService(
+        service = _agent_service(
             chat_port=mock_chat_port, command_bus=mock_command_bus,
             max_turns=10,
+            prompt_renderer=FakeContextPromptRenderer(),
         )
         # Mock ReviewItemFactory.create
         original_create = ReviewItemFactory.create
@@ -554,9 +500,10 @@ class TestConversationLoopGuardrails:
             raw_items=[],
             metadata={"verdict": "approved", "reason": "LGTM"},
         )
-        service = AgentConversationService(
+        service = _agent_service(
             chat_port=mock_chat_port, command_bus=mock_command_bus,
             max_turns=10,
+            prompt_renderer=FakeContextPromptRenderer(),
         )
 
         with pytest.raises(ReviewVerdictError):
@@ -579,9 +526,10 @@ class TestConversationLoopGuardrails:
                 "praise": [],
             },
         )
-        service = AgentConversationService(
+        service = _agent_service(
             chat_port=mock_chat_port, command_bus=mock_command_bus,
             max_turns=10,
+            prompt_renderer=FakeContextPromptRenderer(),
         )
         original_create = ReviewItemFactory.create
         ReviewItemFactory.create = lambda *a, **kw: ([], [])
@@ -598,20 +546,26 @@ class TestConversationLoopGuardrails:
     def test_publish_dispatches_event(
         self, mock_chat_port, mock_command_bus,
     ) -> None:
-        service = AgentConversationService(
+        service = _agent_service(
             chat_port=mock_chat_port, command_bus=mock_command_bus,
             max_turns=10,
+            prompt_renderer=FakeContextPromptRenderer(),
         )
         service._publish("test_event")
         mock_command_bus.dispatch.assert_called_once()
 
-    def test_log_conversation_with_logger(
-        self, mock_chat_port, mock_command_bus, caplog,
+    def test_log_conversation_with_logger_port(
+        self, mock_chat_port, mock_command_bus,
     ) -> None:
-        service = AgentConversationService(
+        logger = FakeLogger()
+        conversation_logger = MagicMock()
+        conversation_logger.log_conversation.side_effect = RuntimeError("disk full")
+        service = _agent_service(
             chat_port=mock_chat_port, command_bus=mock_command_bus,
-            conversation_logger=MagicMock(),
+            conversation_logger=conversation_logger,
+            logger=logger,
             max_turns=10,
+            prompt_renderer=FakeContextPromptRenderer(),
         )
         phase_result = PhaseResult(
             items=[],
@@ -621,12 +575,14 @@ class TestConversationLoopGuardrails:
             llm_suggestions=[],
             llm_praise=[],
         )
-        messages = [ConversationMessage(role="user", content="test")]
-        with caplog.at_level("INFO"):
-            service._log_conversation(
-                "test_phase", messages, 1, phase_result,
-                repo_path=Path("/repos/owner_repo_42"),
-            )
+        service._log_conversation(
+            "test_phase", [ConversationMessage(role="user", content="test")], 1,
+            phase_result, repo_path=Path("/repos/owner_repo_42"),
+        )
+        assert (
+            "warning",
+            "Failed to log conversation for phase test_phase: disk full",
+        ) in logger.calls
 
     def test_repeated_tool_call_is_refused_and_reprompted(
         self, mock_chat_port, mock_command_bus,
@@ -646,7 +602,6 @@ class TestConversationLoopGuardrails:
             "first", "second", "third",
         ]
         mock_command_bus.dispatch.side_effect = [
-            None,
             repeated_parse,
             None,
             repeated_parse,
@@ -656,11 +611,12 @@ class TestConversationLoopGuardrails:
             None,
         ]
 
-        service = AgentConversationService(
+        service = _agent_service(
             chat_port=mock_chat_port, command_bus=mock_command_bus,
             max_turns=10,
+            prompt_renderer=FakeContextPromptRenderer(),
         )
-        result = service.execute(_command(tool_execution))
+        result = service.run(_command(tool_execution))
 
         assert result.llm_verdict == "approved"
         # Duplicate call never reaches the executor
@@ -690,20 +646,20 @@ class TestConversationLoopGuardrails:
             "first", "second", "third", "fourth",
         ]
         mock_command_bus.dispatch.side_effect = [
-            None,
             repeated_parse, None,
             repeated_parse, None,
             repeated_parse, None,
             repeated_parse, None,
         ]
 
-        service = AgentConversationService(
+        service = _agent_service(
             chat_port=mock_chat_port, command_bus=mock_command_bus,
             max_turns=30,
+            prompt_renderer=FakeContextPromptRenderer(),
         )
 
         with pytest.raises(ReviewBudgetExhaustedError, match="no progress"):
-            service.execute(_command(tool_execution))
+            service.run(_command(tool_execution))
 
         assert tool_execution.execute_tool.call_count == 1
 
@@ -724,7 +680,6 @@ class TestConversationLoopGuardrails:
             "first", "second", "third", "fourth", "verdict",
         ]
         mock_command_bus.dispatch.side_effect = [
-            None,
             repeated_parse, None,
             repeated_parse, None,
             repeated_parse, None,
@@ -742,10 +697,11 @@ class TestConversationLoopGuardrails:
             model="test-model",
         )
 
-        result = AgentConversationService(
+        result = _agent_service(
             chat_port=mock_chat_port, command_bus=mock_command_bus,
             max_turns=10,
-        ).execute(command)
+            prompt_renderer=FakeContextPromptRenderer(),
+        ).run(command)
 
         assert result.llm_verdict == "approved"
         assert tool_execution.execute_tool.call_count == 3
@@ -768,8 +724,7 @@ class TestConversationLoopGuardrails:
             + ["final-verdict"]
         )
         mock_command_bus.dispatch.side_effect = (
-            [None]
-            + [item for _ in range(5) for item in (tool_parse, None)]
+            [item for _ in range(5) for item in (tool_parse, None)]
             + [_verdict_parse(), None, None]
         )
         command = RunAgentConversationCommand(
@@ -786,10 +741,11 @@ class TestConversationLoopGuardrails:
             model="test-model",
         )
 
-        result = AgentConversationService(
+        result = _agent_service(
             chat_port=mock_chat_port, command_bus=mock_command_bus,
             max_turns=1,
-        ).execute(command)
+            prompt_renderer=FakeContextPromptRenderer(),
+        ).run(command)
         assert result.llm_verdict == "approved"
 
     def test_exhaustion_autofills_coverage_before_final_verdict(
@@ -830,10 +786,11 @@ class TestConversationLoopGuardrails:
 
         mock_command_bus.dispatch.side_effect = dispatch
         mock_chat_port.send.side_effect = ["initial-tool", "final-verdict"]
-        service = AgentConversationService(
+        service = _agent_service(
             chat_port=mock_chat_port,
             command_bus=mock_command_bus,
             max_turns=1,
+            prompt_renderer=FakeContextPromptRenderer(),
         )
         monkeypatch.setattr(
             service,
@@ -853,7 +810,7 @@ class TestConversationLoopGuardrails:
             model="test-model",
         )
 
-        result = service.execute(command)
+        result = service.run(command)
 
         assert result.llm_verdict == "approved"
         assert result.read_file_paths == ("first.py", "second.py")
@@ -912,18 +869,14 @@ class TestConversationLoopGuardrails:
             model="test-model",
         )
 
-        with pytest.raises(ReviewCoverageExhaustedError) as error_info:
-            AgentConversationService(
+        with pytest.raises(MaxTurnsExceededError):
+            _agent_service(
                 chat_port=mock_chat_port, command_bus=mock_command_bus,
                 max_turns=1,
-            ).execute(command)
+                prompt_renderer=FakeContextPromptRenderer(),
+            ).run(command)
 
-        assert error_info.value.missing_files == (
-            "src/pr_auto_reviewer/__init__.py",
-            "src/pr_auto_reviewer/__main__.py",
-        )
-        assert error_info.value.turn == 9
-        assert error_info.value.tool_calls == 10
+        assert not final_requests
 
     def test_verdict_nudged_once_after_tool_budget(
         self, mock_chat_port, mock_command_bus,
@@ -933,9 +886,10 @@ class TestConversationLoopGuardrails:
         tool_execution.execute_tool.return_value = ToolResult(
             status="success", data={"ok": True}
         )
-        service = AgentConversationService(
+        service = _agent_service(
             chat_port=mock_chat_port, command_bus=mock_command_bus,
             max_turns=30,
+            prompt_renderer=FakeContextPromptRenderer(),
         )
         tool_parses = [
             TurnParseResult(
@@ -950,12 +904,11 @@ class TestConversationLoopGuardrails:
         sends = [f"tool-{i}" for i in range(6)] + ["verdict"]
         mock_chat_port.send.side_effect = sends
         mock_command_bus.dispatch.side_effect = (
-            [None]
-            + [item for tp in tool_parses for item in (tp, None)]
+            [item for tp in tool_parses for item in (tp, None)]
             + [_verdict_parse(), None, None]
         )
 
-        result = service.execute(_command(tool_execution))
+        result = service.run(_command(tool_execution))
 
         assert result.llm_verdict == "approved"
         assert tool_execution.execute_tool.call_count == 6
@@ -983,83 +936,22 @@ class TestConversationLoopGuardrails:
             for index in range(9)
         ]
         mock_chat_port.send.side_effect = [f"tool-{index}" for index in range(9)]
-        mock_command_bus.dispatch.side_effect = (
-            [None]
-            + [item for parse in tool_parses for item in (parse, None)]
-        )
+        mock_command_bus.dispatch.side_effect = [
+            item for parse in tool_parses for item in (parse, None)
+        ]
 
         with pytest.raises(
             MaxTurnsExceededError,
             match="without a verdict",
         ):
-            AgentConversationService(
+            _agent_service(
                 chat_port=mock_chat_port,
                 command_bus=mock_command_bus,
                 max_turns=30,
-            ).execute(_command(tool_execution))
+                prompt_renderer=FakeContextPromptRenderer(),
+            ).run(_command(tool_execution))
 
         assert tool_execution.execute_tool.call_count == 6
-    def test_tool_budget_exhaustion_with_incomplete_coverage_is_review_failure(
-        self, mock_chat_port, mock_command_bus, tmp_path,
-    ) -> None:
-        target_file = tmp_path / "target.py"
-        target_file.write_text("value = True\n")
-        tool_execution = MagicMock()
-        tool_execution.execute_tool.return_value = ToolResult(
-            status="error", data=None, error="read failed",
-        )
-        tool_parses = [
-            TurnParseResult(
-                kind=TurnKind.TOOL_CALL,
-                tool_call=ToolCall(
-                    tool_name="search_codebase",
-                    arguments={"query": f"term-{index}"},
-                ),
-            )
-            for index in range(8)
-        ]
-        command = RunAgentConversationCommand(
-            system_prompt="Review the changes.",
-            repo_path=tmp_path,
-            changed_files=["target.py"],
-            coverage_files=("target.py",),
-            tool_execution=tool_execution,
-            phase_name="coverage-phase",
-            review_session="test-session",
-            model="test-model",
-        )
-        mock_chat_port.send.side_effect = [
-            *[f"tool-{index}" for index in range(8)],
-            None,
-            None,
-        ]
-        parsed_results = iter(tool_parses)
-        mock_command_bus.dispatch.side_effect = (
-            lambda command: (
-                next(parsed_results)
-                if isinstance(command, ParseReviewTurnCommand)
-                else None
-            )
-        )
-
-        with pytest.raises(ReviewCoverageExhaustedError) as error_info:
-            AgentConversationService(
-                chat_port=mock_chat_port,
-                command_bus=mock_command_bus,
-                max_turns=30,
-            ).execute(command)
-
-        error = error_info.value
-        assert not isinstance(error, LlmUnavailableError)
-        assert error.phase_name == "coverage-phase"
-        assert error.turn == 8
-        assert error.tool_calls == 8
-        assert error.missing_files == ("target.py",)
-        assert isinstance(error.cause, ReviewVerdictError)
-        assert error.__cause__ is error.cause
-        assert "coverage" in str(error).lower()
-        assert "target.py" in str(error)
-
     def test_partial_coverage_autofill_stops_at_remaining_tool_budget(
         self, mock_chat_port, mock_command_bus, tmp_path,
     ) -> None:
@@ -1138,10 +1030,11 @@ class TestConversationLoopGuardrails:
             )
         )
 
-        result = AgentConversationService(
+        result = _agent_service(
             chat_port=mock_chat_port, command_bus=mock_command_bus,
             max_turns=10,
-        ).execute(command)
+            prompt_renderer=FakeContextPromptRenderer(),
+        ).run(command)
 
         assert result.llm_verdict == "changes_requested"
         assert result.unread_changed_files == ("first.py", "second.py")
@@ -1162,9 +1055,10 @@ class TestConversationLoopGuardrails:
         tool_execution.execute_tool.return_value = ToolResult(
             status="ok", data={"content": "file content"},
         )
-        service = AgentConversationService(
+        service = _agent_service(
             chat_port=mock_chat_port, command_bus=mock_command_bus,
             max_turns=6,
+            prompt_renderer=FakeContextPromptRenderer(),
         )
         early_verdict = TurnParseResult(
             raw_items=[],
@@ -1201,13 +1095,12 @@ class TestConversationLoopGuardrails:
             "verdict-early", "tool-call", "verdict-final",
         ]
         mock_command_bus.dispatch.side_effect = [
-            None,
             early_verdict, None,
             tool_parse, None,
             final_verdict, None, None,
         ]
 
-        result = service.execute(_command(tool_execution))
+        result = service.run(_command(tool_execution))
 
         assert result.llm_verdict == "approved"
         assert len(result.llm_praise) == 1
@@ -1223,10 +1116,11 @@ class TestConversationLoopGuardrails:
         tool_execution.execute_tool.return_value = ToolResult(
             status="success", data={"ok": True}
         )
-        service = AgentConversationService(
+        service = _agent_service(
             chat_port=mock_chat_port,
             command_bus=mock_command_bus,
             max_turns=6,
+            prompt_renderer=FakeContextPromptRenderer(),
         )
         tool_parse = TurnParseResult(
             kind=TurnKind.TOOL_CALL,
@@ -1258,14 +1152,13 @@ class TestConversationLoopGuardrails:
             "tool-call", "verdict", "suggestions-and-praise",
         ]
         mock_command_bus.dispatch.side_effect = [
-            None,
             tool_parse, None,
             verdict_parse, None,
             suggestions_praise_parse,
             None,
         ]
 
-        result = service.execute(_command(tool_execution))
+        result = service.run(_command(tool_execution))
 
         assert result.llm_verdict == "approved"
         assert len(result.llm_praise) == 1

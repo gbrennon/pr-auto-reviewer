@@ -1,7 +1,8 @@
 """Unit tests for ComposedPrompt value object."""
 
-import pytest
 from typing import Any, cast
+
+import pytest
 
 from pr_auto_reviewer.domain.fragments.entities.composed_prompt import ComposedPrompt
 
@@ -30,7 +31,7 @@ class TestComposedPrompt:
         )
 
         with pytest.raises(AttributeError):
-            setattr(prompt, "content", "new content")
+            prompt.content = "new content"
 
     @pytest.mark.parametrize(
         ("field", "value", "expected_msg"),

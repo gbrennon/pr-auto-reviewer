@@ -3,7 +3,7 @@ from __future__ import annotations
 import math
 import time
 
-from pr_auto_reviewer.application.dtos.daemon_status_snapshot import (
+from pr_auto_reviewer.application.dtos.responses.daemon_status_snapshot import (
     DaemonStatusSnapshot,
 )
 from pr_auto_reviewer.domain.entities.api_access_capability import (

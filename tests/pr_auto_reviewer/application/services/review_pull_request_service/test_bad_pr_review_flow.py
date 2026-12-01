@@ -17,6 +17,7 @@ from pr_auto_reviewer.application.services.finding_aggregator_service import (
     FindingAggregatorService,
 )
 from pr_auto_reviewer.application.services.finding_verifier_service import (
+    FindingVerifierDependencies,
     FindingVerifierService,
 )
 from pr_auto_reviewer.domain.messages.commands.aggregate_review_findings_command import (
@@ -32,9 +33,17 @@ from pr_auto_reviewer.domain.value_objects.issue_category import IssueCategory
 from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
 from pr_auto_reviewer.domain.value_objects.phase_result import PhaseResult
 from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
+from pr_auto_reviewer.infrastructure.command_bus.aggregate_review_findings_command_adapter import (
+    AggregateReviewFindingsCommandAdapter,
+)
+from pr_auto_reviewer.infrastructure.command_bus.verify_findings_command_adapter import (
+    VerifyFindingsCommandAdapter,
+)
 from pr_auto_reviewer.infrastructure.review_publishers.reason_factory import (
     ReasonFactory,
 )
+from tests.fakes import FakeConversationPromptRenderer
+from tests.pr_auto_reviewer.application.services.fake_logger import FakeLoggerPort
 
 
 class _StubToolService:
@@ -93,7 +102,7 @@ class TestBadPrReviewFlow:
         repo_dir = self._create_bad_repo(tmp_path)
         changed_files = ["src/pr_auto_reviewer/domain/entities/user_profile.py"]
 
-        factory = ReviewItemFactory()
+        factory = ReviewItemFactory(logger=FakeLoggerPort())
         raw_items = [
             {
                 "file": "src/pr_auto_reviewer/domain/entities/user_profile.py",
@@ -130,12 +139,14 @@ class TestBadPrReviewFlow:
             }),
         ]
 
-        verifier = FindingVerifierService(
+        verifier = FindingVerifierService(FindingVerifierDependencies(
             chat_port=mock_chat,
             verify_prompt="Verify these findings against {findings}",
             tool_factory=lambda _repo, _files, _sid: _StubToolService(),
-        )
-        verified_items = verifier.execute(
+            prompt_renderer=FakeConversationPromptRenderer(),
+            logger=FakeLoggerPort(),
+        ))
+        verified_items = VerifyFindingsCommandAdapter(verifier).execute(
             VerifyFindingsCommand(
                 items=items,
                 repo_path=repo_dir,
@@ -153,7 +164,7 @@ class TestBadPrReviewFlow:
             llm_reason="Found critical architecture violations.",
             llm_summary="Domain layer boundaries were broken.",
         )
-        review = aggregator.execute(
+        review = AggregateReviewFindingsCommandAdapter(aggregator).execute(
             AggregateReviewFindingsCommand(
                 items=verified_items,
                 model_used="code-review:latest",
@@ -171,7 +182,7 @@ class TestBadPrReviewFlow:
         repo_dir = self._create_bad_repo(tmp_path)
         changed_files = ["src/pr_auto_reviewer/domain/entities/user_profile.py"]
 
-        factory = ReviewItemFactory()
+        factory = ReviewItemFactory(logger=FakeLoggerPort())
         raw_items = [
             {
                 "file": "src/pr_auto_reviewer/domain/entities/user_profile.py",
@@ -211,12 +222,14 @@ class TestBadPrReviewFlow:
             }),
         ]
 
-        verifier = FindingVerifierService(
+        verifier = FindingVerifierService(FindingVerifierDependencies(
             chat_port=mock_chat,
             verify_prompt="Verify: {findings}",
             tool_factory=lambda _repo, _files, _sid: _StubToolService(),
-        )
-        verified_items = verifier.execute(
+            prompt_renderer=FakeConversationPromptRenderer(),
+            logger=FakeLoggerPort(),
+        ))
+        verified_items = VerifyFindingsCommandAdapter(verifier).execute(
             VerifyFindingsCommand(
                 items=items,
                 repo_path=repo_dir,
@@ -233,7 +246,7 @@ class TestBadPrReviewFlow:
             llm_reason="Mutable domain entities violate immutability rules.",
             llm_summary="Found mutable domain entity.",
         )
-        review = aggregator.execute(
+        review = AggregateReviewFindingsCommandAdapter(aggregator).execute(
             AggregateReviewFindingsCommand(
                 items=verified_items,
                 model_used="code-review:latest",
@@ -250,7 +263,7 @@ class TestBadPrReviewFlow:
         repo_dir = self._create_bad_repo(tmp_path)
         changed_files = ["src/pr_auto_reviewer/application/services/auth_service.py"]
 
-        factory = ReviewItemFactory()
+        factory = ReviewItemFactory(logger=FakeLoggerPort())
         raw_items = [
             {
                 "file": "src/pr_auto_reviewer/application/services/auth_service.py",
@@ -288,12 +301,14 @@ class TestBadPrReviewFlow:
             }),
         ]
 
-        verifier = FindingVerifierService(
+        verifier = FindingVerifierService(FindingVerifierDependencies(
             chat_port=mock_chat,
             verify_prompt="Verify: {findings}",
             tool_factory=lambda _repo, _files, _sid: _StubToolService(),
-        )
-        verified_items = verifier.execute(
+            prompt_renderer=FakeConversationPromptRenderer(),
+            logger=FakeLoggerPort(),
+        ))
+        verified_items = VerifyFindingsCommandAdapter(verifier).execute(
             VerifyFindingsCommand(
                 items=items,
                 repo_path=repo_dir,
@@ -310,7 +325,7 @@ class TestBadPrReviewFlow:
             llm_reason="Found null dereference bug.",
             llm_summary="Critical logic bug present.",
         )
-        review = aggregator.execute(
+        review = AggregateReviewFindingsCommandAdapter(aggregator).execute(
             AggregateReviewFindingsCommand(
                 items=verified_items,
                 model_used="code-review:latest",
@@ -328,7 +343,7 @@ class TestBadPrReviewFlow:
         repo_dir = self._create_bad_repo(tmp_path)
         changed_files = ["src/pr_auto_reviewer/application/services/auth_service.py"]
 
-        factory = ReviewItemFactory()
+        factory = ReviewItemFactory(logger=FakeLoggerPort())
         raw_items = [
             {
                 "file": "src/pr_auto_reviewer/application/services/auth_service.py",
@@ -365,12 +380,14 @@ class TestBadPrReviewFlow:
             }),
         ]
 
-        verifier = FindingVerifierService(
+        verifier = FindingVerifierService(FindingVerifierDependencies(
             chat_port=mock_chat,
             verify_prompt="Verify: {findings}",
             tool_factory=lambda _repo, _files, _sid: _StubToolService(),
-        )
-        verified_items = verifier.execute(
+            prompt_renderer=FakeConversationPromptRenderer(),
+            logger=FakeLoggerPort(),
+        ))
+        verified_items = VerifyFindingsCommandAdapter(verifier).execute(
             VerifyFindingsCommand(
                 items=items,
                 repo_path=repo_dir,
@@ -387,7 +404,7 @@ class TestBadPrReviewFlow:
             llm_reason="Found resource leak.",
             llm_summary="Major quality issues detected.",
         )
-        review = aggregator.execute(
+        review = AggregateReviewFindingsCommandAdapter(aggregator).execute(
             AggregateReviewFindingsCommand(
                 items=verified_items,
                 model_used="code-review:latest",
@@ -407,7 +424,7 @@ class TestBadPrReviewFlow:
             "src/pr_auto_reviewer/application/services/auth_service.py",
         ]
 
-        factory = ReviewItemFactory()
+        factory = ReviewItemFactory(logger=FakeLoggerPort())
         raw_items = [
             {
                 "file": "src/pr_auto_reviewer/application/services/auth_service.py",
@@ -479,12 +496,14 @@ class TestBadPrReviewFlow:
             }),
         ]
 
-        verifier = FindingVerifierService(
+        verifier = FindingVerifierService(FindingVerifierDependencies(
             chat_port=mock_chat,
             verify_prompt="Verify: {findings}",
             tool_factory=lambda _repo, _files, _sid: _StubToolService(),
-        )
-        verified_items = verifier.execute(
+            prompt_renderer=FakeConversationPromptRenderer(),
+            logger=FakeLoggerPort(),
+        ))
+        verified_items = VerifyFindingsCommandAdapter(verifier).execute(
             VerifyFindingsCommand(
                 items=items,
                 repo_path=repo_dir,
@@ -505,7 +524,7 @@ class TestBadPrReviewFlow:
             llm_reason="Found 2 verified issues (2 hallucinations were dropped).",
             llm_summary="Critical issues present.",
         )
-        review = aggregator.execute(
+        review = AggregateReviewFindingsCommandAdapter(aggregator).execute(
             AggregateReviewFindingsCommand(
                 items=verified_items,
                 model_used="code-review:latest",

@@ -4,14 +4,17 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from pr_auto_reviewer.application.dtos.list_allowed_repositories_response import (
+from pr_auto_reviewer.application.dtos.requests.review_pull_request_request import (
+    ReviewPullRequestRequest,
+)
+from pr_auto_reviewer.application.dtos.responses.list_allowed_repositories_response import (
     ListAllowedRepositoriesResponse,
+)
+from pr_auto_reviewer.application.dtos.responses.review_pull_request_response import (
+    ReviewPullRequestResponse,
 )
 from pr_auto_reviewer.domain.value_objects.commit_sha import CommitSha
 from pr_auto_reviewer.domain.value_objects.pull_request_id import PullRequestId
-from pr_auto_reviewer.domain.value_objects.review_execution_result import (
-    ReviewExecutionResult,
-)
 from pr_auto_reviewer.presentation.cli.runner import CliRunner
 from pr_auto_reviewer.presentation.ports import OpenPullRequest, PrListerPort
 
@@ -179,8 +182,9 @@ class TestCliRunner:
 
         assert result == 0
         mock_review_service.execute.assert_called_once()
-        command = mock_review_service.execute.call_args.args[0]
-        assert command.review_request_event_id == 7
+        request = mock_review_service.execute.call_args.args[0]
+        assert isinstance(request, ReviewPullRequestRequest)
+        assert request.review_request_event_id == 7
 
     def test_run_review_success_message(
         self,
@@ -198,7 +202,7 @@ class TestCliRunner:
             title="Fix bug",
             is_draft=False,
         )
-        mock_review_service.execute.return_value = ReviewExecutionResult(
+        mock_review_service.execute.return_value = ReviewPullRequestResponse(
             reviewed=True,
             duration_seconds=12.0,
         )

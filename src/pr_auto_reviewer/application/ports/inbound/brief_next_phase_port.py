@@ -4,24 +4,17 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from pr_auto_reviewer.domain.value_objects.review_phase import ReviewPhase
+from pr_auto_reviewer.application.dtos.requests.brief_next_phase_request import (
+    BriefNextPhaseRequest,
+)
+from pr_auto_reviewer.application.dtos.responses.brief_next_phase_response import (
+    BriefNextPhaseResponse,
+)
 
 
 class BriefNextPhasePort(Protocol):
-    """Produce a focused task assignment for the upcoming phase.
+    """Produce a focused task assignment for the upcoming phase."""
 
-    The manager acts at the start of the review and between phases:
-    it reads the findings the completed phases produced and refines the
-    task for the next phase so no peer re-reviews what another phase
-    owns.
-    """
-
-    def brief(
-        self,
-        next_phase: ReviewPhase,
-        findings_summary: str,
-        review_session: str,
-        pr_identifier_service: str = "",
-    ) -> str:
-        """Return the assignment text for *next_phase*, or empty when none."""
+    def execute(self, request: BriefNextPhaseRequest) -> BriefNextPhaseResponse:
+        """Return the assignment text for the upcoming phase."""
         ...

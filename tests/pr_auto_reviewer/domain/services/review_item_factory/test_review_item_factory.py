@@ -159,8 +159,8 @@ class TestReviewItemFactory:
         (repo / "src/main.py").write_text("x = 1\n")
 
         try:
-            items, skip_reasons = ReviewItemFactory.create(
-                item_dicts, repo_path, changed_files
+            items, skip_reasons = ReviewItemFactory(logger=FakeLogger()).create(
+                item_dicts, repo_path, changed_files,
             )
             assert len(items) == 1
             assert len(skip_reasons) == 0
@@ -171,12 +171,29 @@ class TestReviewItemFactory:
         """Test that non-dict items are skipped with warning."""
         item_dicts = ["not a dict", 123, None]
 
-        with patch("pr_auto_reviewer.domain.services.review_item_factory.logger.warning") as mock_warn:
-            items, _skip_reasons = ReviewItemFactory.create(
-                item_dicts, Path("/tmp"), None
-            )
-            assert len(items) == 0
-            assert mock_warn.call_count >= 1
+        logger = FakeLogger()
+        items, _skip_reasons = ReviewItemFactory(logger=logger).create(
+            item_dicts, Path("/tmp"), None,
+        )
+        assert len(items) == 0
+        assert any(level == "warning" for level, _message in logger.calls)
+
+    def test_create_logs_rejection_summary_with_info(self) -> None:
+        """Rejected findings emit a summary through the injected logger."""
+        logger = FakeLogger()
+
+        _items, skip_reasons = ReviewItemFactory(logger=logger).create(
+            [{"file": "missing.py", "description": "Missing file"}],
+            Path("/tmp"),
+            ["other.py"],
+        )
+
+        assert skip_reasons == ["file not found: missing.py"]
+        assert logger.calls == [
+            ("debug", "repo_path is Path instance"),
+            ("warning", "Skipping finding — file not found: missing.py"),
+            ("info", "1 items parsed, 1 skipped: file not found: missing.py"),
+        ]
 
     def test_create_skips_empty_description(self) -> None:
         """Test that items without description are skipped when file_path exists."""
@@ -196,8 +213,8 @@ class TestReviewItemFactory:
         (repo / "src/main.py").write_text("x = 1\n")
 
         try:
-            items, skip_reasons = ReviewItemFactory.create(
-                item_dicts, repo_path, ["src/main.py"]
+            items, skip_reasons = ReviewItemFactory(logger=FakeLogger()).create(
+                item_dicts, repo_path, ["src/main.py"],
             )
             assert len(skip_reasons) > 0
             assert len(items) == 0
@@ -222,8 +239,8 @@ class TestReviewItemFactory:
         (repo / "src/main.py").write_text("x = 1\n")
 
         try:
-            items, skip_reasons = ReviewItemFactory.create(
-                item_dicts, repo_path, ["src/main.py"]
+            items, skip_reasons = ReviewItemFactory(logger=FakeLogger()).create(
+                item_dicts, repo_path, ["src/main.py"],
             )
             assert len(skip_reasons) > 0
             assert len(items) == 0
@@ -246,8 +263,8 @@ class TestReviewItemFactory:
         repo.mkdir(parents=True, exist_ok=True)
 
         try:
-            items, skip_reasons = ReviewItemFactory.create(
-                item_dicts, repo_path, ["src/main.py"]
+            items, skip_reasons = ReviewItemFactory(logger=FakeLogger()).create(
+                item_dicts, repo_path, ["src/main.py"],
             )
             assert len(skip_reasons) > 0
             assert len(items) == 0
@@ -278,8 +295,8 @@ class TestReviewItemFactory:
         (repo / "src/main.py").write_text("x = 1\n")
 
         try:
-            items, _skip_reasons = ReviewItemFactory.create(
-                item_dicts, repo_path, ["src/main.py"]
+            items, _skip_reasons = ReviewItemFactory(logger=FakeLogger()).create(
+                item_dicts, repo_path, ["src/main.py"],
             )
             assert len(items) == 2
             item_ids = [item.id for item in items]
@@ -307,8 +324,8 @@ class TestReviewItemFactory:
         (repo / "src/client.py").write_text("logger.info('test')\n")
 
         try:
-            items, _skip_reasons = ReviewItemFactory.create(
-                item_dicts, repo_path, ["src/client.py"]
+            items, _skip_reasons = ReviewItemFactory(logger=FakeLogger()).create(
+                item_dicts, repo_path, ["src/client.py"],
             )
             assert len(items) == 1
             item = items[0]
@@ -330,7 +347,7 @@ class TestReviewItemFactory:
         source_file.parent.mkdir(parents=True)
         source_file.write_text("x = 1\n")
 
-        items, skip_reasons = ReviewItemFactory.create(
+        items, skip_reasons = ReviewItemFactory(logger=FakeLogger()).create(
             [
                 {
                     "file": "/cache/clones/repo/src/main.py",
@@ -357,7 +374,7 @@ class TestReviewItemFactory:
         source_file.parent.mkdir(parents=True)
         source_file.write_text("x = 1\n")
 
-        items, skip_reasons = ReviewItemFactory.create(
+        items, skip_reasons = ReviewItemFactory(logger=FakeLogger()).create(
             [
                 {
                     "file": "/cache/clones/repo/tests/test_main.py",

@@ -2,18 +2,19 @@ from pathlib import Path
 
 import pytest
 
+from pr_auto_reviewer.application.dtos.requests.review_pull_request_request import (
+    ReviewPullRequestRequest,
+)
 from pr_auto_reviewer.application.services.remediation_audit_service import (
     RemediationAuditService,
 )
 from pr_auto_reviewer.application.services.review_pull_request_service import (
+    ReviewPullRequestDependencies,
     ReviewPullRequestService,
 )
 from pr_auto_reviewer.domain.entities.review_item import ReviewItem
 from pr_auto_reviewer.domain.messages.commands.audit_remediation_command import (
     AuditRemediationCommand,
-)
-from pr_auto_reviewer.domain.messages.commands.review_pull_request_command import (
-    ReviewPullRequestCommand,
 )
 from pr_auto_reviewer.domain.value_objects.code_review import CodeReview
 from pr_auto_reviewer.domain.value_objects.commit_sha import CommitSha
@@ -31,6 +32,7 @@ from pr_auto_reviewer.infrastructure.persistence.json_file_pr_repository import 
 )
 from tests.fakes.fake_changeset_fetcher import FakeChangesetFetcher
 from tests.fakes.fake_llm_review import FakeLlmReview
+from tests.fakes.fake_logger import FakeLogger
 from tests.fakes.fake_review_context_factory import FakeReviewContextFactory
 from tests.fakes.fake_review_publisher import FakeReviewPublisher
 from tests.pr_auto_reviewer.application.services.remediation_audit_service.test_execute import (
@@ -110,30 +112,38 @@ class TestReviewItemLifecycleServiceFlow:
             AuditRemediationCommand: audit_service.execute,
         })
         first_publisher = FakeReviewPublisher()
-        first_service = ReviewPullRequestService(
+        first_service = ReviewPullRequestService(ReviewPullRequestDependencies(
             repository,
             FakeChangesetFetcher(diff),
             FakeReviewContextFactory(),
             FakeLlmReview(first_review),
             first_publisher,
             command_bus=command_bus,
-        )
+            logger=FakeLogger(),
+        ))
 
-        first_service.execute(ReviewPullRequestCommand(
-            pr_id=pr_id, head_sha=first_sha, title="Lifecycle flow",
+        first_service.execute(ReviewPullRequestRequest(
+            repository=pr_id.repository,
+            pull_request_number=pr_id.number,
+            head_sha=first_sha.value,
+            title="Lifecycle flow",
         ))
 
         second_publisher = FakeReviewPublisher()
-        second_service = ReviewPullRequestService(
+        second_service = ReviewPullRequestService(ReviewPullRequestDependencies(
             repository,
             FakeChangesetFetcher(diff),
             FakeReviewContextFactory(),
             FakeLlmReview(second_review),
             second_publisher,
             command_bus=command_bus,
-        )
-        second_service.execute(ReviewPullRequestCommand(
-            pr_id=pr_id, head_sha=second_sha, title="Lifecycle flow",
+            logger=FakeLogger(),
+        ))
+        second_service.execute(ReviewPullRequestRequest(
+            repository=pr_id.repository,
+            pull_request_number=pr_id.number,
+            head_sha=second_sha.value,
+            title="Lifecycle flow",
         ))
 
         loaded = repository.find(pr_id)

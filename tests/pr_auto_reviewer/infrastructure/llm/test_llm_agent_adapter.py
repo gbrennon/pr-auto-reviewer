@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
+from pr_auto_reviewer.application.dtos.requests.run_multi_phase_review_request import (
+    RunMultiPhaseReviewRequest,
+)
+from pr_auto_reviewer.application.dtos.responses.run_multi_phase_review_response import (
+    RunMultiPhaseReviewResponse,
+)
 from pr_auto_reviewer.application.ports.inbound.run_multi_phase_review_port import (
     RunMultiPhaseReviewPort,
 )
@@ -17,10 +22,6 @@ from pr_auto_reviewer.application.ports.outbound.agent_chat_port import (
 from pr_auto_reviewer.domain.fragments.entities.composed_prompt import (
     ComposedPrompt,
 )
-from pr_auto_reviewer.domain.messages.commands.run_multi_phase_review_command import (
-    RunMultiPhaseReviewCommand,
-)
-from pr_auto_reviewer.domain.value_objects.code_review import CodeReview
 from pr_auto_reviewer.domain.value_objects.commit_sha import CommitSha
 from pr_auto_reviewer.domain.value_objects.conversation_message import (
     ConversationMessage,
@@ -57,21 +58,25 @@ class _FakeChatPort(AgentChatPort):
 
     def reset_budget(self) -> None:
         """Reset the fake budget."""
-        return None
+        return
 
 
 class _FakeOrchestrator(RunMultiPhaseReviewPort):
     def __init__(self) -> None:
-        self.last_command: RunMultiPhaseReviewCommand | None = None
+        self.last_request: RunMultiPhaseReviewRequest | None = None
 
-    def execute(self, command: RunMultiPhaseReviewCommand) -> CodeReview:
-        self.last_command = command
-        return CodeReview(
-            verdict=ReviewVerdict.APPROVED,
-            summary="All clear",
-            model_used=command.model,
-            items=[],
+    def execute(
+        self, request: RunMultiPhaseReviewRequest,
+    ) -> RunMultiPhaseReviewResponse:
+        self.last_request = request
+        return RunMultiPhaseReviewResponse(
+            verdict="approved",
             reason="clean",
+            summary="All clear",
+            items=(),
+            suggestions=(),
+            praise=(),
+            model_used=request.model,
         )
 
 
@@ -129,13 +134,13 @@ class TestLlmAgentAdapter:
         review = adapter.review_prompt(prompt)
 
         assert review.verdict == ReviewVerdict.APPROVED
-        assert orchestrator.last_command is not None
-        assert orchestrator.last_command.repo_path == Path("/tmp/test-repo")
-        assert orchestrator.last_command.changed_files == [
+        assert orchestrator.last_request is not None
+        assert orchestrator.last_request.repo_path == "/tmp/test-repo"
+        assert orchestrator.last_request.changed_files == (
             "src/app.py",
             "src/new.py",
-        ]
-        assert orchestrator.last_command.model == "model-alpha"
+        )
+        assert orchestrator.last_request.model == "model-alpha"
 
     def test_resolve_model_precedence(self) -> None:
         orchestrator = _FakeOrchestrator()

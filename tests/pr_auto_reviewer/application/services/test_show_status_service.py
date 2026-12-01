@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import time
 
-from pr_auto_reviewer.application.dtos.show_status_request import ShowStatusRequest
+from pr_auto_reviewer.application.dtos.requests.show_status_request import (
+    ShowStatusRequest,
+)
 from pr_auto_reviewer.application.services.show_status_service import (
     ShowStatusService,
 )
@@ -19,6 +21,7 @@ from pr_auto_reviewer.domain.value_objects.daemon_runtime_status import (
     DaemonRuntimeStatus,
 )
 from pr_auto_reviewer.domain.value_objects.daemon_state import DaemonState
+from pr_auto_reviewer.presentation.status_snapshot_mapper import StatusSnapshotMapper
 from pr_auto_reviewer.presentation.status_text_formatter import StatusTextFormatter
 
 
@@ -84,7 +87,9 @@ class TestShowStatusService:
         )
 
         response = service.execute(ShowStatusRequest())
-        output = StatusTextFormatter().format(response.snapshot)
+        output = StatusTextFormatter().format(
+            StatusSnapshotMapper().from_payload(response.snapshot)
+        )
 
         assert "API Access Capabilities" in output
         assert "GITHUB_TOKEN_acme_REVIEWER" in output
@@ -114,7 +119,11 @@ class TestShowStatusService:
             allowed_repositories=("owner/repo-a", "owner/repo-b"),
         )
 
-        output = StatusTextFormatter().format(service.execute(ShowStatusRequest()).snapshot)
+        output = StatusTextFormatter().format(
+            StatusSnapshotMapper().from_payload(
+                service.execute(ShowStatusRequest()).snapshot
+            )
+        )
 
         assert "Daemon: RUNNING (PID 1234)" in output
         assert "Status: IDLE / WAITING" in output
@@ -139,9 +148,10 @@ class TestShowStatusService:
 
         response = service.execute(ShowStatusRequest())
 
-        assert response.snapshot.runtime_status is not None
-        assert response.snapshot.runtime_status.poll_interval_seconds == 600
-        assert "Poll interval: 600s" in StatusTextFormatter().format(response.snapshot)
+        snapshot = StatusSnapshotMapper().from_payload(response.snapshot)
+        assert snapshot.runtime_status is not None
+        assert snapshot.runtime_status.poll_interval_seconds == 600
+        assert "Poll interval: 600s" in StatusTextFormatter().format(snapshot)
 
     def test_groups_allowed_repositories_by_platform_and_organization(self) -> None:
         state_port = FakeProcessLiveness(False)
@@ -155,7 +165,11 @@ class TestShowStatusService:
             ),
         )
 
-        output = StatusTextFormatter().format(service.execute(ShowStatusRequest()).snapshot)
+        output = StatusTextFormatter().format(
+            StatusSnapshotMapper().from_payload(
+                service.execute(ShowStatusRequest()).snapshot
+            )
+        )
 
         assert "Allowed Repositories (3):\n  - forgejo:" in output
         assert "    - gbrennon:\n      - ephact\n      - LocalNar" in output
@@ -172,7 +186,11 @@ class TestShowStatusService:
             ),
         )
 
-        output = StatusTextFormatter().format(service.execute(ShowStatusRequest()).snapshot)
+        output = StatusTextFormatter().format(
+            StatusSnapshotMapper().from_payload(
+                service.execute(ShowStatusRequest()).snapshot
+            )
+        )
 
         assert "Allowed Repositories (1):" in output
         assert "  - forgejo:" in output
@@ -212,7 +230,11 @@ class TestShowStatusService:
             allowed_repositories=("gbrennon/pr-auto-reviewer",),
         )
 
-        output = StatusTextFormatter().format(service.execute(ShowStatusRequest()).snapshot)
+        output = StatusTextFormatter().format(
+            StatusSnapshotMapper().from_payload(
+                service.execute(ShowStatusRequest()).snapshot
+            )
+        )
 
         assert "Status: REVIEWING (Phase 1/3)" in output
         assert "gbrennon/pr-auto-reviewer #199" in output
@@ -235,7 +257,11 @@ class TestShowStatusService:
             allowed_repositories=(),
         )
 
-        output = StatusTextFormatter().format(service.execute(ShowStatusRequest()).snapshot)
+        output = StatusTextFormatter().format(
+            StatusSnapshotMapper().from_payload(
+                service.execute(ShowStatusRequest()).snapshot
+            )
+        )
 
         assert "Daemon: STOPPED" in output
 
@@ -256,8 +282,108 @@ class TestShowStatusService:
             allowed_repositories=(),
         )
 
-        output = StatusTextFormatter().format(service.execute(ShowStatusRequest()).snapshot)
+        output = StatusTextFormatter().format(
+            StatusSnapshotMapper().from_payload(
+                service.execute(ShowStatusRequest()).snapshot
+            )
+        )
 
         assert "Status: ERROR / RETRYING" in output
         assert "Status: IDLE / WAITING" not in output
         assert "Last Error: LLM host unreachable" in output
+    def test_returns_lossless_primitive_snapshot_payload(self) -> None:
+        status = DaemonRuntimeStatus(
+            pid=1234,
+            daemon_mode=True,
+            state=DaemonState.REVIEWING,
+            updated_at="2026-11-09T18:00:00Z",
+            poll_interval_seconds=60,
+            allowed_repositories=("owner/repo",),
+            current_cycle=2,
+            next_cycle_at="2026-11-09T18:05:00Z",
+            current_review=ActiveReviewProgress(
+                repository="owner/repo",
+                pr_number=7,
+                pr_title="Improve status",
+                head_sha="abc123",
+                started_at="2026-11-09T18:01:00Z",
+                phase_name="inspect",
+                phase_index=1,
+                total_phases=2,
+                subagent_role="reviewer",
+                current_turn=3,
+                max_turns=10,
+                last_tool_call="read_file",
+                last_tool_args="src/main.py",
+            ),
+            last_error="previous failure",
+            last_error_at="2026-11-09T17:00:00Z",
+        )
+        capability = ApiAccessCapability(
+            platform="github",
+            role="reviewer",
+            source_name="GITHUB_TOKEN",
+            scope="owner/repo",
+            suspension=CapabilitySuspension(
+                suspended_until=123.5,
+                resource="core",
+                remaining=2,
+                limit=5,
+                reason="rate_limit_exhausted",
+            ),
+        )
+        service = ShowStatusService(
+            runtime_state=FakeProcessLiveness(True, status),
+            process_liveness=FakeProcessLiveness(True),
+            allowed_repositories=("owner/repo",),
+            capability_query=CapabilityQuery((capability,)),
+        )
+
+        payload = service.execute(ShowStatusRequest()).snapshot
+
+        assert payload == {
+            "runtime_status": {
+                "pid": 1234,
+                "daemon_mode": True,
+                "state": "reviewing",
+                "updated_at": "2026-11-09T18:00:00Z",
+                "poll_interval_seconds": 60,
+                "allowed_repositories": ["owner/repo"],
+                "current_cycle": 2,
+                "next_cycle_at": "2026-11-09T18:05:00Z",
+                "current_review": {
+                    "repository": "owner/repo",
+                    "pr_number": 7,
+                    "pr_title": "Improve status",
+                    "head_sha": "abc123",
+                    "started_at": "2026-11-09T18:01:00Z",
+                    "phase_name": "inspect",
+                    "phase_index": 1,
+                    "total_phases": 2,
+                    "subagent_role": "reviewer",
+                    "current_turn": 3,
+                    "max_turns": 10,
+                    "last_tool_call": "read_file",
+                    "last_tool_args": "src/main.py",
+                },
+                "last_error": "previous failure",
+                "last_error_at": "2026-11-09T17:00:00Z",
+            },
+            "daemon_alive": True,
+            "allowed_repositories": ["owner/repo"],
+            "capabilities": [
+                {
+                    "platform": "github",
+                    "role": "reviewer",
+                    "source_name": "GITHUB_TOKEN",
+                    "scope": "owner/repo",
+                    "suspension": {
+                        "suspended_until": 123.5,
+                        "resource": "core",
+                        "remaining": 2,
+                        "limit": 5,
+                        "reason": "rate_limit_exhausted",
+                    },
+                }
+            ],
+        }

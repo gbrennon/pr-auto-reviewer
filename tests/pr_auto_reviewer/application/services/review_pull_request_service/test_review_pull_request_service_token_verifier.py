@@ -10,6 +10,8 @@ from pr_auto_reviewer.domain.value_objects.review_audit_result import (
     ReviewAuditResult,
 )
 from pr_auto_reviewer.domain.value_objects.review_plan import ReviewPlan
+from tests.fakes.fake_logger import FakeLogger
+from tests.pr_auto_reviewer.application.services.fake_logger import FakeLoggerPort
 
 from ._helpers import *
 
@@ -29,16 +31,17 @@ class TestReviewPullRequestServiceTokenVerifier:
         mock_changeset_fetcher.fetch.return_value = _diff_fixture(cmd.pr_id, cmd.head_sha)
         mock_llm_review.review_prompt.return_value = _review(ReviewVerdict.APPROVED)
 
-        service = ReviewPullRequestService(
+        service = ReviewPullRequestService(ReviewPullRequestDependencies(
             mock_pr_repository,
             mock_changeset_fetcher,
             mock_review_context_factory,
             mock_llm_review,
             mock_review_publisher,
             token_verifier=mock_token_verifier,
-        )
+            logger=FakeLogger(),
+        ))
 
-        service.execute(cmd)
+        service.execute(_request(cmd))
 
         mock_token_verifier.verify.assert_called_with(cmd.pr_id)
 
@@ -59,14 +62,15 @@ class TestReviewPullRequestServiceTokenVerifier:
             ReviewVerdict.APPROVED
         )
 
-        ReviewPullRequestService(
+        ReviewPullRequestService(ReviewPullRequestDependencies(
             mock_pr_repository,
             mock_changeset_fetcher,
             mock_review_context_factory,
             mock_llm_review,
             mock_review_publisher,
             command_bus=None,  # No command bus → single-turn review
-        ).execute(cmd)
+            logger=FakeLogger(),
+        )).execute(_request(cmd))
 
         mock_changeset_fetcher.fetch.assert_called_once()
         mock_review_context_factory.build.assert_called_once()
@@ -92,16 +96,17 @@ class TestReviewSuspension:
         mock_pr_repository.find.return_value = None
 
 
-        service = ReviewPullRequestService(
+        service = ReviewPullRequestService(ReviewPullRequestDependencies(
             mock_pr_repository,
             mock_changeset_fetcher,
             mock_review_context_factory,
             mock_llm_review,
             mock_review_publisher,
             token_verifier=mock_token_verifier,
-        )
+            logger=FakeLogger(),
+        ))
 
-        result = service.execute(cmd)
+        result = service.execute(_request(cmd))
 
         assert result.reviewed is False
         mock_pr_repository.find.assert_called_once_with(cmd.pr_id)
@@ -143,14 +148,15 @@ class TestSingleTurnFallback:
             items=(), suggestions=(), lifecycles=(),
         )
 
-        ReviewPullRequestService(
+        ReviewPullRequestService(ReviewPullRequestDependencies(
             mock_pr_repository,
             mock_changeset_fetcher,
             mock_review_context_factory,
             mock_llm_review,
             mock_review_publisher,
             command_bus=command_bus,
-        ).execute(cmd)
+            logger=FakeLogger(),
+        )).execute(_request(cmd))
 
         mock_llm_review.review_prompt.assert_called_once()
         dispatched = command_bus.dispatch.call_args.args[0]
@@ -187,7 +193,7 @@ class TestSingleTurnFallback:
         command_bus.dispatch.return_value = _review(ReviewVerdict.APPROVED)
         plan = ReviewPlan(methodology="sub-agent-multi-phase", phases=())
 
-        ReviewPullRequestService(
+        ReviewPullRequestService(ReviewPullRequestDependencies(
             mock_pr_repository,
             mock_changeset_fetcher,
             mock_review_context_factory,
@@ -195,7 +201,8 @@ class TestSingleTurnFallback:
             mock_review_publisher,
             command_bus=command_bus,
             plan=plan,
-        ).execute(cmd)
+            logger=FakeLogger(),
+        )).execute(_request(cmd))
 
         dispatch_args, _ = command_bus.dispatch.call_args
         dispatched = dispatch_args[0]
@@ -209,12 +216,12 @@ class TestMultiPhaseDispatchLogging:
     def test_logs_before_multi_phase_dispatch(
         self, request,
     ):
-        caplog = request.getfixturevalue("caplog")
         mock_pr_repository = request.getfixturevalue("mock_pr_repository")
         mock_changeset_fetcher = request.getfixturevalue("mock_changeset_fetcher")
         mock_review_context_factory = request.getfixturevalue("mock_review_context_factory")
         mock_llm_review = request.getfixturevalue("mock_llm_review")
         mock_review_publisher = request.getfixturevalue("mock_review_publisher")
+        logger = FakeLoggerPort()
         cmd = _cmd()
         diff = PullRequestDiff(
             pr_id=cmd.pr_id,
@@ -233,26 +240,23 @@ class TestMultiPhaseDispatchLogging:
                     items=(), suggestions=(), lifecycles=(),
                 )
             assert any(
-                "Dispatching multi-phase review" in record.message
-                for record in caplog.records
+                "Dispatching multi-phase review" in message
+                for _level, message in logger.calls
             )
             return _review(ReviewVerdict.APPROVED)
 
         command_bus.dispatch.side_effect = dispatch
-        caplog.set_level(
-            logging.INFO,
-            logger="pr_auto_reviewer.application.services.review_pull_request_service",
-        )
 
-        ReviewPullRequestService(
+        ReviewPullRequestService(ReviewPullRequestDependencies(
             mock_pr_repository,
             mock_changeset_fetcher,
             mock_review_context_factory,
             mock_llm_review,
             mock_review_publisher,
+            logger=logger,
             command_bus=command_bus,
             plan=ReviewPlan(methodology="sub-agent-multi-phase", phases=()),
-        ).execute(cmd)
+        )).execute(_request(cmd))
 
 
 
@@ -309,11 +313,12 @@ diff --git a/src/a.py b/src/a.py
 
         llm_review = MagicMock()
         llm_review._resolve_model.return_value = "test-model"
-        ReviewPullRequestService(
+        ReviewPullRequestService(ReviewPullRequestDependencies(
             mock_pr_repository, mock_changeset_fetcher, MagicMock(),
             llm_review, mock_review_publisher, command_bus=command_bus,
             plan=ReviewPlan(methodology="sub-agent-multi-phase", phases=()),
-        ).execute(cmd)
+            logger=FakeLogger(),
+        )).execute(_request(cmd))
 
         audit_command = command_bus.dispatch.call_args_list[0].args[0]
         review_command = command_bus.dispatch.call_args_list[1].args[0]

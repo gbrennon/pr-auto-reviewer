@@ -2,14 +2,18 @@
 
 from typing import Protocol
 
-from pr_auto_reviewer.domain.messages.commands.parse_review_turn_command import (
-    ParseReviewTurnCommand,
+from pr_auto_reviewer.application.dtos.requests.parse_review_turn_request import (
+    ParseReviewTurnRequest,
 )
-from pr_auto_reviewer.domain.value_objects.turn_parse_result import TurnParseResult
+from pr_auto_reviewer.application.dtos.responses.parse_review_turn_response import (
+    ParseReviewTurnResponse,
+)
 
 
 class ParseReviewTurnPort(Protocol):
-    """Parse a raw LLM response into a structured TurnParseResult."""
+    """Parse raw LLM content into primitive response data."""
 
-    def execute(self, command: ParseReviewTurnCommand) -> TurnParseResult:
+    def execute(
+        self, request: ParseReviewTurnRequest,
+    ) -> ParseReviewTurnResponse:
         ...

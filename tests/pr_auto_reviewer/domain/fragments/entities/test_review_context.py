@@ -1,7 +1,8 @@
 """Unit tests for ReviewContext value object."""
 
-import pytest
 from typing import Any, cast
+
+import pytest
 
 from pr_auto_reviewer.domain.fragments.entities.review_context import ReviewContext
 
@@ -64,4 +65,4 @@ class TestReviewContext:
         )
 
         with pytest.raises(AttributeError):
-            setattr(context, "language", "go")
+            context.language = "go"

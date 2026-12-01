@@ -49,8 +49,14 @@ from pr_auto_reviewer.infrastructure.command_bus.in_memory_command_bus import (
 from pr_auto_reviewer.infrastructure.llm.review_response_parser import (
     ReviewResponseParser,
 )
+from tests.fakes import (
+    FakeContextPromptRenderer,
+    FakeConversationPromptRenderer,
+)
+from tests.fakes.fake_logger import FakeLogger
 
 EXPLORATION_DEMAND = "MUST use the exploration tools"
+
 
 
 def _verdict_parse() -> TurnParseResult:
@@ -91,7 +97,13 @@ def _command(tool_execution: Any) -> RunAgentConversationCommand:
     )
 
 
-__all__ = ['EXPLORATION_DEMAND', 'AdvisorDirective', 'AdvisorTurnEvidence', 'AgentConversationService', 'Any', 'ConversationMessage', 'InMemoryCommandBus', 'LlmUnavailableError', 'MagicMock', 'MaxTurnsExceededError', 'ParseReviewTurnCommand', 'Path', 'PhaseResult', 'ReviewItemFactory', 'ReviewResponseParser', 'RunAgentConversationCommand', 'SimpleNamespace', 'SubAgentGrade', 'ToolCall', 'ToolResult', 'TurnKind', 'TurnParseResult', 'TurnParserService', '_StubToolExecution', '_command', '_tool_parse', '_verdict_parse', 'annotations']
+def _agent_service(**values: Any) -> AgentConversationService:
+    """Build a conversation service with the shared test logger fake."""
+    values.setdefault("logger", FakeLogger())
+    return AgentConversationService(**values)
+
+
+__all__ = ['EXPLORATION_DEMAND', 'AdvisorDirective', 'AdvisorTurnEvidence', 'AgentConversationService', 'Any', 'ConversationMessage', 'FakeContextPromptRenderer', 'FakeConversationPromptRenderer', 'FakeLogger', 'InMemoryCommandBus', 'LlmUnavailableError', 'MagicMock', 'MaxTurnsExceededError', 'ParseReviewTurnCommand', 'Path', 'PhaseResult', 'ReviewItemFactory', 'ReviewResponseParser', 'RunAgentConversationCommand', 'SimpleNamespace', 'SubAgentGrade', 'ToolCall', 'ToolResult', 'TurnKind', 'TurnParseResult', 'TurnParserService', '_StubToolExecution', '_agent_service', '_command', '_tool_parse', '_verdict_parse', 'annotations']
 
 
 class _StubToolExecution:

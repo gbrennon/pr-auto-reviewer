@@ -3,11 +3,15 @@ from __future__ import annotations
 import pytest
 from textual.widgets import Button, Input, Select
 
-from pr_auto_reviewer.application.dtos.daemon_status_snapshot import DaemonStatusSnapshot
+from pr_auto_reviewer.application.dtos.responses.daemon_status_snapshot import (
+    DaemonStatusSnapshot,
+)
 from pr_auto_reviewer.presentation.cli.settings_cli import SettingsSnapshot
 from pr_auto_reviewer.presentation.general_settings_screen import GeneralSettingsScreen
+from pr_auto_reviewer.presentation.global_credentials_screen import (
+    GlobalCredentialsScreen,
+)
 from pr_auto_reviewer.presentation.navigation import NavigationInput, NavigationMode
-from pr_auto_reviewer.presentation.global_credentials_screen import GlobalCredentialsScreen
 from pr_auto_reviewer.presentation.repository_credentials_screen import (
     RepositoryCredentialsScreen,
 )

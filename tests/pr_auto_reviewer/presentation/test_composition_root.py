@@ -1,11 +1,19 @@
 """CompositionRoot wiring tests."""
 
+import logging
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import MagicMock, call, patch
+
 import pytest
 
-from pr_auto_reviewer.application.dtos.list_allowed_repositories_request import (
+from pr_auto_reviewer.application.dtos.requests.list_allowed_repositories_request import (
     ListAllowedRepositoriesRequest,
+)
+from pr_auto_reviewer.application.dtos.requests.review_pull_request_request import (
+    ReviewPullRequestRequest,
+)
+from pr_auto_reviewer.application.dtos.responses.review_pull_request_response import (
+    ReviewPullRequestResponse,
 )
 from pr_auto_reviewer.application.ports.inbound.review_pull_request_port import (
     ReviewPullRequestPort,
@@ -20,11 +28,9 @@ from pr_auto_reviewer.domain.services.review_item_parser import ReviewItemParser
 from pr_auto_reviewer.domain.value_objects.commit_sha import CommitSha
 from pr_auto_reviewer.domain.value_objects.git_credentials import GitCredentials
 from pr_auto_reviewer.domain.value_objects.pull_request_id import PullRequestId
-from pr_auto_reviewer.domain.value_objects.review_execution_result import (
-    ReviewExecutionResult,
-)
 from pr_auto_reviewer.infrastructure.config import Config
 from pr_auto_reviewer.infrastructure.git_platform.git_provider import GitProvider
+from pr_auto_reviewer.infrastructure.python_logger_adapter import NOTICE_LEVEL
 from pr_auto_reviewer.presentation.cli.runner import CliRunner
 from pr_auto_reviewer.presentation.composition_root import (
     ApplicationComponents,
@@ -49,6 +55,34 @@ class TestCompositionRoot:
             _root.components.process_commands_service,
             ProcessIssueCommandsService,
         )
+
+    @pytest.mark.parametrize(
+        ("debug", "expected_level"),
+        ((False, NOTICE_LEVEL), (True, logging.DEBUG)),
+    )
+    def test_logging_defaults_to_notice_and_debug_overrides(
+        self,
+        debug: bool,
+        expected_level: int,
+    ) -> None:
+        basic_config = MagicMock()
+        logger = MagicMock()
+        with (
+            patch.object(
+                logging,
+                "basicConfig",
+                basic_config,
+            ),
+            patch.object(
+                logging,
+                "getLogger",
+                return_value=logger,
+            ),
+        ):
+            CompositionRoot.__new__(CompositionRoot)._setup_logging(debug)
+
+        assert basic_config.call_args.kwargs["level"] == expected_level
+        assert logger.setLevel.call_args_list[0] == call(expected_level)
 
     def test_components_review_reader_is_not_none(self, _root):
         assert _root.components.review_reader is not None
@@ -255,11 +289,13 @@ class TestCompositionRoot:
 
         class RecordingReviewService(ReviewPullRequestPort):
             def __init__(self):
-                self.commands: list = []
+                self.requests: list[ReviewPullRequestRequest] = []
 
-            def execute(self, command):
-                self.commands.append(command)
-                return ReviewExecutionResult(
+            def execute(
+                self, request: ReviewPullRequestRequest,
+            ) -> ReviewPullRequestResponse:
+                self.requests.append(request)
+                return ReviewPullRequestResponse(
                     reviewed=True,
                     duration_seconds=1.0,
                 )
@@ -288,7 +324,7 @@ class TestCompositionRoot:
 
         assert result == 0
         assert recording_pr_lister.queried_repos == ["owner/not-allowed"]
-        assert len(recording_review.commands) == 1
+        assert len(recording_review.requests) == 1
 
     def test_status_service_receives_configured_poll_interval(
         self, monkeypatch, _fake_config
@@ -301,7 +337,14 @@ class TestCompositionRoot:
 
             def execute(self, request):
                 _ = request
-                return SimpleNamespace(snapshot=None)
+                return SimpleNamespace(
+                    snapshot={
+                        "runtime_status": None,
+                        "daemon_alive": False,
+                        "allowed_repositories": [],
+                        "capabilities": [],
+                    }
+                )
 
         _fake_config.poll_interval = 600
         monkeypatch.setattr(

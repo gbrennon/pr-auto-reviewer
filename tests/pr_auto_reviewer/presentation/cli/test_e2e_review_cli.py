@@ -5,7 +5,6 @@ the real terminal publisher, backed entirely by fakes so no request ever
 reaches GitHub, Codeberg, or an LLM.  The JSON block printed at the end of
 the command must carry every attribute filled — no default or empty values.
 """
-
 import json
 import uuid
 from contextlib import redirect_stdout
@@ -24,6 +23,7 @@ from pr_auto_reviewer.application.ports.outbound.review_context_factory_port imp
     ReviewContextFactoryPort,
 )
 from pr_auto_reviewer.application.services.review_pull_request_service import (
+    ReviewPullRequestDependencies,
     ReviewPullRequestService,
 )
 from pr_auto_reviewer.domain.entities.review_item import ReviewItem
@@ -41,6 +41,7 @@ from pr_auto_reviewer.infrastructure.review_publishers.terminal_publisher import
 )
 from pr_auto_reviewer.presentation.cli.runner import CliRunner
 from pr_auto_reviewer.presentation.ports import OpenPullRequest, PrListerPort
+from tests.fakes.fake_logger import FakeLogger
 from tests.fakes.fake_review_body_renderer_factory import FakeReviewBodyRendererFactory
 
 _BODY = FakeReviewBodyRendererFactory.make()
@@ -260,7 +261,7 @@ class TestReviewCliJsonOutput:
             commit_messages=["Add fetch_page helper"],
             clone_path=None,
         )
-        review_service = ReviewPullRequestService(
+        review_service = ReviewPullRequestService(ReviewPullRequestDependencies(
             pr_repository=FakePullRequestRepository(),
             changeset_fetcher=FakeChangesetFetcher(diff),
             review_context_factory=FakeReviewContextFactory(),
@@ -269,7 +270,8 @@ class TestReviewCliJsonOutput:
                 body_renderer=_BODY,
                 output_path=None,
             ),
-        )
+            logger=FakeLogger(),
+        ))
         return CliRunner(
             review_service=review_service,
             process_commands_service=MagicMock(),

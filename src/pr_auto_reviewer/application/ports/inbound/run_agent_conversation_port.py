@@ -2,14 +2,19 @@
 
 from typing import Protocol
 
-from pr_auto_reviewer.domain.messages.commands.run_agent_conversation_command import (
-    RunAgentConversationCommand,
+from pr_auto_reviewer.application.dtos.requests.run_agent_conversation_request import (
+    RunAgentConversationRequest,
 )
-from pr_auto_reviewer.domain.value_objects.phase_result import PhaseResult
+from pr_auto_reviewer.application.dtos.responses.run_agent_conversation_response import (
+    RunAgentConversationResponse,
+)
 
 
 class RunAgentConversationPort(Protocol):
     """Run a single-phase multi-turn agent conversation with tool access."""
 
-    def execute(self, command: RunAgentConversationCommand) -> PhaseResult:
+    def execute(
+        self,
+        request: RunAgentConversationRequest,
+    ) -> RunAgentConversationResponse:
         ...

@@ -19,9 +19,7 @@ class TestRunVerificationConversation:
         mock_tool_factory.return_value.execute.return_value = {
             "status": "success", "data": {}
         }
-        verifier = FindingVerifierService(
-            mock_chat_port, "audit {findings}", mock_tool_factory
-        )
+        verifier = _verifier(mock_chat_port, mock_tool_factory)
 
         results, _transcript = verifier.run(
             system_prompt="audit prompt",
@@ -44,13 +42,11 @@ class TestRunVerificationConversation:
         ]
         tool_service = mock_tool_factory.return_value
         tool_service.execute.return_value = {"status": "success", "data": {}}
-        verifier = FindingVerifierService(
-            mock_chat_port, "verify {findings}", mock_tool_factory
-        )
+        verifier = _verifier(mock_chat_port, mock_tool_factory)
 
-        results = verifier._run_verification_conversation(
-            "prompt", Path("."), ["src/a.py"]
-        )
+        results = verifier.run(
+            "prompt", Path("."), ["src/a.py"], "",
+        )[0]
 
         assert results == [{"finding_index": 0, "verified": True}]
         tool_service.execute.assert_called_once_with(
@@ -67,13 +63,11 @@ class TestRunVerificationConversation:
         ]
         tool_service = mock_tool_factory.return_value
         tool_service.execute.return_value = {"status": "success", "data": {}}
-        verifier = FindingVerifierService(
-            mock_chat_port, "verify {findings}", mock_tool_factory
-        )
+        verifier = _verifier(mock_chat_port, mock_tool_factory)
 
-        results = verifier._run_verification_conversation(
-            "prompt", Path("."), ["src/a.py"]
-        )
+        results = verifier.run(
+            "prompt", Path("."), ["src/a.py"], "",
+        )[0]
 
         assert results == [{"finding_index": 0, "verified": True}]
         tool_service.execute.assert_called_once_with(
@@ -91,9 +85,7 @@ class TestRunVerificationConversation:
         }
         verifier = _verifier(mock_chat_port, mock_tool_factory)
 
-        results = verifier._run_verification_conversation(
-            "prompt", Path("."), []
-        )
+        results = verifier.run("prompt", Path("."), [], "")[0]
 
         assert results == []
 
@@ -110,9 +102,7 @@ class TestRunVerificationConversation:
         }
         verifier = _verifier(mock_chat_port, mock_tool_factory)
 
-        results = verifier._run_verification_conversation(
-            "prompt", Path("."), []
-        )
+        results = verifier.run("prompt", Path("."), [], "")[0]
 
         assert results == []
 
@@ -127,9 +117,7 @@ class TestRunVerificationConversation:
         }
         verifier = _verifier(mock_chat_port, mock_tool_factory)
 
-        results = verifier._run_verification_conversation(
-            "prompt", Path("."), []
-        )
+        results = verifier.run("prompt", Path("."), [], "")[0]
 
         assert results is None
 
@@ -150,9 +138,7 @@ class TestRunVerificationConversation:
         }
         verifier = _verifier(mock_chat_port, mock_tool_factory)
 
-        results = verifier._run_verification_conversation(
-            "prompt", Path("."), []
-        )
+        results = verifier.run("prompt", Path("."), [], "")[0]
 
         assert results == [{"finding_index": 0, "verified": True}]
         assert mock_chat_port.send.call_count == 3
@@ -168,9 +154,7 @@ class TestRunVerificationConversation:
         ]
         verifier = _verifier(mock_chat_port, mock_tool_factory)
 
-        results = verifier._run_verification_conversation(
-            "prompt", Path("."), []
-        )
+        results = verifier.run("prompt", Path("."), [], "")[0]
 
         assert results is None
         assert mock_chat_port.send.call_count == 3
