@@ -24,7 +24,7 @@ class ConversationEvidenceBuilder:
         """Return immutable file, turn, and metadata evidence."""
         unread = tuple(
             sorted(
-                set(context.coverage.readable_changed_files)
+                set(context.coverage.readable_coverage_files)
                 - state.coverage.read_file_paths
             )
         )
