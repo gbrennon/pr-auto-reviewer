@@ -3,9 +3,6 @@ from __future__ import annotations
 from pathlib import Path
 from types import SimpleNamespace
 
-from pr_auto_reviewer.application.services.agent_conversation_service import (
-    AgentConversationService,
-)
 from pr_auto_reviewer.domain.messages.commands.run_agent_conversation_command import (
     RunAgentConversationCommand,
 )
@@ -14,6 +11,9 @@ from pr_auto_reviewer.domain.value_objects.turn_kind import TurnKind
 from pr_auto_reviewer.domain.value_objects.turn_parse_result import (
     TurnParseResult,
 )
+from tests.fakes import FakeConversationPromptRenderer
+
+from ._helpers import _agent_service
 
 
 class StubToolExecution:
@@ -41,14 +41,14 @@ class TestBinaryChangedFilesFlow:
         )
         mock_chat_port.send.side_effect = ["tool", "accepted", None]
         mock_command_bus.dispatch.side_effect = [
-            None,
             self._tool_parse(), None,
             self._verdict_parse(), None, None,
         ]
-        service = AgentConversationService(
+        service = _agent_service(
             chat_port=mock_chat_port,
             command_bus=mock_command_bus,
             max_turns=6,
+            prompt_renderer=FakeConversationPromptRenderer(),
         )
         command = RunAgentConversationCommand(
             system_prompt="Review changes.",
@@ -60,7 +60,7 @@ class TestBinaryChangedFilesFlow:
             model="",
         )
 
-        result = service.execute(command)
+        result = service.run(command)
 
         assert result.llm_verdict == "approved"
         assert "docs/image.gif" not in result.unread_changed_files

@@ -9,6 +9,7 @@ from pr_auto_reviewer.domain.value_objects.review_item_rejection import (
     ReviewItemRejection,
 )
 
+
 @dataclass(frozen=True)
 class PhaseResult:
     """Items and metadata from a single review phase conversation.
@@ -33,7 +34,3 @@ class PhaseResult:
     rejections: tuple[ReviewItemRejection, ...] = ()
     coverage_gaps: tuple[str, ...] = ()
 
-    def __post_init__(self) -> None:
-        """Normalize immutable evidence collections."""
-        object.__setattr__(self, "rejections", tuple(self.rejections))
-        object.__setattr__(self, "coverage_gaps", tuple(self.coverage_gaps))

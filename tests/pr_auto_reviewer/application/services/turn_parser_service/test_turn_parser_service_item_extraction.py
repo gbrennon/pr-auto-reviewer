@@ -8,7 +8,7 @@ class TestTurnParserServiceItemExtraction:
 
     def test_verdict_branch_normalizes_supplied_aliases(self) -> None:
         parser = TurnParserService(ReviewResponseParser())
-        result = parser.execute(ParseReviewTurnCommand(content=json.dumps({
+        result = parser.execute(ParseReviewTurnRequest(content=json.dumps({
             "verdict": "Needs Improvement",
             "reason": "lacks error handling",
             "summary": "The error path needs a fix.",
@@ -19,7 +19,7 @@ class TestTurnParserServiceItemExtraction:
             "suggestions": [],
             "praise": [],
         })))
-        assert result.kind is TurnKind.VERDICT
+        assert result.kind == TurnKind.VERDICT.value
         assert result.raw_items is not None
         assert len(result.raw_items) == 1
         assert result.raw_items[0]["description"] == "No error handling."
@@ -28,7 +28,7 @@ class TestTurnParserServiceItemExtraction:
 
     def test_missing_item_field_is_unparseable(self) -> None:
         parser = TurnParserService(ReviewResponseParser())
-        result = parser.execute(ParseReviewTurnCommand(content=json.dumps({
+        result = parser.execute(ParseReviewTurnRequest(content=json.dumps({
             "verdict": "approved",
             "reason": "r",
             "summary": "s",
@@ -37,7 +37,7 @@ class TestTurnParserServiceItemExtraction:
             "praise": [],
         })))
 
-        assert result.kind is TurnKind.UNPARSEABLE
+        assert result.kind == TurnKind.UNPARSEABLE.value
 
     def test_prose_findings_without_explicit_envelope_are_unparseable(self) -> None:
         content = (
@@ -52,6 +52,6 @@ class TestTurnParserServiceItemExtraction:
             "```\n"
         )
         parser = TurnParserService(ReviewResponseParser())
-        result = parser.execute(ParseReviewTurnCommand(content=content))
+        result = parser.execute(ParseReviewTurnRequest(content=content))
 
-        assert result.kind is TurnKind.UNPARSEABLE
+        assert result.kind == TurnKind.UNPARSEABLE.value

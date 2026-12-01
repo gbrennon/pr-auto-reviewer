@@ -64,7 +64,10 @@ class TestRateLimitTracker:
         assert "4990/5000" in output
 
     def test_record_logs_request_repository(self, tmp_path: Path, caplog):
-        caplog.set_level(logging.INFO)
+        caplog.set_level(
+            logging.INFO,
+            logger=RateLimitTracker.__module__,
+        )
         tracker = RateLimitTracker(TokenSlug("token_suffix_12345678"), "github", "manager")
         tracker._store._STORAGE_DIR = tmp_path
         tracker._store._path = tmp_path / "github-manager-12345678.json"

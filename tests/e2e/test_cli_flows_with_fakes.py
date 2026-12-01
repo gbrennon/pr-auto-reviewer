@@ -7,22 +7,22 @@ from typing import cast
 
 import pytest
 
+from pr_auto_reviewer.application.dtos.requests.process_issue_commands_request import (
+    ProcessIssueCommandsRequest,
+)
+from pr_auto_reviewer.application.dtos.requests.review_pull_request_request import (
+    ReviewPullRequestRequest,
+)
+from pr_auto_reviewer.application.dtos.responses.review_pull_request_response import (
+    ReviewPullRequestResponse,
+)
 from pr_auto_reviewer.domain.entities.pull_request import PullRequest
 from pr_auto_reviewer.domain.entities.review_item import ReviewItem
-from pr_auto_reviewer.domain.messages.commands.process_issue_commands_command import (
-    ProcessIssueCommandsCommand,
-)
-from pr_auto_reviewer.domain.messages.commands.review_pull_request_command import (
-    ReviewPullRequestCommand,
-)
 from pr_auto_reviewer.domain.services.review_item_parser import ReviewItemParser
 from pr_auto_reviewer.domain.value_objects.commit_sha import CommitSha
 from pr_auto_reviewer.domain.value_objects.issue_category import IssueCategory
 from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
 from pr_auto_reviewer.domain.value_objects.pull_request_id import PullRequestId
-from pr_auto_reviewer.domain.value_objects.review_execution_result import (
-    ReviewExecutionResult,
-)
 from pr_auto_reviewer.presentation.cli.runner import CliRunner
 from pr_auto_reviewer.presentation.ports import OpenPullRequest
 from pr_auto_reviewer.presentation.ports.pr_lister_port import PrListerPort
@@ -33,27 +33,27 @@ from tests.fakes.fake_pull_request_repository import FakePullRequestRepository
 
 @dataclass
 class FakeReviewService:
-    """Record review commands accepted by the application boundary."""
+    """Record review requests accepted by the application boundary."""
 
-    executed_commands: list[ReviewPullRequestCommand]
+    executed_requests: list[ReviewPullRequestRequest]
 
     def execute(
-        self, command: ReviewPullRequestCommand,
-    ) -> ReviewExecutionResult:
-        """Accept a review command without external services."""
-        self.executed_commands.append(command)
-        return ReviewExecutionResult(reviewed=True, duration_seconds=1.0)
+        self, request: ReviewPullRequestRequest,
+    ) -> ReviewPullRequestResponse:
+        """Accept a review request without external services."""
+        self.executed_requests.append(request)
+        return ReviewPullRequestResponse(reviewed=True, duration_seconds=1.0)
 
 
 @dataclass
 class FakeProcessCommandsService:
     """Record process-command requests accepted by the application boundary."""
 
-    executed_commands: list[ProcessIssueCommandsCommand]
+    executed_commands: list[ProcessIssueCommandsRequest]
 
-    def execute(self, command: ProcessIssueCommandsCommand) -> None:
+    def execute(self, request: ProcessIssueCommandsRequest) -> None:
         """Accept a process-command request without external services."""
-        self.executed_commands.append(command)
+        self.executed_commands.append(request)
 
 
 class FakeReviewReader:
@@ -156,8 +156,16 @@ class TestCliFlowsWithFakes:
 
         assert result == 0
         assert pr_lister.get_pr_calls == [("forgejo:owner/repo", 4)]
-        assert [command.pr_id for command in review_service.executed_commands] == [
-            PullRequestId(repository="forgejo:owner/repo", number=4)
+        assert review_service.executed_requests == [
+            ReviewPullRequestRequest(
+                repository="forgejo:owner/repo",
+                pull_request_number=4,
+                head_sha="abc123",
+                title="Test pull request",
+                description="Test description",
+                force=True,
+                target_branch="main",
+            )
         ]
         assert notifier.errors == []
 
@@ -172,7 +180,7 @@ class TestCliFlowsWithFakes:
             FakeNotifier,
         ],
     ) -> None:
-        """A process-commands request uses the selected PR number and SHA."""
+        """A process-commands request identifies the selected repository and PR."""
         runner, pr_lister, _, process_service, _, _ = cli_components
 
         result = runner.run([
@@ -183,9 +191,9 @@ class TestCliFlowsWithFakes:
         assert result == 0
         assert pr_lister.list_open_calls == ["forgejo:owner/repo"]
         assert process_service.executed_commands == [
-            ProcessIssueCommandsCommand(
-                pr_id=PullRequestId(repository="forgejo:owner/repo", number=4),
-                head_sha=CommitSha("abc123"),
+            ProcessIssueCommandsRequest(
+                repository="forgejo:owner/repo",
+                pull_request_number=4,
             )
         ]
 

@@ -2,14 +2,18 @@
 
 from typing import Protocol
 
-from pr_auto_reviewer.domain.messages.commands.aggregate_review_findings_command import (
-    AggregateReviewFindingsCommand,
+from pr_auto_reviewer.application.dtos.requests.aggregate_review_findings_request import (
+    AggregateReviewFindingsRequest,
 )
-from pr_auto_reviewer.domain.value_objects.code_review import CodeReview
+from pr_auto_reviewer.application.dtos.responses.aggregate_review_findings_response import (
+    AggregateReviewFindingsResponse,
+)
 
 
 class AggregateReviewFindingsPort(Protocol):
-    """Deduplicate and merge review items across phases into a CodeReview."""
+    """Deduplicate and merge review items into primitive review data."""
 
-    def execute(self, command: AggregateReviewFindingsCommand) -> CodeReview:
+    def execute(
+        self, request: AggregateReviewFindingsRequest
+    ) -> AggregateReviewFindingsResponse:
         ...

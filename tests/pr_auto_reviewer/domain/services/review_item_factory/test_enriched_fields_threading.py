@@ -5,7 +5,7 @@ class TestEnrichedFieldsThreading:
     """Factory carries remediation-context fields onto ReviewItem."""
 
     def test_remediation_fields_reach_review_item(self) -> None:
-        factory = ReviewItemFactory()
+        factory = ReviewItemFactory(logger=FakeLogger())
         normalized = ReviewResponseParser.normalize_item_dict({
             "file": "src/a.py",
             "line": "10",
@@ -30,7 +30,7 @@ class TestEnrichedFieldsThreading:
         assert item.detection_method == "trace tainted input to the SQL sink"
 
     def test_absent_remediation_fields_default_empty(self) -> None:
-        factory = ReviewItemFactory()
+        factory = ReviewItemFactory(logger=FakeLogger())
         normalized = ReviewResponseParser.normalize_item_dict({
             "file": "src/b.py",
             "line": "3",

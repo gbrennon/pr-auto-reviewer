@@ -7,7 +7,7 @@ from textual.app import ComposeResult
 from textual.screen import Screen
 from textual.widgets import Button, Input, Select
 
-from pr_auto_reviewer.application.dtos.daemon_status_snapshot import (
+from pr_auto_reviewer.application.dtos.responses.daemon_status_snapshot import (
     DaemonStatusSnapshot,
 )
 from pr_auto_reviewer.domain.entities.api_access_capability import (

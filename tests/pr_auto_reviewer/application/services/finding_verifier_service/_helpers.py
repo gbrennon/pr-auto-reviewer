@@ -3,8 +3,15 @@
 import json
 from pathlib import Path
 
+from pr_auto_reviewer.application.services.finding_source_context import (
+    FindingSourceContext,
+)
 from pr_auto_reviewer.application.services.finding_verifier_service import (
+    FindingVerifierDependencies,
     FindingVerifierService,
+)
+from pr_auto_reviewer.application.services.verification_response_parser import (
+    VerificationResponseParser,
 )
 from pr_auto_reviewer.domain.entities.review_item import ReviewItem
 from pr_auto_reviewer.domain.messages.commands.verify_findings_command import (
@@ -12,6 +19,14 @@ from pr_auto_reviewer.domain.messages.commands.verify_findings_command import (
 )
 from pr_auto_reviewer.domain.value_objects.issue_category import IssueCategory
 from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
+from pr_auto_reviewer.infrastructure.command_bus.verify_findings_command_adapter import (
+    VerifyFindingsCommandAdapter,
+)
+from tests.fakes import (
+    FakeContextPromptRenderer,
+    FakeConversationPromptRenderer,
+)
+from tests.fakes.fake_logger import FakeLogger
 
 
 def _item(
@@ -40,9 +55,16 @@ def _verifier(
 ) -> FindingVerifierService:
     if responses is not None:
         mock_chat_port.send.side_effect = responses
-    return FindingVerifierService(
-        mock_chat_port, "verify {findings}", mock_tool_factory
-    )
+    return FindingVerifierService(FindingVerifierDependencies(
+        chat_port=mock_chat_port,
+        verify_prompt="verify {findings}",
+        tool_factory=mock_tool_factory,
+        prompt_renderer=FakeContextPromptRenderer(),
+        logger=FakeLogger(),
+    ))
+
+def _execute(verifier, command):
+    return VerifyFindingsCommandAdapter(verifier).execute(command)
 
 
-__all__ = ['FindingVerifierService', 'IssueCategory', 'ItemSeverity', 'Path', 'ReviewItem', 'VerifyFindingsCommand', '_item', '_verifier', 'json']
+__all__ = ['FakeContextPromptRenderer', 'FakeConversationPromptRenderer', 'FakeLogger', 'FindingSourceContext', 'FindingVerifierDependencies', 'FindingVerifierService', 'IssueCategory', 'ItemSeverity', 'Path', 'ReviewItem', 'VerificationResponseParser', 'VerifyFindingsCommand', '_execute', '_item', '_verifier', 'json']

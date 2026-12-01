@@ -16,5 +16,6 @@ from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
 from pr_auto_reviewer.infrastructure.llm.review_response_parser import (
     ReviewResponseParser,
 )
+from tests.fakes.fake_logger import FakeLogger
 
-__all__ = ['CodeReview', 'IssueCategory', 'ItemSeverity', 'Path', 'ReviewItem', 'ReviewItemFactory', 'ReviewResponseParser', 'ReviewVerdict', 'annotations', 'os', 'patch', 'shutil']
+__all__ = ['CodeReview', 'FakeLogger', 'IssueCategory', 'ItemSeverity', 'Path', 'ReviewItem', 'ReviewItemFactory', 'ReviewResponseParser', 'ReviewVerdict', 'annotations', 'os', 'patch', 'shutil']

@@ -9,6 +9,12 @@ import time
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
+from pr_auto_reviewer.application.dtos.requests.process_issue_commands_request import (
+    ProcessIssueCommandsRequest,
+)
+from pr_auto_reviewer.application.dtos.requests.review_pull_request_request import (
+    ReviewPullRequestRequest,
+)
 from pr_auto_reviewer.application.ports.inbound.process_issue_commands_port import (
     ProcessIssueCommandsPort,
 )
@@ -28,21 +34,15 @@ from pr_auto_reviewer.application.services.pr_identifier_service import (
 from pr_auto_reviewer.domain.entities.pull_request import PullRequest
 from pr_auto_reviewer.domain.exceptions.empty_diff_error import EmptyDiffError
 from pr_auto_reviewer.domain.exceptions.llm_unavailable_error import LlmUnavailableError
-from pr_auto_reviewer.domain.exceptions.repository_fetch_error import (
-    RepositoryFetchError,
-)
 from pr_auto_reviewer.domain.exceptions.remote_operation_quarantined_error import (
     RemoteOperationQuarantinedError,
+)
+from pr_auto_reviewer.domain.exceptions.repository_fetch_error import (
+    RepositoryFetchError,
 )
 from pr_auto_reviewer.domain.exceptions.review_publish_error import ReviewPublishError
 from pr_auto_reviewer.domain.exceptions.review_verdict_error import (
     ReviewVerdictError,
-)
-from pr_auto_reviewer.domain.messages.commands.process_issue_commands_command import (
-    ProcessIssueCommandsCommand,
-)
-from pr_auto_reviewer.domain.messages.commands.review_pull_request_command import (
-    ReviewPullRequestCommand,
 )
 from pr_auto_reviewer.domain.services.repository_allow_list import (
     RepositoryAllowList,
@@ -258,9 +258,10 @@ class PollingDaemon:
         )
         self._record_runtime_status(DaemonState.REVIEWING, current_review=active)
 
-        command = ReviewPullRequestCommand(
-            pr_id=pr.pr_id,
-            head_sha=pr.head_sha,
+        request = ReviewPullRequestRequest(
+            repository=pr.pr_id.repository,
+            pull_request_number=pr.pr_id.number,
+            head_sha=str(pr.head_sha),
             title=pr.title,
             description=pr.description,
             force=force,
@@ -274,7 +275,7 @@ class PollingDaemon:
         HttpRequestCounter.instance().reset()
         failure_error: str | None = None
         try:
-            result = self._review_service.execute(command)
+            result = self._review_service.execute(request)
             if not result.reviewed:
                 return
             logger.info("Reviewed PR #%d in %s", pr.pr_id.number, pr.pr_id.repository)
@@ -488,9 +489,9 @@ class PollingDaemon:
             return
         try:
             service.execute(
-                ProcessIssueCommandsCommand(
-                    pr_id=pr.pr_id,
-                    head_sha=pr.head_sha,
+                ProcessIssueCommandsRequest(
+                    repository=pr.pr_id.repository,
+                    pull_request_number=pr.pr_id.number,
                 )
             )
         except Exception:

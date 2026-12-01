@@ -1,0 +1,141 @@
+"""Advisor adjudication for completed review phases."""
+
+from __future__ import annotations
+
+from pr_auto_reviewer.domain.value_objects.advisor_directive import AdvisorDirective
+from pr_auto_reviewer.domain.value_objects.conversation_prompt import (
+    ConversationPrompt,
+)
+from pr_auto_reviewer.domain.value_objects.phase_result import PhaseResult
+from pr_auto_reviewer.domain.value_objects.review_execution_context import (
+    ReviewExecutionContext,
+)
+from pr_auto_reviewer.domain.value_objects.review_interaction_context import (
+    ReviewInteractionContext,
+)
+from pr_auto_reviewer.domain.value_objects.review_phase import ReviewPhase
+
+from .multi_phase_review_dependencies import MultiPhaseReviewDependencies
+from .phase_adjudication_request import PhaseAdjudicationRequest
+
+
+class PhaseAdjudicator:
+    """Accept a phase result or restart it once after an advisor block."""
+
+    def __init__(self, dependencies: MultiPhaseReviewDependencies) -> None:
+        self._dependencies = dependencies
+        self._identifier_filter = dependencies.identifier_filter
+
+    def adjudicate(
+        self,
+        phase: ReviewPhase,
+        request: PhaseAdjudicationRequest,
+    ) -> PhaseResult:
+        """Grade output and restart with source-grounded correction when blocked."""
+        advisor = self._dependencies.advisor
+        if advisor is None:
+            return request.phase_result
+        directive = self._assess(phase, request)
+        if not directive.blocks_output:
+            return request.phase_result
+        return self._restart(phase, request, directive)
+
+    def _assess(
+        self,
+        phase: ReviewPhase,
+        request: PhaseAdjudicationRequest,
+    ) -> AdvisorDirective:
+        advisor = self._dependencies.advisor
+        assert advisor is not None
+        return advisor.assess(
+            phase=phase,
+            assignment=request.assignment,
+            phase_result=request.phase_result,
+            interaction=ReviewInteractionContext(
+                review_session=request.context.review_session,
+                pr_identifier_service=request.context.pr_identifier_service,
+            ),
+        )
+
+    def _restart(
+        self,
+        phase: ReviewPhase,
+        request: PhaseAdjudicationRequest,
+        directive: AdvisorDirective,
+    ) -> PhaseResult:
+        correction = self._correction(request, directive)
+        manager_replan = self._manager_replan(phase, directive, request.context)
+        corrected_prompt = self._corrected_prompt(
+            request.prompt, correction, manager_replan
+        )
+        existing_ids = frozenset(
+            item.id for item in request.phase_result.items if item.id
+        )
+        return request.rerun(corrected_prompt, existing_ids)
+
+    def _correction(
+        self,
+        request: PhaseAdjudicationRequest,
+        directive: AdvisorDirective,
+    ) -> str:
+        if self._identifier_filter is None:
+            return directive.improved_prompt or directive.feedback
+        evidence = self._evidence(
+            request.prompt, request.assignment, request.phase_result
+        )
+        return self._identifier_filter.strip_unobserved(
+            directive.improved_prompt or directive.feedback,
+            evidence,
+        )
+
+    def _corrected_prompt(
+        self,
+        prompt: str,
+        correction: str,
+        manager_replan: str,
+    ) -> str:
+        renderer = self._dependencies.prompt_renderer
+        if renderer is not None:
+            return renderer.render(
+                ConversationPrompt.ADVISOR_CORRECTION,
+                {
+                    "phase_prompt": prompt,
+                    "correction": correction,
+                    "manager_replan": manager_replan,
+                },
+            ).content
+        return (
+            f"{prompt}\n\nADVISOR CORRECTION — {correction}"
+            f"\n\n{manager_replan}"
+        )
+
+    def _manager_replan(
+        self,
+        phase: ReviewPhase,
+        directive: AdvisorDirective,
+        context: ReviewExecutionContext,
+    ) -> str:
+        manager = self._dependencies.manager
+        if manager is None:
+            return ""
+        return manager.brief(
+            phase=phase,
+            findings_summary=directive.feedback or "phase drifted off its task",
+            interaction=ReviewInteractionContext(
+                review_session=context.review_session,
+                pr_identifier_service=context.pr_identifier_service,
+            ),
+        )
+    @staticmethod
+    def _evidence(
+        prompt: str, assignment: str, result: PhaseResult
+    ) -> str:
+        item_text = "\n".join(
+            f"{getattr(item, 'description', '')} "
+            f"{getattr(item, 'file_path', '')}"
+            for item in result.items
+        )
+        return (
+            f"{prompt}\n{assignment}\n{result.llm_reason}\n"
+            f"{result.llm_summary}\n{item_text}"
+        )

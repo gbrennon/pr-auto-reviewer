@@ -2,10 +2,12 @@
 
 from typing import Protocol
 
-from pr_auto_reviewer.domain.messages.commands.prepare_issue_content_command import (
-    PrepareIssueContentCommand,
+from pr_auto_reviewer.application.dtos.requests.prepare_issue_content_request import (
+    PrepareIssueContentRequest,
 )
-from pr_auto_reviewer.domain.value_objects.issue_content import IssueContent
+from pr_auto_reviewer.application.dtos.responses.prepare_issue_content_response import (
+    PrepareIssueContentResponse,
+)
 
 
 class PrepareIssueContentPort(Protocol):
@@ -16,6 +18,8 @@ class PrepareIssueContentPort(Protocol):
     back to deterministic issue body generation if the model fails.
     """
 
-    def execute(self, command: PrepareIssueContentCommand) -> IssueContent:
-        """Prepare tracker issue content for the given command."""
+    def execute(
+        self, request: PrepareIssueContentRequest
+    ) -> PrepareIssueContentResponse:
+        """Prepare primitive tracker issue content for the request."""
         ...

@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
-from pr_auto_reviewer.application.services.multi_phase_review_orchestrator_service.phase_run_outcome import (
+from pr_auto_reviewer.application.services.phase_run_outcome import (
     _PhaseRunOutcome,
 )
 from pr_auto_reviewer.domain.entities.review_item import ReviewItem
 from pr_auto_reviewer.domain.value_objects.code_review import CodeReview
 from pr_auto_reviewer.domain.value_objects.issue_category import IssueCategory
 from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
+from pr_auto_reviewer.domain.value_objects.review_item_sufficiency import (
+    ReviewItemSufficiency,
+)
 from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
 
 
@@ -36,50 +39,52 @@ class TestPhaseRunOutcome:
             category=IssueCategory.BUG,
             description="Sample issue.",
         )
-    def test_is_clean_refutation_when_zero_items_and_dropped_findings_then_returns_true(
-        self,
-    ) -> None:
+
+    def test_clean_refutation_delegates_to_sufficiency(self) -> None:
         outcome = _PhaseRunOutcome(
-            review=self._create_review(items=()),
-            dropped_findings=3,
+            review=self._create_review(),
+            sufficiency=ReviewItemSufficiency(
+                accepted_count=0,
+                invalid_count=0,
+                refuted_count=3,
+                coverage_gap_count=0,
+            ),
         )
 
+        assert outcome.reported_count == 3
         assert outcome.is_clean_refutation is True
-
-    def test_is_clean_refutation_when_zero_items_and_zero_dropped_then_returns_false(
-        self,
-    ) -> None:
-        outcome = _PhaseRunOutcome(
-            review=self._create_review(items=()),
-            dropped_findings=0,
-        )
-
-        assert outcome.is_clean_refutation is False
-
-    def test_is_clean_refutation_when_has_items_and_dropped_findings_then_returns_false(
-        self,
-    ) -> None:
-        item = self._create_item()
-        outcome = _PhaseRunOutcome(
-            review=self._create_review(items=(item,)),
-            dropped_findings=2,
-        )
-
-        assert outcome.is_clean_refutation is False
-
-    def test_has_items_when_items_present_then_returns_true(self) -> None:
-        item = self._create_item()
-        outcome = _PhaseRunOutcome(
-            review=self._create_review(items=(item,)),
-            dropped_findings=0,
-        )
-
-        assert outcome.has_items is True
-
-    def test_has_items_when_empty_then_returns_false(self) -> None:
-        outcome = _PhaseRunOutcome(
-            review=self._create_review(items=()),
-            dropped_findings=0,
-        )
-
         assert outcome.has_items is False
+        assert outcome.requires_feedback is True
+
+    def test_complete_clean_outcome_does_not_require_feedback(self) -> None:
+        outcome = _PhaseRunOutcome(
+            review=self._create_review(),
+            sufficiency=ReviewItemSufficiency(
+                accepted_count=0,
+                invalid_count=0,
+                refuted_count=0,
+                coverage_gap_count=0,
+            ),
+        )
+
+        assert outcome.reported_count == 0
+        assert outcome.is_clean_refutation is False
+        assert outcome.has_items is False
+        assert outcome.requires_feedback is False
+
+    def test_partial_outcome_delegates_counts_and_feedback(self) -> None:
+        item = self._create_item()
+        outcome = _PhaseRunOutcome(
+            review=self._create_review(items=(item,)),
+            sufficiency=ReviewItemSufficiency(
+                accepted_count=1,
+                invalid_count=0,
+                refuted_count=2,
+                coverage_gap_count=0,
+            ),
+        )
+
+        assert outcome.reported_count == 3
+        assert outcome.is_clean_refutation is False
+        assert outcome.has_items is True
+        assert outcome.requires_feedback is True

@@ -1,6 +1,5 @@
 """ReviewItemFactory — construct validated ReviewItem domain objects from parsed dicts."""
 
-import logging
 import re
 import uuid as _uuid
 from dataclasses import replace
@@ -8,14 +7,19 @@ from pathlib import Path
 from typing import Any
 
 from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.ports.logger_port import LoggerPort
 from pr_auto_reviewer.domain.services.review_item_factory_constants import (
     FABRICATED_ERROR_PATTERNS,
 )
 from pr_auto_reviewer.domain.value_objects.code_review import CodeReview
 from pr_auto_reviewer.domain.value_objects.issue_category import IssueCategory
 from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
-
-logger = logging.getLogger(__name__)
+from pr_auto_reviewer.domain.value_objects.review_item_rejection import (
+    ReviewItemRejection,
+)
+from pr_auto_reviewer.domain.value_objects.review_item_rejection_kind import (
+    ReviewItemRejectionKind,
+)
 
 
 class ReviewItemFactory:
@@ -34,6 +38,8 @@ class ReviewItemFactory:
     claimed line; hallucinated paths are skipped with a warning. Returns
     validated items and a list of human-readable skip reasons for feedback.
     """
+    def __init__(self, logger: LoggerPort) -> None:
+        self._logger = logger
 
     @classmethod
     def _extract_symbols(cls, description: str) -> list[str]:
@@ -342,13 +348,27 @@ class ReviewItemFactory:
             return None
         return normalized_path
 
-    @classmethod
+    @staticmethod
+    def _record_rejection(
+        skip_reasons: list[str],
+        rejections: list[ReviewItemRejection],
+        raw_item_id: str,
+        kind: ReviewItemRejectionKind,
+        reason: str,
+    ) -> None:
+        """Record human-readable and structured rejection evidence."""
+        skip_reasons.append(reason)
+        rejections.append(
+            ReviewItemRejection(raw_item_id=raw_item_id, kind=kind, message=reason)
+        )
+
     def create(
-        cls,
+        self,
         item_dicts: list[dict[str, Any]],
         repo_path: Path | None,
         changed_files: list[str] | None = None,
         existing_ids: frozenset[str] = frozenset(),
+        rejection_sink: list[ReviewItemRejection] | None = None,
     ) -> tuple[list[ReviewItem], list[str]]:
         """Construct ReviewItem domain objects from parsed item dicts.
 
@@ -363,22 +383,34 @@ class ReviewItemFactory:
         content at the claimed line; hallucinated paths are skipped.
         """
         if repo_path is None or repo_path == "":
-            logger.debug("repo_path is None or empty string")
+            self._logger.debug("repo_path is None or empty string")
             repo_root = None
         elif isinstance(repo_path, Path):
-            logger.debug("repo_path is Path instance")
+            self._logger.debug("repo_path is Path instance")
             repo_root = repo_path.resolve()
         else:
-            logger.debug(f"repo_path is other type: {type(repo_path)}, value: {repo_path!r}")
+            self._logger.debug(
+                f"repo_path is other type: {type(repo_path)}, value: {repo_path!r}"
+            )
             repo_root = Path(repo_path).resolve()
         review_items: list[ReviewItem] = []
         skip_reasons: list[str] = []
+        rejections = rejection_sink if rejection_sink is not None else []
         default_file = (
             changed_files[0] if changed_files and len(changed_files) == 1 else ""
         )
-        for item_dict in item_dicts:
+        for item_index, item_dict in enumerate(item_dicts):
             if not isinstance(item_dict, dict):
-                logger.warning("Skipping non-dict item: %s", str(item_dict)[:200])
+                self._logger.warning(
+                    f"Skipping non-dict item: {str(item_dict)[:200]}"
+                )
+                self._record_rejection(
+                    skip_reasons,
+                    rejections,
+                    str(item_index),
+                    ReviewItemRejectionKind.MISSING_DESCRIPTION,
+                    "candidate is not a mapping",
+                )
                 continue
             file_path = str(item_dict.get("file", ""))
             if file_path.startswith(("a/", "b/")):
@@ -391,7 +423,7 @@ class ReviewItemFactory:
             anchor_unverified = False
 
             if repo_root is not None and not file_path:
-                grounded = cls._ground_description(
+                grounded = self._ground_description(
                     str(item_dict.get("description", "")),
                     repo_root,
                     changed_files,
@@ -405,13 +437,16 @@ class ReviewItemFactory:
 
             full_path: Path | None = None
             if repo_root is not None and file_path:
-                full_path, file_path = cls._resolve_file_path(
+                full_path, file_path = self._resolve_file_path(
                     file_path, repo_root, changed_files
                 )
                 if full_path is None:
                     reason = f"file not found: {file_path}"
-                    logger.warning("Skipping finding — %s", reason)
-                    skip_reasons.append(reason)
+                    self._logger.warning(f"Skipping finding — {reason}")
+                    self._record_rejection(
+                        skip_reasons, rejections, str(item_index),
+                        ReviewItemRejectionKind.INVALID_PATH, reason,
+                    )
                     continue
                 try:
                     file_path = str(
@@ -432,7 +467,7 @@ class ReviewItemFactory:
                         line_num = 0
 
                     located = (
-                        cls._locate_snippet(
+                        self._locate_snippet(
                             file_lines, current_code, line_num or 1
                         )
                         if current_code
@@ -446,16 +481,17 @@ class ReviewItemFactory:
                             f"line {line_str} out of range in "
                             f"{file_path} ({len(file_lines)} lines)"
                         )
-                        logger.warning("Skipping finding — %s", reason)
-                        skip_reasons.append(reason)
+                        self._logger.warning(f"Skipping finding — {reason}")
+                        self._record_rejection(
+                            skip_reasons, rejections, str(item_index),
+                            ReviewItemRejectionKind.INVALID_LINE, reason,
+                        )
                         continue
                     elif current_code:
                         anchor_unverified = True
-                        logger.warning(
+                        self._logger.warning(
                             "Downgrading finding with unverified code"
-                            " anchor to info at %s:%s",
-                            file_path,
-                            line_str,
+                            f" anchor to info at {file_path}:{line_str}"
                         )
             description = str(item_dict.get("description", ""))
 
@@ -465,8 +501,11 @@ class ReviewItemFactory:
                 and not description
             ):
                 reason = f"no code evidence in {file_path}"
-                logger.warning("Skipping finding — %s", reason)
-                skip_reasons.append(reason)
+                self._logger.warning(f"Skipping finding — {reason}")
+                self._record_rejection(
+                    skip_reasons, rejections, str(item_index),
+                    ReviewItemRejectionKind.MISSING_DESCRIPTION, reason,
+                )
                 continue
 
             if (
@@ -485,19 +524,20 @@ class ReviewItemFactory:
                         f"fabricated narrative in {file_path}: "
                         f"{description[:80]}"
                     )
-                    logger.warning(
-                        "Skipping finding — %s", reason
+                    self._logger.warning(f"Skipping finding — {reason}")
+                    self._record_rejection(
+                        skip_reasons, rejections, str(item_index),
+                        ReviewItemRejectionKind.INVALID_SNIPPET, reason,
                     )
-                    skip_reasons.append(reason)
                     continue
 
             if not current_code and full_path is not None and repo_root is not None:
-                current_code = cls._read_evidence(
+                current_code = self._read_evidence(
                     full_path, repo_root, line_str, description
                 )
 
             if not line_str and full_path is not None:
-                hit = cls._locate_symbol_range(full_path, description)
+                hit = self._locate_symbol_range(full_path, description)
                 if hit is not None:
                     line_str = hit
 
@@ -508,7 +548,9 @@ class ReviewItemFactory:
                 str(item_dict.get("severity", "info"))
             )
             description = str(item_dict.get("description", ""))
-            cls._warn_on_intensity_mismatch(severity, description)
+            self._warn_on_intensity_mismatch(
+                severity, description,
+            )
             if anchor_unverified:
                 severity = ItemSeverity.INFO
                 description = f"{description} [anchor_unverified]"
@@ -521,7 +563,7 @@ class ReviewItemFactory:
                 file_path=file_path,
                 description=description,
                 line=line_str,
-                id=cls.generate_id(existing_ids),
+                id=self.generate_id(existing_ids),
                 current_code=current_code,
                 suggested_fix=suggested_fix,
                 root_cause=str(item_dict.get("root_cause", "")),
@@ -534,17 +576,16 @@ class ReviewItemFactory:
             review_items.append(review_item)
 
         if skip_reasons:
-            logger.info(
-                "%d items parsed, %d skipped: %s",
-                len(item_dicts),
-                len(skip_reasons),
-                ", ".join(skip_reasons),
+            self._logger.info(
+                f"{len(item_dicts)} items parsed, {len(skip_reasons)} skipped: "
+                f"{', '.join(skip_reasons)}"
             )
         return review_items, skip_reasons
 
-    @staticmethod
     def _warn_on_intensity_mismatch(
-        severity: ItemSeverity, description: str,
+        self,
+        severity: ItemSeverity,
+        description: str,
     ) -> None:
         """Warn when the description's intensity contradicts *severity*.
 
@@ -558,9 +599,8 @@ class ReviewItemFactory:
             for word in ("critical", "severe", "crash", "dangerous")
         )
         if intense and severity in (ItemSeverity.INFO, ItemSeverity.MINOR):
-            logger.warning(
+            self._logger.warning(
                 "Severity/intensity mismatch: description claims "
-                "critical impact but severity is %s — %s",
-                severity.value,
-                description[:80],
+                f"critical impact but severity is {severity.value} — "
+                f"{description[:80]}"
             )

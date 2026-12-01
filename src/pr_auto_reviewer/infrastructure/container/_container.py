@@ -53,11 +53,11 @@ from pr_auto_reviewer.application.ports.outbound.review_reader_port import (
 from pr_auto_reviewer.application.ports.outbound.token_verifier_port import (
     TokenVerifierPort,
 )
+from pr_auto_reviewer.domain.ports.logger_port import LoggerPort
 from pr_auto_reviewer.domain.value_objects.review_plan import ReviewPlan
 from pr_auto_reviewer.infrastructure.client.git_platform_http_client import (
     GitPlatformHttpClient,
 )
-
 from pr_auto_reviewer.infrastructure.client.remote_host_backoff import (
     RemoteHostBackoff,
 )
@@ -127,6 +127,10 @@ class Container:
     @property
     def conversation_logger(self) -> MarkdownConversationLogger:
         return self._conversation_logger
+
+    @property
+    def logger_port(self) -> LoggerPort:
+        return self._logger_port
 
     @property
     def review_reader(self) -> ReviewReaderPort:
@@ -240,6 +244,7 @@ class Container:
         self._llm_review = core.llm_review
         self._command_bus = core.command_bus
         self._conversation_logger = core.conversation_logger
+        self._logger_port = core.logger_port
         self._notifier = core.notifier
         self._fragment_repository = core.fragment_repository
         self._fragment_renderer = core.fragment_renderer

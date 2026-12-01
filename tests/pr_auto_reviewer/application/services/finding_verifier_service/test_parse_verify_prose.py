@@ -4,17 +4,13 @@ from ._helpers import *
 class TestParseVerifyProse:
     """Parsing narrative prose into per-finding verification results."""
 
-    def _verifier(self, mock_chat_port, mock_tool_factory) -> FindingVerifierService:
-        return FindingVerifierService(
-            mock_chat_port, "verify {findings}", mock_tool_factory
-        )
 
     def test_parses_verified_finding_line(
         self, mock_chat_port, mock_tool_factory,
     ) -> None:
-        result = self._verifier(
-            mock_chat_port, mock_tool_factory
-        )._parse_verify_prose("- Finding 1: confirmed in source")
+        result = VerificationResponseParser().parse_prose(
+            "- Finding 1: confirmed in source"
+        )
 
         assert result == [
             {
@@ -36,9 +32,7 @@ class TestParseVerifyProse:
             "Finding 6: cannot verify without more context\n"
             "Finding 7: not found anywhere\n"
         )
-        result = self._verifier(
-            mock_chat_port, mock_tool_factory
-        )._parse_verify_prose(content)
+        result = VerificationResponseParser().parse_prose(content)
 
         assert result is not None
         assert [r["finding_index"] for r in result if r["verified"]] == [1]
@@ -49,7 +43,5 @@ class TestParseVerifyProse:
     def test_returns_none_without_finding_lines(
         self, mock_chat_port, mock_tool_factory,
     ) -> None:
-        assert self._verifier(
-            mock_chat_port, mock_tool_factory
-        )._parse_verify_prose("no findings here") is None
+        assert VerificationResponseParser().parse_prose("no findings here") is None
 

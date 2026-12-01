@@ -6,8 +6,8 @@ from typing import cast
 from pr_auto_reviewer.application.services.process_issue_commands_service import (
     ProcessIssueCommandsService,
 )
-from pr_auto_reviewer.domain.entities.pull_request import PullRequest
 from pr_auto_reviewer.domain.entities.issue import Issue
+from pr_auto_reviewer.domain.entities.pull_request import PullRequest
 from pr_auto_reviewer.domain.entities.review_item import ReviewItem
 from pr_auto_reviewer.domain.messages.commands.register_issue_command import (
     RegisterIssueCommand,
@@ -37,13 +37,13 @@ from tests.e2e.test_cli_flows_with_fakes import (
     FakeReviewService,
 )
 from tests.fakes.fake_forgejo_pr_lister import FakeForgejoPrLister
+from tests.fakes.fake_logger import FakeLogger
 from tests.fakes.fake_notifier import FakeNotifier
 from tests.fakes.fake_pull_request_repository import FakePullRequestRepository
 from tests.pr_auto_reviewer.application.services.test_process_issue_commands_service import (
     FakeCommentPublisher,
     FakeCommentReader,
 )
-
 
 _TEMPLATE_DIR = (
     Path(__file__).resolve().parents[2]
@@ -89,6 +89,7 @@ def test_cli_command_processing_publishes_dismissed_suggestion_status() -> None:
         comment_publisher=FakeCommentPublisher(),
         issue_command_parser=IssueCommandParser(),
         command_bus=InMemoryCommandBus(),
+        logger=FakeLogger(),
     )
     review_service = FakeReviewService([])
     open_pr = OpenPullRequest(
@@ -141,7 +142,7 @@ def test_cli_command_processing_publishes_dismissed_suggestion_status() -> None:
     )
     published_body = ReviewBodyRenderer(_TEMPLATE_DIR).render(published_review)
 
-    assert review_service.executed_commands[0].force is True
+    assert review_service.executed_requests[0].force is True
     assert "`suggestion-1`. [DISMISSED] src/example.py" in published_body
 
 
@@ -191,6 +192,7 @@ def test_cli_command_processing_creates_issue_for_open_suggestion() -> None:
         comment_publisher=comment_publisher,
         issue_command_parser=IssueCommandParser(),
         command_bus=command_bus,
+        logger=FakeLogger(),
     )
     review_service = FakeReviewService([])
     open_pr = OpenPullRequest(

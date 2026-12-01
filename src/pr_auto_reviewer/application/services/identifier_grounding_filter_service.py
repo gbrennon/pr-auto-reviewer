@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-import logging
 import re
 
-logger = logging.getLogger(__name__)
+from pr_auto_reviewer.domain.ports.logger_port import LoggerPort
 
 
 class IdentifierGroundingFilterService:
@@ -25,6 +24,9 @@ class IdentifierGroundingFilterService:
     _PATH_TOKEN = re.compile(r"\b[\w.-]+(?:/[\w.-]+)+\.\w{1,4}\b")
     _PLACEHOLDER = "[unverified reference]"
 
+    def __init__(self, logger: LoggerPort) -> None:
+        self._logger = logger
+
     def strip_unobserved(self, text: str, evidence: str) -> str:
         """Return *text* with unevidenced identifiers genericized."""
         if not text:
@@ -39,13 +41,11 @@ class IdentifierGroundingFilterService:
         )
         return grounded
 
-    @staticmethod
-    def _keep_or_replace(token: str, evidence: str) -> str:
+    def _keep_or_replace(self, token: str, evidence: str) -> str:
         """Keep *token* when *evidence* cites it; replace it otherwise."""
         if token in evidence:
             return token
-        logger.info(
-            "Stripping unevidenced identifier from generated prompt: %s",
-            token,
+        self._logger.info(
+            f"Stripping unevidenced identifier from generated prompt: {token}"
         )
-        return IdentifierGroundingFilterService._PLACEHOLDER
+        return self._PLACEHOLDER

@@ -2,10 +2,11 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
-from pr_auto_reviewer.presentation.composition_root._shared import status_snapshot
-from pr_auto_reviewer.application.dtos.daemon_status_snapshot import (
+from pr_auto_reviewer.application.dtos.responses.daemon_status_snapshot import (
     DaemonStatusSnapshot,
 )
+from pr_auto_reviewer.presentation.composition_root._shared import status_snapshot
+
 
 class TestStatusProvider:
     def test_shared_provider_returns_composition_snapshot(self) -> None:
