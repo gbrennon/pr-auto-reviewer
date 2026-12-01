@@ -41,6 +41,7 @@ class TestBinaryChangedFilesFlow:
         )
         mock_chat_port.send.side_effect = ["tool", "accepted", None]
         mock_command_bus.dispatch.side_effect = [
+            None,
             self._tool_parse(), None,
             self._verdict_parse(), None, None,
         ]
