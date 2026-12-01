@@ -66,7 +66,6 @@
                     │  │  AgentConversationService        │     │   │
                     │  │  FindingVerifier                 │     │   │
                     │  │  FindingAggregator               │     │   │
-                    │  │  EventLoggingHandler             │     │   │
                     │  └──────────────────────────────────┘     │   │
                     │                                          │   │
                     │  ┌──────────────────────────────────┐     │   │
@@ -80,6 +79,7 @@
                     │  │  AggregateReviewFindingsUseCase  │     │   │
                     │  │  ParseReviewTurnUseCase          │     │   │
                     │  │  RegisterIssuePort               │     │   │
+                    │  │  AuditRemediationPort             │     │   │
                     │  └──────────────────────────────────┘     │   │
                     │                                          │   │
                     │  ┌──────────────────────────────────┐     │   │
@@ -96,10 +96,11 @@
                     │  └──────────────────────────────────┘     │   │
                     │                                          │   │
                     │  ┌──────────────────────────────────┐     │   │
-                    │  │   Domain Services                │     │   │
+                    │  │   Domain Services and Port       │     │   │
                     │  │   ReviewItemParser               │     │   │
                     │  │  IssueCommandParser              │     │   │
                     │  │  ReviewItemFactory               │     │   │
+                    │  │   LoggerPort                     │     │   │
                     │  └──────────────────────────────────┘     │   │
                     └──────────────┬───────────────────────────┘   │
                                    │ calls ───── Driven Ports     │
@@ -159,9 +160,12 @@
                     │  │  RateLimitTracker ────────────────▶│─── disk
                     │  │  Https/SshCloneUrlResolver ───────▶│─── URL construction
                     │  │  LinuxNotifier ───────────────────▶│─── libnotify
+                    │  │  PythonLoggerAdapter / EventLoggerAdapter   │
                     │  └────────────────────────────────────┘   │
                     └────────────────────────────────────────────┘
 ```
+
+`LoggerPort` is owned by Domain and implemented by infrastructure.
 
 ---
 

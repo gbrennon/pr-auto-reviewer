@@ -1,4 +1,8 @@
 from .aggregate_review_findings_port import AggregateReviewFindingsPort
+from .assess_phase_port import AssessPhasePort
+from .audit_remediation_port import AuditRemediationPort
+from .brief_next_phase_port import BriefNextPhasePort
+from .list_allowed_repositories import ListAllowedRepositories
 from .parse_review_turn_port import ParseReviewTurnPort
 from .prepare_issue_content_port import PrepareIssueContentPort
 from .process_issue_commands_port import ProcessIssueCommandsPort
@@ -11,6 +15,10 @@ from .verify_findings_port import VerifyFindingsPort
 
 __all__ = [
     "AggregateReviewFindingsPort",
+    "AssessPhasePort",
+    "AuditRemediationPort",
+    "BriefNextPhasePort",
+    "ListAllowedRepositories",
     "ParseReviewTurnPort",
     "PrepareIssueContentPort",
     "ProcessIssueCommandsPort",

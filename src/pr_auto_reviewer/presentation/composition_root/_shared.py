@@ -5,14 +5,14 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 
-from pr_auto_reviewer.application.dtos.daemon_status_snapshot import (
+from pr_auto_reviewer.application.dtos.responses.daemon_status_snapshot import (
     DaemonStatusSnapshot,
-)
-from pr_auto_reviewer.application.ports.inbound.process_issue_commands_port import (
-    ProcessIssueCommandsPort,
 )
 from pr_auto_reviewer.application.ports.inbound.list_allowed_repositories import (
     ListAllowedRepositories,
+)
+from pr_auto_reviewer.application.ports.inbound.process_issue_commands_port import (
+    ProcessIssueCommandsPort,
 )
 from pr_auto_reviewer.application.ports.inbound.review_pull_request_port import (
     ReviewPullRequestPort,

@@ -1,7 +1,10 @@
-from ._helpers import *
 from dataclasses import replace
+
+from pr_auto_reviewer.domain.services.review_history_policy import ReviewHistoryPolicy
 from pr_auto_reviewer.domain.value_objects.review_audit_result import ReviewAuditResult
 from pr_auto_reviewer.domain.value_objects.review_item_status import ReviewItemStatus
+
+from ._helpers import *
 
 
 class TestHistoricalItemIdentity:
@@ -102,9 +105,7 @@ class TestHistoricalItemIdentity:
         assert history == ()
 
     def test_terminal_recurrence_receives_a_new_identity(self) -> None:
-        service = ReviewPullRequestService(
-            MagicMock(), MagicMock(), MagicMock(), MagicMock(), MagicMock(),
-        )
+        policy = ReviewHistoryPolicy()
         terminal = self._item("item-1", "y = unsafe(x)")
         terminal = replace(terminal, status=ReviewItemStatus.RESOLVED)
         recurrence = self._item("item-1", "y = unsafe(x)")
@@ -116,7 +117,7 @@ class TestHistoricalItemIdentity:
             reason="test reason",
         )
 
-        merged = service._merge_audited_history(
+        merged = policy.merge(
             review,
             ReviewAuditResult(items=(terminal,)),
             frozenset(),
@@ -125,6 +126,34 @@ class TestHistoricalItemIdentity:
 
         assert [item.id for item in merged.items] == ["item-1", merged.items[1].id]
         assert merged.items[1].id != "item-1"
+    def test_active_history_suppresses_recurrence_and_rekeys_praise(self) -> None:
+        policy = ReviewHistoryPolicy()
+        active = replace(
+            self._item("item-1", "y = unsafe(x)"),
+            severity=ItemSeverity.MAJOR,
+        )
+        recurrence = self._item("item-1", "y = safe(x)")
+        praise = self._item("item-1", "", "Clear naming")
+        review = CodeReview(
+            verdict=ReviewVerdict.APPROVED,
+            items=[recurrence],
+            praise=[praise],
+            summary="Review",
+            model_used="test",
+            reason="test reason",
+        )
+
+        merged = policy.merge(
+            review,
+            ReviewAuditResult(items=(active,)),
+            frozenset({"reserved"}),
+            review_contains_audit=True,
+        )
+
+        assert [item.id for item in merged.items] == ["item-1"]
+        assert merged.praise[0].id not in {"item-1", "reserved"}
+        assert merged.verdict is ReviewVerdict.CHANGES_REQUESTED
+
     def test_blank_id_history_fails_closed_without_dropping_records(self) -> None:
         first = self._item("", "", "Missing first docstring")
         second = self._item("", "", "Missing second docstring")
@@ -136,25 +165,12 @@ class TestHistoricalItemIdentity:
         pr = _pr(_pr_id(), _sha("old111")).add_review(
             review, _sha("old111")
         )
-        command_bus = MagicMock()
-        command_bus.dispatch.return_value = ReviewAuditResult(items=())
-        dependencies = {
-            "pr_repository": MagicMock(),
-            "changeset_fetcher": MagicMock(),
-            "review_context_factory": MagicMock(),
-            "llm_review": MagicMock(),
-            "review_publisher": MagicMock(),
-        }
-        service = ReviewPullRequestService(
-            command_bus=command_bus,
-            **dependencies,
-        )
         diff = replace(
             _diff_fixture(pr.id, _sha("new222")),
             clone_path=Path("/tmp/review-repository"),
         )
 
-        audited = service._audit_history(pr, diff)
+        audited = ReviewHistoryPolicy().fail_closed(pr, diff)
 
         assert audited is not None
         assert [item.description for item in audited.items] == [

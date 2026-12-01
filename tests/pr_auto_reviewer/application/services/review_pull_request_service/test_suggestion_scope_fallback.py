@@ -1,20 +1,22 @@
 from pathlib import Path
 from unittest.mock import MagicMock
 
+from pr_auto_reviewer.application.dtos.requests.review_pull_request_request import (
+    ReviewPullRequestRequest,
+)
+from pr_auto_reviewer.application.services.review_pull_request_service import (
+    ReviewPullRequestDependencies,
+    ReviewPullRequestService,
+)
 from pr_auto_reviewer.domain.entities.review_item import ReviewItem
 from pr_auto_reviewer.domain.value_objects.code_review import CodeReview
+from pr_auto_reviewer.domain.value_objects.commit_sha import CommitSha
 from pr_auto_reviewer.domain.value_objects.issue_category import IssueCategory
 from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
 from pr_auto_reviewer.domain.value_objects.pull_request_diff import PullRequestDiff
-from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
-from pr_auto_reviewer.application.services.review_pull_request_service import (
-    ReviewPullRequestService,
-)
-from pr_auto_reviewer.domain.messages.commands.review_pull_request_command import (
-    ReviewPullRequestCommand,
-)
-from pr_auto_reviewer.domain.value_objects.commit_sha import CommitSha
 from pr_auto_reviewer.domain.value_objects.pull_request_id import PullRequestId
+from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
+from tests.fakes.fake_logger import FakeLogger
 
 
 class TestSuggestionScopeFallback:
@@ -78,19 +80,21 @@ class TestSuggestionScopeFallback:
         llm_review = MagicMock()
         llm_review.review_prompt.return_value = review
         publisher = MagicMock()
-        command = ReviewPullRequestCommand(
-            pr_id=diff.pr_id,
-            head_sha=diff.head_sha,
+        request = ReviewPullRequestRequest(
+            repository=diff.pr_id.repository,
+            pull_request_number=diff.pr_id.number,
+            head_sha=diff.head_sha.value,
             title="Update project metadata",
         )
 
-        ReviewPullRequestService(
+        ReviewPullRequestService(ReviewPullRequestDependencies(
             repository,
             changeset_fetcher,
             context_factory,
             llm_review,
             publisher,
-        ).execute(command)
+            logger=FakeLogger(),
+        )).execute(request)
 
         published = publisher.publish.call_args.args[1]
         assert [item.id for item in published.suggestions] == ["related", "fileless"]

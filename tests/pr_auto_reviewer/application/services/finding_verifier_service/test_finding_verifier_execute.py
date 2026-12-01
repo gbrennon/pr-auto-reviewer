@@ -1,4 +1,3 @@
-from dataclasses import replace
 
 from ._helpers import *
 
@@ -22,7 +21,7 @@ class TestFindingVerifierExecute:
             "status": "success", "data": {}
         }
 
-        result = verifier.execute(
+        result = _execute(verifier,
             VerifyFindingsCommand(
                 items=items, repo_path=Path("."), changed_files=[],
                 review_session="test-session",
@@ -41,7 +40,7 @@ class TestFindingVerifierExecute:
             mock_chat_port, mock_tool_factory, ["", "", ""]
         )
 
-        result = verifier.execute(
+        result = _execute(verifier,
             VerifyFindingsCommand(
                 items=items, repo_path=Path("."), changed_files=[],
                 review_session="test-session",
@@ -61,7 +60,7 @@ class TestFindingVerifierExecute:
             ["garbage", "garbage", "garbage"],
         )
 
-        result = verifier.execute(
+        result = _execute(verifier,
             VerifyFindingsCommand(
                 items=items, repo_path=Path("."), changed_files=[],
                 review_session="test-session",
@@ -95,7 +94,7 @@ class TestFindingVerifierExecute:
         mock_tool_factory.return_value.execute.return_value = {
             "status": "success", "data": {}
         }
-        result = verifier.execute(
+        result = _execute(verifier,
             VerifyFindingsCommand(
                 items=blocking + [minor],
                 repo_path=Path("."),
@@ -125,7 +124,7 @@ class TestFindingVerifierExecute:
         mock_tool_factory.return_value.execute.return_value = {
             "status": "success", "data": {}
         }
-        result = verifier.execute(
+        result = _execute(verifier,
             VerifyFindingsCommand(
                 items=[minor], repo_path=Path("."), changed_files=[],
                 review_session="test-session",
@@ -139,7 +138,7 @@ class TestFindingVerifierExecute:
     ) -> None:
         items = [_item(item_id="id-1", current_code="same", suggested_fix="same")]
         verifier = _verifier(mock_chat_port, mock_tool_factory)
-        result = verifier.execute(
+        result = _execute(verifier,
             VerifyFindingsCommand(
                 items=items, repo_path=Path("."), changed_files=[],
                 review_session="test-session",
@@ -149,6 +148,33 @@ class TestFindingVerifierExecute:
         assert result == []
         mock_chat_port.send.assert_not_called()
 
+    def test_synthetic_filter_logs_dropped_items_through_logger_port(
+        self, mock_chat_port, mock_tool_factory,
+    ) -> None:
+        logger = FakeLogger()
+        verifier = FindingVerifierService(FindingVerifierDependencies(
+            chat_port=mock_chat_port,
+            verify_prompt="verify {findings}",
+            tool_factory=mock_tool_factory,
+            prompt_renderer=FakeContextPromptRenderer(),
+            logger=logger,
+        ))
+        result = _execute(
+            verifier,
+            VerifyFindingsCommand(
+                items=[_item(current_code="same", suggested_fix="same")],
+                repo_path=Path("."),
+                changed_files=[],
+                review_session="test-session",
+            ),
+        )
+
+        assert result == []
+        assert (
+            "info",
+            "Synthetic-finding filter dropped 1/1 items before LLM verification",
+        ) in logger.calls
+
     def test_s4_noop_gate_applies_to_minor_items(
         self, mock_chat_port, mock_tool_factory,
     ) -> None:
@@ -157,7 +183,7 @@ class TestFindingVerifierExecute:
             current_code="same", suggested_fix="same",
         )
         verifier = _verifier(mock_chat_port, mock_tool_factory)
-        result = verifier.execute(
+        result = _execute(verifier,
             VerifyFindingsCommand(
                 items=[minor_noop], repo_path=Path("."), changed_files=[],
                 review_session="test-session",
@@ -178,7 +204,7 @@ class TestFindingVerifierExecute:
             suggested_fix="class Fixed:\n    pass",
         )
         verifier = _verifier(mock_chat_port, mock_tool_factory)
-        result = verifier.execute(
+        result = _execute(verifier,
             VerifyFindingsCommand(
                 items=[minor_fabricated], repo_path=tmp_path,
                 changed_files=[], review_session="test-session",
@@ -199,7 +225,7 @@ class TestFindingVerifierExecute:
             suggested_fix="class Fixed:\n    pass",
         )
         verifier = _verifier(mock_chat_port, mock_tool_factory)
-        result = verifier.execute(
+        result = _execute(verifier,
             VerifyFindingsCommand(
                 items=[fabricated], repo_path=tmp_path, changed_files=[],
                 review_session="test-session",
@@ -222,7 +248,7 @@ class TestFindingVerifierExecute:
             suggested_fix="class Fixed:\n    pass",
         )
         verifier = _verifier(mock_chat_port, mock_tool_factory)
-        result = verifier.execute(
+        result = _execute(verifier,
             VerifyFindingsCommand(
                 items=[anchored_fabrication], repo_path=tmp_path,
                 changed_files=[], review_session="test-session",
@@ -253,7 +279,7 @@ class TestFindingVerifierExecute:
         mock_tool_factory.return_value.execute.return_value = {
             "status": "success", "data": {}
         }
-        result = verifier.execute(
+        result = _execute(verifier,
             VerifyFindingsCommand(
                 items=[genuine], repo_path=tmp_path,
                 changed_files=[], review_session="test-session",
@@ -277,7 +303,7 @@ class TestFindingVerifierExecute:
         mock_tool_factory.return_value.execute.return_value = {
             "status": "success", "data": {}
         }
-        result = verifier.execute(
+        result = _execute(verifier,
             VerifyFindingsCommand(
                 items=items, repo_path=Path("."), changed_files=[],
                 review_session="test-session",
@@ -300,12 +326,16 @@ class TestFindingVerifierExecute:
             item_id="no-op", current_code="same", suggested_fix="same",
         )
         command_bus = MagicMock()
-        verifier = FindingVerifierService(
-            mock_chat_port, "verify {findings}", mock_tool_factory,
+        verifier = FindingVerifierService(FindingVerifierDependencies(
+            chat_port=mock_chat_port,
+            verify_prompt="verify {findings}",
+            tool_factory=mock_tool_factory,
             command_bus=command_bus,
-        )
+            prompt_renderer=FakeConversationPromptRenderer(),
+            logger=FakeLogger(),
+        ))
 
-        result = verifier.execute(
+        result = _execute(verifier,
             VerifyFindingsCommand(
                 items=[no_op], repo_path=Path("."), changed_files=["src/a.py"],
                 review_session="test-session",

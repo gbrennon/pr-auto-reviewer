@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-import logging
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-logger = logging.getLogger(__name__)
 _MAX_REPEATED_TOOL_CALLS = 3
 _MAX_READ_FILE_REPLAYS = 2
 _MIN_READ_FILE_REPLAY_FILES = 2

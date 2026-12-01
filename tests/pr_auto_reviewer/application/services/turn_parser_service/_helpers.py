@@ -1,12 +1,13 @@
 """Shared helpers, fixtures, and imports for the split test modules."""
 
 import json
+from types import SimpleNamespace
 from typing import Any
 
-from pr_auto_reviewer.application.services.turn_parser_service import TurnParserService
-from pr_auto_reviewer.domain.messages.commands.parse_review_turn_command import (
-    ParseReviewTurnCommand,
+from pr_auto_reviewer.application.dtos.requests.parse_review_turn_request import (
+    ParseReviewTurnRequest,
 )
+from pr_auto_reviewer.application.services.turn_parser_service import TurnParserService
 from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
 from pr_auto_reviewer.domain.value_objects.turn_kind import TurnKind
 from pr_auto_reviewer.infrastructure.llm.review_response_parser import (
@@ -34,7 +35,7 @@ def make_parser(
     )
 
 
-__all__ = ['Any', 'FakeResponseParser', 'ParseReviewTurnCommand', 'ReviewResponseParser', 'ReviewVerdict', 'TurnKind', 'TurnParserService', 'json', 'make_parser']
+__all__ = ['Any', 'FakeResponseParser', 'ParseReviewTurnRequest', 'ReviewResponseParser', 'ReviewVerdict', 'SimpleNamespace', 'TurnKind', 'TurnParserService', 'json', 'make_parser']
 
 
 class FakeResponseParser:

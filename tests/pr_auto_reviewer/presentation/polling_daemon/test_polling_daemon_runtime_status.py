@@ -6,6 +6,9 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from pr_auto_reviewer.application.dtos.responses.review_pull_request_response import (
+    ReviewPullRequestResponse,
+)
 from pr_auto_reviewer.domain.entities.pull_request import PullRequest
 from pr_auto_reviewer.domain.exceptions.repository_fetch_error import (
     RepositoryFetchError,
@@ -13,9 +16,6 @@ from pr_auto_reviewer.domain.exceptions.repository_fetch_error import (
 from pr_auto_reviewer.domain.value_objects.commit_sha import CommitSha
 from pr_auto_reviewer.domain.value_objects.daemon_state import DaemonState
 from pr_auto_reviewer.domain.value_objects.pull_request_id import PullRequestId
-from pr_auto_reviewer.domain.value_objects.review_execution_result import (
-    ReviewExecutionResult,
-)
 from pr_auto_reviewer.infrastructure.config.config_dataclass import Config
 from pr_auto_reviewer.presentation.polling_daemon import (
     PollingDaemon,
@@ -53,10 +53,10 @@ class TestPollingDaemonRuntimeStatus:
             ),
         ]
 
-        def execute(_command: object) -> ReviewExecutionResult:
+        def execute(_request: object) -> ReviewPullRequestResponse:
             entered.set()
             assert release.wait(timeout=5)
-            return ReviewExecutionResult(reviewed=True, duration_seconds=1.0)
+            return ReviewPullRequestResponse(reviewed=True, duration_seconds=1.0)
 
         review_service = MagicMock()
         review_service.execute.side_effect = execute
@@ -242,7 +242,7 @@ class TestPollingDaemonRuntimeStatus:
             ),
         ]
         review_service = MagicMock()
-        review_service.execute.return_value = ReviewExecutionResult(
+        review_service.execute.return_value = ReviewPullRequestResponse(
             reviewed=True, duration_seconds=10.0,
         )
 

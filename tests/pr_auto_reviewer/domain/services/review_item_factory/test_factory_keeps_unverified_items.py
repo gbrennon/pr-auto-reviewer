@@ -13,7 +13,7 @@ class TestFactoryKeepsUnverifiedItems:
             "    for phase in plan.phases:\n"
             "        process(phase)\n"
         )
-        factory = ReviewItemFactory()
+        factory = ReviewItemFactory(logger=FakeLogger())
         normalized = ReviewResponseParser.normalize_item_dict({
             "file": "src/multi_phase_review_orchestrator_service.py",
             "issue": "Missing validation for phase dependencies.",

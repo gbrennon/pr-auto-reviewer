@@ -7,8 +7,8 @@ change with the code (endpoints, adapters, flow diagrams, mapping
 tables) live in `docs/` — if a rule here seems wrong, re-read the
 referenced documents and the actual code before changing the rule.
 
-- `docs/architecture.md` — architecture rules, layer responsibilities,
-  invariants, and how to change each layer
+- `docs/architecture/architecture.md` — architecture rules, layer
+  responsibilities, invariants, and how to change each layer
 - `docs/review-flow-architecture.md` — runtime flow and adapter wiring
 - `docs/verdict-event-mapping.md` — verdict-to-platform-event mapping
   and `CodeReview` construction danger zones
@@ -27,23 +27,25 @@ Domain ──── Application ──── Infrastructure ──── Present
 
 | Rule | Where to check |
 |---|---|
-| Domain + Application have **zero** imports from Infrastructure or Presentation | `grep -r "infrastructure\|presentation" src/pr_auto_reviewer/domain src/pr_auto_reviewer/application` |
-| All I/O goes through `Protocol`-based outbound ports in `application/ports/outbound/` | the port directory |
-| Infrastructure *implements* ports; it never defines new public interfaces Application depends on | `infrastructure/` |
-| DI wiring happens **only** in `presentation/composition_root.py` (through the DI container) | the composition root |
+| Domain/Application import no Infrastructure/Presentation | `domain/`, `application/` |
+| App I/O uses outbound ports; diagnostics use domain `LoggerPort` | port directories |
+| Infrastructure implements both port groups; interfaces stay inward | `infrastructure/` |
+| Composition root alone wires implementations | `presentation/composition_root.py` |
 
 ### 1.2 Layer Responsibilities
 
 - **Domain** — entities, value objects (all `frozen=True`), domain
   services, messages (commands/events), the agent phase model, and
-  exceptions. Pure business logic; no I/O of any kind.
+  exceptions. Pure business logic with no concrete I/O; diagnostics use
+  only the domain-owned `LoggerPort`.
 - **Application** — use cases, inbound/outbound ports, serializers,
   event handlers. Orchestration only; it never instantiates or imports
-  concrete infrastructure.
-- **Infrastructure** — adapters implementing the outbound ports (git
-  hosts, LLM, persistence, command bus, conversation logging, tool
-  execution, prompt fragments/renderers). Platform-specific behavior
-  lives here, behind its port.
+  concrete infrastructure. Each use-case service implements an inbound
+  Protocol with exactly one public `execute` operation.
+- **Infrastructure** — adapters implementing application outbound ports
+  and the domain `LoggerPort` (git hosts, LLM, persistence, command bus,
+  conversation logging, diagnostic logging, tool execution, prompt
+  fragments/renderers). Platform-specific behavior lives behind its port.
 - **Presentation** — CLI runner, polling daemon, and the DI
   container/composition root. The only layer that wires implementations
   to ports.
@@ -58,10 +60,9 @@ them, add mutable fields, or add side-effectful `__post_init__`.
 
 ### 1.4 Port Signatures Are Contracts
 
-Outbound ports are `Protocol` classes; their method signatures are the
-contract between Application and Infrastructure. Changing a method name,
-parameter count, or return type requires updating **every** adapter and
-**every** test fake that implements the port — in the same change.
+Application outbound ports and the domain-owned `LoggerPort` are
+`Protocol` contracts. A signature change requires updating every
+implementation and test fake in the same change.
 
 ---
 

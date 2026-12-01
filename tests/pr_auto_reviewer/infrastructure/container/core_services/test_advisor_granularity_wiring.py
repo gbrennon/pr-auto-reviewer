@@ -19,7 +19,7 @@ class TestAdvisorGranularityWiring:
             self._config(AdvisorGranularity.PHASE), repo_context, _config_dir=None
         )
 
-        assert result.conversation_service._turn_observer is None
+        assert result.conversation_service._dependencies.turn_observer is None
 
     def test_turn_granularity_enables_advisor_as_turn_observer(
         self, repo_context
@@ -32,5 +32,8 @@ class TestAdvisorGranularityWiring:
             PhaseAdvisorService,
         )
 
-        assert isinstance(result.conversation_service._turn_observer, PhaseAdvisorService)
+        assert isinstance(
+            result.conversation_service._dependencies.turn_observer,
+            PhaseAdvisorService,
+        )
 

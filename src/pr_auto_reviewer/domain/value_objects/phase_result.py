@@ -5,6 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.value_objects.review_item_rejection import (
+    ReviewItemRejection,
+)
 
 
 @dataclass(frozen=True)
@@ -28,3 +31,6 @@ class PhaseResult:
     run_snippet_calls: int = 0
     unread_changed_files: tuple[str, ...] = ()
     skip_reasons: list[str] = field(default_factory=list)
+    rejections: tuple[ReviewItemRejection, ...] = ()
+    coverage_gaps: tuple[str, ...] = ()
+

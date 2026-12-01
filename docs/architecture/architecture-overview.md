@@ -30,7 +30,6 @@ layers:
 │  │   AgentConversationService                              │    │
 │  │   FindingVerifier                                       │    │
 │  │   FindingAggregator                                     │    │
-│  │   EventLoggingHandler                                   │    │
 │  └─────────────────────────────────────────────────────────┘    │
 │  ┌─────────────────────────────────────────────────────────┐    │
 │  │   Inbound Ports (Protocols)                             │    │
@@ -42,12 +41,14 @@ layers:
 │  │   AggregateReviewFindingsUseCase                        │    │
 │  │   ParseReviewTurnUseCase                                │    │
 │  │   RegisterIssuePort                                     │    │
+│  │   AuditRemediationPort                                │    │
 │  └─────────────────────────────────────────────────────────┘    │
 │  ┌─────────────────────────────────────────────────────────┐    │
 │  │   Domain Services                                       │    │
 │  │   ReviewItemParser                                      │    │
 │  │   IssueCommandParser                                    │    │
 │  │   ReviewItemFactory                                     │    │
+│  │   LoggerPort (domain-owned diagnostic port)          │    │
 │  └─────────────────────────────────────────────────────────┘    │
 └────────────────────────────┬────────────────────────────────────┘
                              │ calls ──── Driven Ports (Outbound)
@@ -106,6 +107,7 @@ layers:
 │  │   TokenResolver / OrgTokenOverrides / RoleSuffixParser  │    │
 │  │   RepoUpdateTracker / HttpRequestCounter                │    │
 │  │   ConversationLogger                                    │    │
+│  │   PythonLoggerAdapter / EventLoggerAdapter            │    │
 │  │   TempFileCleaner                                       │    │
 │  └─────────────────────────────────────────────────────────┘    │
 └────────────────────────────┬────────────────────────────────────┘
@@ -161,3 +163,5 @@ layers:
 │  └─────────────────────────────────────────────────────────┘    │
 └─────────────────────────────────────────────────────────────────┘
 ```
+
+`LoggerPort` is owned by Domain and implemented in infrastructure.

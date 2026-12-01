@@ -9,11 +9,14 @@ import traceback
 
 import requests
 
-from pr_auto_reviewer.application.services.pr_identifier_service import (
-    PRIdentifierService,
-)
-from pr_auto_reviewer.application.dtos.list_allowed_repositories_request import (
+from pr_auto_reviewer.application.dtos.requests.list_allowed_repositories_request import (
     ListAllowedRepositoriesRequest,
+)
+from pr_auto_reviewer.application.dtos.requests.process_issue_commands_request import (
+    ProcessIssueCommandsRequest,
+)
+from pr_auto_reviewer.application.dtos.requests.review_pull_request_request import (
+    ReviewPullRequestRequest,
 )
 from pr_auto_reviewer.application.ports.inbound.list_allowed_repositories import (
     ListAllowedRepositories,
@@ -34,18 +37,15 @@ from pr_auto_reviewer.application.ports.outbound.review_reader_port import (
 from pr_auto_reviewer.application.ports.outbound.token_verifier_port import (
     TokenVerifierPort,
 )
+from pr_auto_reviewer.application.services.pr_identifier_service import (
+    PRIdentifierService,
+)
 from pr_auto_reviewer.domain.exceptions.domain_error import DomainError
 from pr_auto_reviewer.domain.exceptions.llm_unavailable_error import LlmUnavailableError
 from pr_auto_reviewer.domain.exceptions.pull_request_not_found_error import (
     PullRequestNotFoundError,
 )
 from pr_auto_reviewer.domain.exceptions.review_publish_error import ReviewPublishError
-from pr_auto_reviewer.domain.messages.commands.process_issue_commands_command import (
-    ProcessIssueCommandsCommand,
-)
-from pr_auto_reviewer.domain.messages.commands.review_pull_request_command import (
-    ReviewPullRequestCommand,
-)
 from pr_auto_reviewer.domain.services.review_item_parser import ReviewItemParser
 from pr_auto_reviewer.domain.value_objects.pull_request_id import PullRequestId
 from pr_auto_reviewer.infrastructure.client.http_request_counter import (
@@ -175,9 +175,10 @@ class CliRunner:
             )
             print("[verbose] Submitting review...")
 
-        command = ReviewPullRequestCommand(
-            pr_id=pr.pr_id,
-            head_sha=pr.head_sha,
+        request = ReviewPullRequestRequest(
+            repository=pr.pr_id.repository,
+            pull_request_number=pr.pr_id.number,
+            head_sha=str(pr.head_sha),
             title=pr.title,
             description=pr.description,
             force=force_mode,
@@ -190,7 +191,7 @@ class CliRunner:
 
         HttpRequestCounter.instance().reset()
         try:
-            result = self._review_service.execute(command)
+            result = self._review_service.execute(request)
             if not result.reviewed:
                 print(f"Review not required for PR #{args.pr}")
                 return 0
@@ -204,7 +205,7 @@ class CliRunner:
                 self._notifier.notify_success(
                     (
                         "Review complete for "
-                        f"{PRIdentifierService.normalize_repository(command.pr_id.repository)} "
+                        f"{PRIdentifierService.normalize_repository(request.repository)} "
                         f"({duration})"
                     ),
                     f"PR #{args.pr}",
@@ -214,7 +215,7 @@ class CliRunner:
             print("Error: LLM host unreachable — cancelling review")
             if self._notifier:
                 self._notifier.notify_error(
-                    f"LLM unavailable for PR #{command.pr_id.number}", e)
+                    f"LLM unavailable for PR #{request.pull_request_number}", e)
             if args.verbose:
                 traceback.print_exc()
             return 1
@@ -226,7 +227,9 @@ class CliRunner:
         except (DomainError, requests.RequestException, RuntimeError, ValueError) as e:
             print(f"Error: {e}")
             if self._notifier:
-                self._notifier.notify_error(f"Review failed for PR #{command.pr_id.number}", e)
+                self._notifier.notify_error(
+                    f"Review failed for PR #{request.pull_request_number}", e
+                )
             if args.verbose:
                 traceback.print_exc()
             return 1
@@ -275,10 +278,13 @@ class CliRunner:
             )
             print("[verbose] Processing issue commands...")
 
-        command = ProcessIssueCommandsCommand(pr_id=pr_id, head_sha=pr.head_sha)
+        request = ProcessIssueCommandsRequest(
+            repository=pr_id.repository,
+            pull_request_number=pr_id.number,
+        )
 
         try:
-            self._process_commands_service.execute(command)
+            self._process_commands_service.execute(request)
             print("Command processing complete")
             return 0
         except PullRequestNotFoundError:

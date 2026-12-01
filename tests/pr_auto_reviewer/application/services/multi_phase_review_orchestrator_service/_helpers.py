@@ -4,14 +4,13 @@ from __future__ import annotations
 
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import MagicMock
 
 import pytest
 import pytest as _pytest
 
 from pr_auto_reviewer.application.services.multi_phase_review_orchestrator_service import (
+    MultiPhaseReviewDependencies,
     MultiPhaseReviewOrchestratorService,
-    _PhaseRunOutcome,
 )
 from pr_auto_reviewer.application.services.turn_parser_service import TurnParserService
 from pr_auto_reviewer.domain.entities.engineer_agent import EngineerAgent
@@ -39,7 +38,6 @@ from pr_auto_reviewer.domain.messages.commands.run_multi_phase_review_command im
 from pr_auto_reviewer.domain.messages.commands.verify_findings_command import (
     VerifyFindingsCommand,
 )
-
 from pr_auto_reviewer.domain.value_objects.advisor_directive import (
     AdvisorDirective,
 )
@@ -47,6 +45,12 @@ from pr_auto_reviewer.domain.value_objects.code_review import CodeReview
 from pr_auto_reviewer.domain.value_objects.issue_category import IssueCategory
 from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
 from pr_auto_reviewer.domain.value_objects.phase_result import PhaseResult
+from pr_auto_reviewer.domain.value_objects.review_item_rejection import (
+    ReviewItemRejection,
+)
+from pr_auto_reviewer.domain.value_objects.review_item_rejection_kind import (
+    ReviewItemRejectionKind,
+)
 from pr_auto_reviewer.domain.value_objects.review_phase import ReviewPhase
 from pr_auto_reviewer.domain.value_objects.review_plan import ReviewPlan
 from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
@@ -60,6 +64,19 @@ from pr_auto_reviewer.infrastructure.command_bus.in_memory_command_bus import (
 from pr_auto_reviewer.infrastructure.llm.review_response_parser import (
     ReviewResponseParser,
 )
+from tests.pr_auto_reviewer.application.services.fake_logger import FakeLoggerPort
+
+
+def _build_orchestrator(**kwargs):
+    """Build the facade through its dependency bundle."""
+    logger = kwargs.pop("logger", None) or FakeLoggerPort()
+    dependencies = MultiPhaseReviewDependencies(
+        command_bus=kwargs.pop("command_bus"),
+        tool_factory=kwargs.pop("tool_factory"),
+        logger=logger,
+        **kwargs,
+    )
+    return MultiPhaseReviewOrchestratorService(dependencies)
 
 
 def _plan():
@@ -83,12 +100,6 @@ def _plan():
     return tuple(phases)
 
 
-def _outcome(dropped_findings: int = 0, **kwargs):
-    """Wrap a CodeReview in the orchestrator's phase-run outcome."""
-    return _PhaseRunOutcome(
-        review=_code_review(**kwargs),
-        dropped_findings=dropped_findings,
-    )
 
 
 def _code_review(
@@ -119,6 +130,7 @@ def _phase_result(
     items=None,
     suggestions=None,
     praise=None,
+    rejected_count=0,
 ) -> PhaseResult:
     """Build a PhaseResult."""
     return PhaseResult(
@@ -128,6 +140,14 @@ def _phase_result(
         llm_summary=summary,
         llm_suggestions=suggestions or [],
         llm_praise=praise or [],
+        rejections=tuple(
+            ReviewItemRejection(
+                raw_item_id=str(index),
+                kind=ReviewItemRejectionKind.VERIFIER_REFUTED,
+                message="Refuted by verification.",
+            )
+            for index in range(rejected_count)
+        ),
     )
 
 
@@ -140,4 +160,4 @@ def _make_review_item(file_path, description) -> ReviewItem:
         category="style",
     )
 
-__all__ = ['AdvisorBlockedError', 'AdvisorDirective', 'AggregateReviewFindingsCommand', 'CodeReview', 'EngineerAgent', 'InMemoryCommandBus', 'IssueCategory', 'ItemSeverity', 'LlmUnavailableError', 'MagicMock', 'MaxTurnsExceededError', 'MultiPhaseReviewOrchestratorService', 'ParseReviewTurnCommand', 'Path', 'PhaseResult', 'ReviewItem', 'ReviewPhase', 'ReviewPlan', 'ReviewResponseParser', 'ReviewVerdict', 'ReviewVerdictError', 'RunAgentConversationCommand', 'RunMultiPhaseReviewCommand', 'SimpleNamespace', 'SubAgentGrade', 'TurnParseResult', 'TurnParserService', 'VerifyFindingsCommand', '_PhaseRunOutcome', '_code_review', '_make_review_item', '_outcome', '_phase_result', '_plan', '_pytest', 'annotations', 'pytest']
+__all__ = ['AdvisorBlockedError', 'AdvisorDirective', 'AggregateReviewFindingsCommand', 'CodeReview', 'EngineerAgent', 'InMemoryCommandBus', 'IssueCategory', 'ItemSeverity', 'LlmUnavailableError', 'MaxTurnsExceededError', 'MultiPhaseReviewDependencies', 'MultiPhaseReviewOrchestratorService', 'ParseReviewTurnCommand', 'Path', 'PhaseResult', 'ReviewItem', 'ReviewPhase', 'ReviewPlan', 'ReviewResponseParser', 'ReviewVerdict', 'ReviewVerdictError', 'RunAgentConversationCommand', 'RunMultiPhaseReviewCommand', 'SimpleNamespace', 'SubAgentGrade', 'TurnParseResult', 'TurnParserService', 'VerifyFindingsCommand', '_build_orchestrator', '_code_review', '_make_review_item', '_phase_result', '_plan', '_pytest', 'annotations', 'pytest']

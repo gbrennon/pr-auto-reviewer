@@ -7,6 +7,9 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+from pr_auto_reviewer.application.ports.inbound.audit_remediation_port import (
+    AuditRemediationPort,
+)
 from pr_auto_reviewer.application.ports.outbound.command_bus_port import (
     CommandBusPort,
 )
@@ -37,7 +40,7 @@ from pr_auto_reviewer.domain.value_objects.sub_agent_role import SubAgentRole
 from .audit_transcript_runner import AuditTranscriptRunner
 
 
-class RemediationAuditService:
+class RemediationAuditService(AuditRemediationPort):
     """Audit every historical item and suggestion against updated code.
 
     Active records remain open unless the auditor returns a resolved status
@@ -57,27 +60,29 @@ class RemediationAuditService:
 
     def execute(self, command: AuditRemediationCommand) -> ReviewAuditResult:
         """Audit all historical records and return their lifecycle projection."""
+        return self._run_audit(command)
+
+    def _run_audit(self, command: AuditRemediationCommand) -> ReviewAuditResult:
         items = list(command.prior_items)
         suggestions = list(command.prior_suggestions)
-        if not items and not suggestions:
-            return ReviewAuditResult(
-                items=(),
-                suggestions=(),
-                lifecycles=tuple(command.prior_lifecycles),
-            )
+        if not self._has_records(items, suggestions):
+            return self._empty_audit_result(command)
 
-        lifecycle_by_id = {
-            lifecycle.item_id: lifecycle
-            for lifecycle in command.prior_lifecycles
-            if lifecycle.item_id
+        lifecycle_by_id = self._lifecycle_index(command.prior_lifecycles)
+        current_sha = self._audit_sha(command)
+        context: dict[str, Any] = {
+            "command": command,
+            "items": items,
+            "suggestions": suggestions,
+            "lifecycles": lifecycle_by_id,
+            "current_sha": current_sha,
         }
-        findings_text = self._format_findings(
-            items,
-            command.repo_path,
-            suggestions=suggestions,
-            lifecycles=lifecycle_by_id,
-            current_sha=command.current_sha or command.base_sha,
-        )
+        findings_text = self._format_findings(items, {
+            "repo_path": command.repo_path,
+            "suggestions": suggestions,
+            "lifecycles": lifecycle_by_id,
+            "current_sha": current_sha,
+        })
         prompt = self._audit_prompt.replace("{findings}", findings_text)
         results, transcript = self._transcript_runner.run(
             system_prompt=prompt,
@@ -88,99 +93,154 @@ class RemediationAuditService:
         self._publish_exchange(
             command.repo_path, command.review_session, prompt, transcript,
         )
+        context["results"] = results
+        return self._complete_audit(context)
 
-        normalized_results = self._normalized_results(results)
-        has_result_ids = any(
-            self._result_id(result) for result in normalized_results
+    def _complete_audit(self, context: dict[str, Any]) -> ReviewAuditResult:
+        command = context["command"]
+        normalized_results = self._normalized_results(context["results"])
+        record_context = {
+            "results": normalized_results,
+            "has_result_ids": any(
+                self._result_id(result) for result in normalized_results
+            ),
+            "lifecycle_by_id": context["lifecycles"],
+            "audit_context": {
+                "audit_sha": context["current_sha"],
+                "repo_path": command.repo_path,
+            },
+        }
+        audited_items = self._audit_records(
+            context["items"],
+            "item",
+            len(context["items"]),
+            record_context,
         )
-        audit_sha = command.current_sha or command.base_sha
-        audited_items: list[ReviewItem] = []
-        audited_suggestions: list[ReviewItem] = []
-        lifecycles: list[ReviewItemLifecycle] = []
-        seen_lifecycle_ids: set[str] = set()
-
-        for index, item in enumerate(items):
-            result = self._matching_result(
-                item, index, len(items), normalized_results,
-                has_result_ids, "item",
-            )
-            audited, lifecycle = self._audit_record(
-                item, result, lifecycle_by_id.get(item.id), audit_sha,
-                command.repo_path,
-            )
-            audited_items.append(audited)
-            if lifecycle is not None:
-                lifecycles.append(lifecycle)
-                if lifecycle.item_id:
-                    seen_lifecycle_ids.add(lifecycle.item_id)
-
-        for index, suggestion in enumerate(suggestions):
-            result = self._matching_result(
-                suggestion, index, len(items), normalized_results,
-                has_result_ids, "suggestion",
-            )
-            audited, lifecycle = self._audit_record(
-                suggestion, result, lifecycle_by_id.get(suggestion.id),
-                audit_sha,
-                command.repo_path,
-            )
-            audited_suggestions.append(audited)
-            if lifecycle is not None:
-                lifecycles.append(lifecycle)
-                if lifecycle.item_id:
-                    seen_lifecycle_ids.add(lifecycle.item_id)
-
+        audited_suggestions = self._audit_records(
+            context["suggestions"],
+            "suggestion",
+            len(context["items"]),
+            record_context,
+        )
+        lifecycles = audited_items[1] + audited_suggestions[1]
+        seen_ids = audited_items[2] | audited_suggestions[2]
         lifecycles.extend(
             lifecycle
             for lifecycle in command.prior_lifecycles
-            if lifecycle.item_id not in seen_lifecycle_ids
+            if lifecycle.item_id not in seen_ids
         )
         return ReviewAuditResult(
-            items=tuple(audited_items),
-            suggestions=tuple(audited_suggestions),
+            items=tuple(audited_items[0]),
+            suggestions=tuple(audited_suggestions[0]),
             lifecycles=tuple(lifecycles),
         )
+
+    def _empty_audit_result(
+        self, command: AuditRemediationCommand,
+    ) -> ReviewAuditResult:
+        return ReviewAuditResult(
+            items=(),
+            suggestions=(),
+            lifecycles=tuple(command.prior_lifecycles),
+        )
+
+    def _has_records(
+        self, items: list[ReviewItem], suggestions: list[ReviewItem],
+    ) -> bool:
+        return bool(items or suggestions)
+
+    def _lifecycle_index(
+        self, lifecycles: tuple[ReviewItemLifecycle, ...],
+    ) -> dict[str, ReviewItemLifecycle]:
+        return {
+            lifecycle.item_id: lifecycle
+            for lifecycle in lifecycles
+            if lifecycle.item_id
+        }
+
+    def _audit_sha(self, command: AuditRemediationCommand) -> str:
+        return command.current_sha or command.base_sha
+
+    def _audit_records(
+        self,
+        records: list[ReviewItem],
+        record_type: str,
+        item_count: int,
+        context: dict[str, Any],
+    ) -> tuple[list[ReviewItem], list[ReviewItemLifecycle], set[str]]:
+        audited: list[ReviewItem] = []
+        lifecycles: list[ReviewItemLifecycle] = []
+        seen_ids: set[str] = set()
+        matching_context = {
+            "results": context["results"],
+            "has_result_ids": context["has_result_ids"],
+            "item_count": item_count,
+            "record_type": record_type,
+        }
+        for index, item in enumerate(records):
+            result = self._matching_result(item, index, matching_context)
+            audited_item, lifecycle = self._audit_record(
+                item,
+                result,
+                context["lifecycle_by_id"].get(item.id),
+                context["audit_context"],
+            )
+            audited.append(audited_item)
+            if lifecycle is not None:
+                lifecycles.append(lifecycle)
+                if lifecycle.item_id:
+                    seen_ids.add(lifecycle.item_id)
+        return audited, lifecycles, seen_ids
 
     def _audit_record(
         self,
         item: ReviewItem,
         result: dict[str, Any] | None,
         lifecycle: ReviewItemLifecycle | None,
-        audit_sha: str,
-        repo_path: Path,
+        context: dict[str, Any],
     ) -> tuple[ReviewItem, ReviewItemLifecycle | None]:
         """Apply one fail-closed audit result and lifecycle transition."""
         prior_status = lifecycle.status if lifecycle is not None else item.status
-        terminal = prior_status in {
-            ReviewItemStatus.RESOLVED,
-            ReviewItemStatus.DISMISSED,
-        } or item.status in {
-            ReviewItemStatus.RESOLVED,
-            ReviewItemStatus.DISMISSED,
-        }
-        prior_explanation = (
-            lifecycle.status_explanation
-            if lifecycle is not None
-            else self._item_explanation(item)
-        )
-        if terminal:
-            status = prior_status
-            if status not in {
-                ReviewItemStatus.RESOLVED,
-                ReviewItemStatus.DISMISSED,
-            }:
-                status = item.status
-            explanation = prior_explanation
+        if self._is_terminal_record(item, prior_status):
+            status = self._terminal_status(item, prior_status)
+            explanation = (
+                lifecycle.status_explanation
+                if lifecycle is not None
+                else self._item_explanation(item)
+            )
         else:
             status, explanation = self._status_from_result(result)
 
         materialized = self._materialize_item(
-            item, status, explanation, repo_path,
+            item, status, explanation, context["repo_path"],
         )
-        projected = self._project_lifecycle(
-            item.id, lifecycle, status, explanation, audit_sha,
-        )
+        projected = self._project_lifecycle({
+            "item_id": item.id,
+            "lifecycle": lifecycle,
+            "status": status,
+            "explanation": explanation,
+            "audit_sha": context["audit_sha"],
+        })
         return materialized, projected
+
+    def _is_terminal_record(
+        self, item: ReviewItem, prior_status: ReviewItemStatus,
+    ) -> bool:
+        terminal_statuses = {
+            ReviewItemStatus.RESOLVED,
+            ReviewItemStatus.DISMISSED,
+        }
+        return prior_status in terminal_statuses or item.status in terminal_statuses
+
+    def _terminal_status(
+        self, item: ReviewItem, prior_status: ReviewItemStatus,
+    ) -> ReviewItemStatus:
+        if prior_status in {
+            ReviewItemStatus.RESOLVED,
+            ReviewItemStatus.DISMISSED,
+        }:
+            return prior_status
+        return item.status
 
     def _status_from_result(
         self, result: dict[str, Any] | None,
@@ -190,15 +250,21 @@ class RemediationAuditService:
         if not isinstance(result, dict):
             return ReviewItemStatus.OPEN, fallback
         reasoning = result.get("reasoning")
-        if (
+        if isinstance(reasoning, str):
+            if self._is_proven_resolution(result, reasoning):
+                return ReviewItemStatus.RESOLVED, reasoning.strip()
+            if reasoning.strip():
+                return ReviewItemStatus.OPEN, reasoning.strip()
+        return ReviewItemStatus.OPEN, fallback
+
+    def _is_proven_resolution(
+        self, result: dict[str, Any], reasoning: object,
+    ) -> bool:
+        return (
             str(result.get("status", "")).lower() == "resolved"
             and isinstance(reasoning, str)
             and self._has_resolution_evidence(reasoning)
-        ):
-            return ReviewItemStatus.RESOLVED, reasoning.strip()
-        if isinstance(reasoning, str) and reasoning.strip():
-            return ReviewItemStatus.OPEN, reasoning.strip()
-        return ReviewItemStatus.OPEN, fallback
+        )
 
     @staticmethod
     def _has_resolution_evidence(reasoning: str) -> bool:
@@ -220,13 +286,13 @@ class RemediationAuditService:
         )
 
     def _project_lifecycle(
-        self,
-        item_id: str,
-        lifecycle: ReviewItemLifecycle | None,
-        status: ReviewItemStatus,
-        explanation: str,
-        audit_sha: str,
+        self, context: dict[str, Any],
     ) -> ReviewItemLifecycle | None:
+        item_id = context["item_id"]
+        lifecycle = context["lifecycle"]
+        status = context["status"]
+        explanation = context["explanation"]
+        audit_sha = context["audit_sha"]
         if not item_id or not audit_sha:
             return lifecycle
         if lifecycle is None:
@@ -264,18 +330,28 @@ class RemediationAuditService:
     def _current_code_exists(self, repo_path: Path, item: ReviewItem) -> bool:
         if not item.file_path or not item.current_code:
             return True
-        try:
-            current_file = (repo_path / item.file_path).read_text()
-        except (OSError, UnicodeDecodeError):
+        current_file = self._read_evidence_file(repo_path, item.file_path)
+        if current_file is None:
             return False
-        current_lines = {
-            line.strip() for line in current_file.splitlines() if line.strip()
-        }
-        evidence_lines = {
-            line.strip() for line in item.current_code.splitlines()
-            if line.strip()
-        }
+        return self._contains_evidence(current_file, item.current_code)
+
+    def _read_evidence_file(
+        self, repo_path: Path, file_path: str,
+    ) -> str | None:
+        try:
+            return (repo_path / file_path).read_text()
+        except (OSError, UnicodeDecodeError):
+            return None
+
+    def _contains_evidence(self, current_file: str, evidence: str) -> bool:
+        current_lines = self._non_empty_lines(current_file)
+        evidence_lines = self._non_empty_lines(evidence)
         return bool(evidence_lines) and evidence_lines <= current_lines
+
+    def _non_empty_lines(self, text: str) -> set[str]:
+        return {
+            line.strip() for line in text.splitlines() if line.strip()
+        }
 
     def _item_explanation(self, item: ReviewItem) -> str:
         """Read a materialized explanation when supported by ReviewItem."""
@@ -294,24 +370,42 @@ class RemediationAuditService:
         self,
         item: ReviewItem,
         index: int,
-        item_count: int,
-        results: list[dict[str, Any]],
-        has_result_ids: bool,
-        record_type: str,
+        context: dict[str, Any],
     ) -> dict[str, Any] | None:
         """Match by ID, retaining positional matching for legacy transcripts."""
-        for result in results:
+        result = self._result_by_id(item, context)
+        if result is not None:
+            return result
+        if context["has_result_ids"]:
+            return None
+        return self._result_by_index(index, context)
+
+    def _result_by_id(
+        self, item: ReviewItem, context: dict[str, Any],
+    ) -> dict[str, Any] | None:
+        for result in context["results"]:
             result_id = self._result_id(result)
             if result_id != item.id or not result_id:
                 continue
-            result_type = self._result_type(result)
-            if result_type and result_type != record_type:
-                continue
-            return result
-        if has_result_ids:
-            return None
-        expected_index = index if record_type == "item" else item_count + index
-        for result in results:
+            if self._result_matches_type(result, context["record_type"]):
+                return result
+        return None
+
+    def _result_matches_type(
+        self, result: dict[str, Any], record_type: str,
+    ) -> bool:
+        result_type = self._result_type(result)
+        return not result_type or result_type == record_type
+
+    def _result_by_index(
+        self, index: int, context: dict[str, Any],
+    ) -> dict[str, Any] | None:
+        expected_index = (
+            index
+            if context["record_type"] == "item"
+            else context["item_count"] + index
+        )
+        for result in context["results"]:
             if result.get("finding_index") == expected_index:
                 return result
         return None
@@ -341,59 +435,79 @@ class RemediationAuditService:
     def _format_findings(
         self,
         items: list[ReviewItem],
-        repo_path: Path,
-        suggestions: list[ReviewItem] | None = None,
-        lifecycles: dict[str, ReviewItemLifecycle] | None = None,
-        current_sha: str = "",
+        context: dict[str, Any],
     ) -> str:
         """Render item and suggestion history with stable identifiers."""
-        suggestion_records = suggestions or []
         sections = [
-            "## ITEMS\n\n" + "\n\n".join(
-                self._format_finding(
-                    index, item, repo_path, "item",
-                    (lifecycles or {}).get(item.id), current_sha,
-                )
-                for index, item in enumerate(items)
+            "## ITEMS\n\n" + self._format_section(
+                items, "item", context,
             ),
-            "## SUGGESTIONS\n\n" + "\n\n".join(
-                self._format_finding(
-                    index, item, repo_path, "suggestion",
-                    (lifecycles or {}).get(item.id), current_sha,
-                )
-                for index, item in enumerate(suggestion_records)
+            "## SUGGESTIONS\n\n" + self._format_section(
+                context["suggestions"], "suggestion", context,
             ),
         ]
         return "\n\n".join(section for section in sections if section.strip())
 
-    def _format_finding(
+    def _format_section(
         self,
-        index: int,
-        item: ReviewItem,
-        repo_path: Path,
-        record_type: str = "item",
-        lifecycle: ReviewItemLifecycle | None = None,
-        current_sha: str = "",
+        records: list[ReviewItem],
+        record_type: str,
+        context: dict[str, Any],
     ) -> str:
+        return "\n\n".join(
+            self._format_finding({
+                "index": index,
+                "item": item,
+                "repo_path": context["repo_path"],
+                "record_type": record_type,
+                "lifecycle": context["lifecycles"].get(item.id),
+                "current_sha": context["current_sha"],
+            })
+            for index, item in enumerate(records)
+        )
+
+    def _format_finding(self, context: dict[str, Any]) -> str:
         """Render one historical record with enriched remediation context."""
-        file_content = self._read_current_file(repo_path, item.file_path or "")
+        item = context["item"]
+        lifecycle = context["lifecycle"]
+        file_path = self._text_or(item.file_path, "")
+        file_content = self._read_current_file(
+            context["repo_path"], file_path,
+        )
+        finding_id = self._text_or(item.id, "(legacy positional)")
+        display_path = self._text_or(item.file_path, "(unknown)")
+        detection_method = self._text_or(
+            item.detection_method, "(none)",
+        )
+        reproduction = self._text_or(item.reproduction, "(none)")
+        acceptance = self._text_or(
+            item.acceptance_criteria, "(none)",
+        )
         return (
-            f"## Finding {index}\n\n"
-            f"- **Record type:** {record_type}\n"
-            f"- **Finding ID:** `{item.id or '(legacy positional)'}`\n"
-            f"- **File:** `{item.file_path or '(unknown)'}`\n"
+            f"## Finding {context['index']}\n\n"
+            f"- **Record type:** {context['record_type']}\n"
+            f"- **Finding ID:** `{finding_id}`\n"
+            f"- **File:** `{display_path}`\n"
             f"- **Severity:** {item.severity.value}\n"
             f"- **Category:** {item.category.value}\n"
             f"- **Description:** {item.description}\n"
-            f"- **Detection method:** {item.detection_method or '(none)'}\n"
-            f"- **Reproduction:** {item.reproduction or '(none)'}\n"
-            f"- **Acceptance criteria:** "
-            f"{item.acceptance_criteria or '(none)'}\n"
-            f"- **First seen commit:** `{lifecycle.first_seen_sha if lifecycle else '(unknown)'}`\n"
-            f"- **Current audit commit:** `{current_sha or '(unknown)'}`\n"
+            f"- **Detection method:** {detection_method}\n"
+            f"- **Reproduction:** {reproduction}\n"
+            f"- **Acceptance criteria:** {acceptance}\n"
+            f"- **First seen commit:** `{self._lifecycle_sha(lifecycle)}`\n"
+            f"- **Current audit commit:** "
+            f"`{self._text_or(context['current_sha'], '(unknown)')}`\n"
             f"- **Current code:**\n```\n{item.current_code}\n```\n"
             f"- **File content (current):**\n```\n{file_content}\n```\n"
         )
+
+    def _text_or(self, value: str | None, fallback: str) -> str:
+        return value or fallback
+
+    def _lifecycle_sha(self, lifecycle: ReviewItemLifecycle | None) -> str:
+        if lifecycle is None:
+            return "(unknown)"
+        return lifecycle.first_seen_sha
 
     def _read_current_file(self, repo_path: Path, file_path: str) -> str:
         """Read the current file text, truncated, for auditing context."""

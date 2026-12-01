@@ -11,11 +11,15 @@ from typing import Any
 
 import pytest
 
-from pr_auto_reviewer.presentation.polling_daemon import PollingDaemonConfig
-from pr_auto_reviewer.domain.value_objects.review_execution_result import (
-    ReviewExecutionResult,
+from pr_auto_reviewer.application.dtos.requests.review_pull_request_request import (
+    ReviewPullRequestRequest,
 )
+from pr_auto_reviewer.application.dtos.responses.review_pull_request_response import (
+    ReviewPullRequestResponse,
+)
+from pr_auto_reviewer.presentation.polling_daemon import PollingDaemonConfig
 from tests.e2e.vcr_matchers import ChatRequestRoleMatcher
+
 
 def pytest_recording_configure(config: Any, vcr: Any) -> None:
     vcr.register_matcher("chat_role", ChatRequestRoleMatcher.matches)
@@ -70,13 +74,13 @@ class _Call:
         raise IndexError(index)
 
 class _StubReviewService:
-    """Stub ReviewPullRequestPort that records executed commands.
+    """Stub ReviewPullRequestPort that records executed requests.
 
     Provides MagicMock-compatible tracking attributes for migration ease.
     """
 
     def __init__(self) -> None:
-        self.commands: list = []
+        self.requests: list[ReviewPullRequestRequest] = []
         self.call_count = 0
         self.call_args_list: list = []
         self._last_call_args = None
@@ -86,12 +90,14 @@ class _StubReviewService:
         """Return call_args for the most recent call (like MagicMock)."""
         return self._last_call_args
 
-    def execute(self, command) -> ReviewExecutionResult:
-        self.commands.append(command)
-        self.call_count = len(self.commands)
-        self._last_call_args = _Call((command,))
+    def execute(
+        self, request: ReviewPullRequestRequest,
+    ) -> ReviewPullRequestResponse:
+        self.requests.append(request)
+        self.call_count = len(self.requests)
+        self._last_call_args = _Call((request,))
         self.call_args_list.append(self._last_call_args)
-        return ReviewExecutionResult(reviewed=True, duration_seconds=1.0)
+        return ReviewPullRequestResponse(reviewed=True, duration_seconds=1.0)
 
     def assert_called_once(self) -> None:
         assert self.call_count == 1, f"Expected 1 call, got {self.call_count}"

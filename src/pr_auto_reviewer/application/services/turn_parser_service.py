@@ -3,10 +3,15 @@
 from __future__ import annotations
 
 import json
-import logging
 import re
 from typing import Any, ClassVar
 
+from pr_auto_reviewer.application.dtos.requests.parse_review_turn_request import (
+    ParseReviewTurnRequest,
+)
+from pr_auto_reviewer.application.dtos.responses.parse_review_turn_response import (
+    ParseReviewTurnResponse,
+)
 from pr_auto_reviewer.application.ports.inbound.parse_review_turn_port import (
     ParseReviewTurnPort,
 )
@@ -16,15 +21,10 @@ from pr_auto_reviewer.application.ports.outbound.response_parser_port import (
 from pr_auto_reviewer.domain.exceptions.review_verdict_error import (
     ReviewVerdictError,
 )
-from pr_auto_reviewer.domain.messages.commands.parse_review_turn_command import (
-    ParseReviewTurnCommand,
-)
 from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
 from pr_auto_reviewer.domain.value_objects.tool_call import ToolCall
 from pr_auto_reviewer.domain.value_objects.turn_kind import TurnKind
 from pr_auto_reviewer.domain.value_objects.turn_parse_result import TurnParseResult
-
-logger = logging.getLogger(__name__)
 
 
 class TurnParserService(ParseReviewTurnPort):
@@ -36,172 +36,331 @@ class TurnParserService(ParseReviewTurnPort):
     responsibility.
     """
 
-    _DICT_ARG_KEYS: ClassVar[dict[str, list[str]]] = {
-        "read_file": ["file", "file_path"],
-        "list_directory": ["path", "directory_path"],
-        "search_codebase": ["pattern"],
-        "run_git": ["command"],
-    }
+    class _CollectionNormalizer:
+        """Validate and normalize suggestion or praise collections."""
 
-    def __init__(self, parser: ResponseParserPort) -> None:
-        self._parser = parser
+        def normalize(
+            self, raw: list[Any], label: str,
+        ) -> list[dict[str, str]]:
+            """Normalize every collection entry."""
+            return [self._normalize_entry(entry, label) for entry in raw]
 
-    def execute(self, command: ParseReviewTurnCommand) -> TurnParseResult:
-        """Parse *command.content* into a tool-call, verdict, or unparseable result."""
-        return self._parse(command.content)
-
-    def _provided_collection(
-        self, data: dict[str, Any], keys: tuple[str, ...], label: str,
-    ) -> list[Any]:
-        supplied = [key for key in keys if key in data]
-        if len(supplied) != 1 or not isinstance(data[supplied[0]], list):
-            raise ReviewVerdictError(
-                f"Review output must supply exactly one list-valued {label} collection."
-            )
-        return data[supplied[0]]
-
-    def _normalize_items(self, raw: list[Any]) -> list[dict[str, Any]]:
-        normalized: list[dict[str, Any]] = []
-        for entry in raw:
-            if not isinstance(entry, dict):
-                raise ReviewVerdictError("Each review item must be an object.")
-            normalized.append(self._parser.normalize_item_dict(entry))
-        return normalized
-
-    def _normalize_collection(
-        self, raw: list[Any], label: str,
-    ) -> list[dict[str, str]]:
-        normalized: list[dict[str, str]] = []
-        for entry in raw:
-            if isinstance(entry, str):
-                description = entry.strip()
-                values: dict[str, Any] = {}
-            elif isinstance(entry, dict):
-                value = entry.get("description")
-                if not isinstance(value, str):
-                    raise ReviewVerdictError(
-                        f"Each {label} entry must supply a string description."
-                    )
-                description = value.strip()
-                values = entry
-            else:
-                raise ReviewVerdictError(
-                    f"Each {label} entry must be a string or object."
-                )
+        def _normalize_entry(
+            self, entry: Any, label: str,
+        ) -> dict[str, str]:
+            values, description = self._entry_values(entry, label)
             if not description:
                 raise ReviewVerdictError(
                     f"Each {label} entry must have a non-empty description."
                 )
-            current_code = values.get("current_code", values.get("current", ""))
-            suggested_fix = values.get(
-                "suggested_fix", values.get("suggested_code", "")
-            )
-            if not isinstance(current_code, str) or not isinstance(suggested_fix, str):
-                raise ReviewVerdictError(
-                    f"Each {label} code field must be a string."
-                )
-            normalized.append({
-                "file": str(values.get("file") or values.get("file_path") or ""),
+            current_code, suggested_fix = self._code_values(values, label)
+            return {
+                "file": str(
+                    values.get("file") or values.get("file_path") or ""
+                ),
                 "line": str(values.get("line") or ""),
                 "description": description,
                 "current_code": current_code,
                 "suggested_fix": suggested_fix,
-            })
-        return normalized
+            }
 
-    def _metadata_from_dict(
-        self, target: dict[str, Any],
-    ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-        verdict = ReviewVerdict.coerce(target.get("verdict"))
-        if verdict is not ReviewVerdict.APPROVED and verdict is not ReviewVerdict.CHANGES_REQUESTED:
-            raise ReviewVerdictError(
-                "Review output must contain an explicit APPROVED or CHANGES_REQUESTED verdict."
+        def _entry_values(
+            self, entry: Any, label: str,
+        ) -> tuple[dict[str, Any], str]:
+            if isinstance(entry, str):
+                return {}, entry.strip()
+            if not isinstance(entry, dict):
+                raise ReviewVerdictError(
+                    f"Each {label} entry must be a string or object."
+                )
+            description = entry.get("description")
+            if not isinstance(description, str):
+                raise ReviewVerdictError(
+                    f"Each {label} entry must supply a string description."
+                )
+            return entry, description.strip()
+
+        def _code_values(
+            self, values: dict[str, Any], label: str,
+        ) -> tuple[str, str]:
+            current_code = values.get(
+                "current_code", values.get("current", "")
             )
-        reason = target.get("reason")
-        summary = target.get("summary")
-        if not isinstance(reason, str) or not reason.strip():
-            raise ReviewVerdictError(
-                "Review output must contain a non-empty explicit reason."
+            suggested_fix = values.get(
+                "suggested_fix", values.get("suggested_code", "")
             )
-        if not isinstance(summary, str) or not summary.strip():
-            raise ReviewVerdictError(
-                "Review output must contain a non-empty explicit summary."
+            if not isinstance(current_code, str) or not isinstance(
+                suggested_fix, str
+            ):
+                raise ReviewVerdictError(
+                    f"Each {label} code field must be a string."
+                )
+            return current_code, suggested_fix
+
+    class _MetadataParser:
+        """Validate the strict review envelope and its collections."""
+
+        def __init__(
+            self,
+            parser: ResponseParserPort,
+            normalizer: TurnParserService._CollectionNormalizer,
+        ) -> None:
+            self._parser = parser
+            self._normalizer = normalizer
+
+        def parse(
+            self, target: dict[str, Any],
+        ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+            """Parse and validate one review envelope."""
+            verdict = self._verdict(target)
+            reason = self._required_text(
+                target,
+                "reason",
+                "Review output must contain a non-empty explicit reason.",
             )
-        raw_items = self._provided_collection(
-            target, ("items", "issues", "findings"), "findings"
-        )
-        raw_suggestions = self._provided_collection(
-            target,
-            ("suggestions", "recommendations", "improvements", "recommended"),
-            "suggestions",
-        )
-        raw_praise = self._provided_collection(
-            target, ("praise", "strengths", "positives"), "praise"
-        )
-        items = self._normalize_items(raw_items)
-        metadata = {
-            "verdict": verdict.value,
-            "reason": reason.strip(),
-            "summary": summary.strip(),
-            "suggestions": self._normalize_collection(
-                raw_suggestions, "suggestions"
-            ),
-            "praise": self._normalize_collection(raw_praise, "praise"),
+            summary = self._required_text(
+                target,
+                "summary",
+                "Review output must contain a non-empty explicit summary.",
+            )
+            raw_items = self._provided_collection(
+                target, ("items", "issues", "findings"), "findings"
+            )
+            raw_suggestions = self._provided_collection(
+                target,
+                ("suggestions", "recommendations", "improvements", "recommended"),
+                "suggestions",
+            )
+            raw_praise = self._provided_collection(
+                target, ("praise", "strengths", "positives"), "praise"
+            )
+            items = self._normalize_items(raw_items)
+            metadata = {
+                "verdict": verdict.value,
+                "reason": reason,
+                "summary": summary,
+                "suggestions": self._normalizer.normalize(
+                    raw_suggestions, "suggestions"
+                ),
+                "praise": self._normalizer.normalize(raw_praise, "praise"),
+            }
+            return items, metadata
+
+        def _verdict(self, target: dict[str, Any]) -> ReviewVerdict:
+            verdict = ReviewVerdict.coerce(target.get("verdict"))
+            if verdict is None or (
+                verdict is not ReviewVerdict.APPROVED
+                and verdict is not ReviewVerdict.CHANGES_REQUESTED
+            ):
+                raise ReviewVerdictError(
+                    "Review output must contain an explicit APPROVED or "
+                    "CHANGES_REQUESTED verdict."
+                )
+            return verdict
+
+        def _required_text(
+            self, target: dict[str, Any], field: str, message: str,
+        ) -> str:
+            value = target.get(field)
+            if not isinstance(value, str) or not value.strip():
+                raise ReviewVerdictError(message)
+            return value.strip()
+
+        def _provided_collection(
+            self,
+            data: dict[str, Any],
+            keys: tuple[str, ...],
+            label: str,
+        ) -> list[Any]:
+            supplied = [key for key in keys if key in data]
+            if len(supplied) != 1 or not isinstance(data[supplied[0]], list):
+                raise ReviewVerdictError(
+                    f"Review output must supply exactly one list-valued "
+                    f"{label} collection."
+                )
+            return data[supplied[0]]
+
+        def _normalize_items(
+            self, raw: list[Any],
+        ) -> list[dict[str, Any]]:
+            normalized: list[dict[str, Any]] = []
+            for entry in raw:
+                if not isinstance(entry, dict):
+                    raise ReviewVerdictError(
+                        "Each review item must be an object."
+                    )
+                normalized.append(self._parser.normalize_item_dict(entry))
+            return normalized
+
+    class _JsonResponseParser:
+        """Select the most relevant JSON object from a model response."""
+
+        def __init__(self, parser: ResponseParserPort) -> None:
+            self._parser = parser
+
+        def parse(self, content: str) -> Any:
+            """Parse JSON directly, then search mixed response text."""
+            sanitized = self._parser.sanitize_json_literals(content)
+            try:
+                return json.loads(sanitized)
+            except json.JSONDecodeError:
+                return self._fallback(sanitized)
+
+        def _fallback(self, content: str) -> Any:
+            candidates = self._json_objects(content)
+            verdict = self._last_verdict(candidates)
+            if verdict is not None:
+                return verdict
+            if candidates:
+                return candidates[0]
+            return None
+
+        def _last_verdict(
+            self, candidates: list[dict[str, Any]],
+        ) -> dict[str, Any] | None:
+            for candidate in reversed(candidates):
+                if self._contains_verdict(candidate):
+                    return candidate
+            return None
+
+        @staticmethod
+        def _json_objects(content: str) -> list[dict[str, Any]]:
+            decoder = json.JSONDecoder()
+            objects: list[dict[str, Any]] = []
+            for index, character in enumerate(content):
+                if character != "{":
+                    continue
+                try:
+                    value, _ = decoder.raw_decode(content[index:])
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(value, dict):
+                    objects.append(value)
+            return objects
+
+        @staticmethod
+        def _contains_verdict(candidate: dict[str, Any]) -> bool:
+            return any(
+                key in candidate
+                for key in ("verdict", "issues", "findings", "items")
+            )
+
+    class _ContentParser:
+        """Parse tool calls and strict verdict envelopes."""
+
+        _DICT_ARG_KEYS: ClassVar[dict[str, list[str]]] = {
+            "read_file": ["file", "file_path"],
+            "list_directory": ["path", "directory_path"],
+            "search_codebase": ["pattern"],
+            "run_git": ["command"],
         }
-        return items, metadata
-
-    def _parse(self, content: str) -> TurnParseResult:
-        """Parse *content* into a tool-call, verdict, or unparseable result."""
-        try:
-            extracted_items = self._parser.parse_items(content)
-        except (ReviewVerdictError, ValueError):
-            return TurnParseResult(kind=TurnKind.UNPARSEABLE)
-        parsed = self._parse_json(content)
-        target = (
-            parsed.get("data")
-            if isinstance(parsed, dict) and isinstance(parsed.get("data"), dict)
-            else parsed
+        _METADATA_KEYS: ClassVar[tuple[str, ...]] = (
+            "verdict",
+            "reason",
+            "summary",
+            "items",
+            "issues",
+            "findings",
+            "suggestions",
+            "recommendations",
+            "improvements",
+            "recommended",
+            "praise",
+            "strengths",
+            "positives",
         )
-        if isinstance(target, dict) and "action" in target:
-            raw_args = target.get("args", "")
-            if isinstance(raw_args, list):
-                args_str = " ".join(str(a) for a in raw_args)
-            elif isinstance(raw_args, dict):
-                args_str = self._extract_dict_args(str(target["action"]), raw_args)
-            else:
-                args_str = str(raw_args)
+
+        def __init__(
+            self,
+            parser: ResponseParserPort,
+            json_parser: TurnParserService._JsonResponseParser,
+            metadata_parser: TurnParserService._MetadataParser,
+        ) -> None:
+            self._parser = parser
+            self._json_parser = json_parser
+            self._metadata_parser = metadata_parser
+
+        def parse(self, content: str) -> TurnParseResult:
+            """Parse one response into a tool, verdict, or failure result."""
+            extracted_items = self._parse_items(content)
+            if extracted_items is None:
+                return TurnParseResult(kind=TurnKind.UNPARSEABLE)
+            parsed = self._json_parser.parse(content)
+            target = self._target(parsed)
+            tool_result = self._tool_result(target)
+            if tool_result is not None:
+                return tool_result
+            verdict_result = self._structured_verdict(target)
+            if verdict_result is not None:
+                return verdict_result
+            return self._fallback(content, parsed, extracted_items)
+
+        def _parse_items(
+            self, content: str,
+        ) -> list[dict[str, Any]] | None:
+            try:
+                return self._parser.parse_items(content)
+            except (ReviewVerdictError, ValueError):
+                return None
+
+        def _target(self, parsed: Any) -> Any:
+            if isinstance(parsed, dict):
+                data = parsed.get("data")
+                if isinstance(data, dict):
+                    return data
+            return parsed
+
+        def _tool_result(self, target: Any) -> TurnParseResult | None:
+            if not isinstance(target, dict) or "action" not in target:
+                return None
             action = str(target["action"])
-            arguments: dict[str, Any] = {"args": args_str}
+            arguments: dict[str, Any] = {
+                "args": self._tool_arguments(action, target)
+            }
             line_range = target.get("line_range")
             if action == "read_file" and isinstance(line_range, list):
                 arguments["line_range"] = line_range
             return TurnParseResult(
                 kind=TurnKind.TOOL_CALL,
-                tool_call=ToolCall(
-                    tool_name=action,
-                    arguments=arguments,
-                ),
+                tool_call=ToolCall(tool_name=action, arguments=arguments),
             )
-        if isinstance(target, dict) and any(
-            key in target
-            for key in (
-                "verdict",
-                "reason",
-                "summary",
-                "items",
-                "issues",
-                "findings",
-                "suggestions",
-                "recommendations",
-                "improvements",
-                "recommended",
-                "praise",
-                "strengths",
-                "positives",
-            )
-        ):
+
+        def _tool_arguments(
+            self, action: str, target: dict[str, Any],
+        ) -> str:
+            raw_args = target.get("args", "")
+            if isinstance(raw_args, list):
+                return " ".join(str(argument) for argument in raw_args)
+            if isinstance(raw_args, dict):
+                return self._extract_dict_args(action, raw_args)
+            return str(raw_args)
+
+        def _extract_dict_args(
+            self, action: str, raw_args: dict[str, Any],
+        ) -> str:
+            for key in self._DICT_ARG_KEYS.get(action, []):
+                if key in raw_args:
+                    return str(raw_args[key])
+            for fallback in (
+                "command",
+                "path",
+                "pattern",
+                "file",
+                "file_path",
+                "directory_path",
+                "query",
+            ):
+                if fallback in raw_args:
+                    return str(raw_args[fallback])
+            return str(raw_args)
+
+        def _structured_verdict(
+            self, target: Any,
+        ) -> TurnParseResult | None:
+            if not isinstance(target, dict) or not self._has_metadata(target):
+                return None
             try:
-                raw_items, metadata = self._metadata_from_dict(target)
+                raw_items, metadata = self._metadata_parser.parse(target)
             except ReviewVerdictError:
                 return TurnParseResult(kind=TurnKind.UNPARSEABLE)
             return TurnParseResult(
@@ -209,168 +368,116 @@ class TurnParserService(ParseReviewTurnPort):
                 raw_items=raw_items,
                 metadata=metadata,
             )
-        if isinstance(parsed, list):
-            return TurnParseResult(kind=TurnKind.UNPARSEABLE)
-        try:
-            raw_items, metadata = self._extract_verdict_metadata(
-                content, extracted_items
-            )
-        except (ReviewVerdictError, ValueError):
-            return TurnParseResult(kind=TurnKind.UNPARSEABLE)
-        return TurnParseResult(
-            kind=TurnKind.VERDICT,
-            raw_items=raw_items,
-            metadata=metadata,
-        )
 
-    def _extract_verdict_metadata(
-        self, content: str, raw_items: list[dict[str, Any]],
-    ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-        """Extract and strictly validate metadata from JSON or markdown."""
-        parsed = self._parse_json(content)
-        if isinstance(parsed, dict):
-            target = (
-                parsed.get("data")
-                if isinstance(parsed.get("data"), dict)
-                else parsed
-            )
-            if isinstance(target, dict):
-                return self._metadata_from_dict(target)
-        if isinstance(parsed, list):
-            raise ReviewVerdictError(
-                "A list of findings is not a completed review envelope."
-            )
-        return self._extract_verdict_from_markdown(content, raw_items)
+        def _has_metadata(self, target: dict[str, Any]) -> bool:
+            return any(key in target for key in self._METADATA_KEYS)
 
-    def _extract_verdict_from_markdown(
-        self, content: str, raw_items: list[dict[str, Any]],
-    ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-        """Extract and strictly validate an explicit markdown envelope."""
-        required_sections = (
-            r"(?im)^##\s+(?:Items|Issues|Findings)\b",
-            r"(?im)^##\s+Suggestions\b",
-            r"(?im)^##\s+Praise\b",
-        )
-        if any(re.search(section, content) is None for section in required_sections):
-            raise ReviewVerdictError(
-                "Markdown review output must contain explicit collections."
-            )
-        verdict = self._parser.extract_verdict_md(content)
-        reason_match = re.search(
-            r"(?im)^\s*(?:\*\*Reason:\s*\*\*|Reason:)\s*(.+)$",
-            content,
-        )
-        summary_match = re.search(
-            r"(?is)^##\s*Summary\s*\n(.*?)(?=^##\s|\Z)",
-            content,
-            re.MULTILINE,
-        )
-        reason = reason_match.group(1).strip() if reason_match else ""
-        summary = summary_match.group(1).strip() if summary_match else ""
-        suggestions = self._parser.parse_prose_recommendations(content)
-        praise = self._parser.parse_prose_praise(content)
-        target = {
-            "verdict": verdict.value,
-            "reason": reason,
-            "summary": summary,
-            "items": raw_items,
-            "suggestions": suggestions,
-            "praise": praise,
-        }
-        return self._metadata_from_dict(target)
-
-    def _parse_json(self, content: str) -> Any:
-        """Parse the most relevant JSON object from a mixed model response."""
-        sanitized = self._parser.sanitize_json_literals(content)
-        try:
-            return json.loads(sanitized)
-        except json.JSONDecodeError:
-            candidates = self._json_objects(sanitized)
-            verdicts = [
-                candidate for candidate in candidates
-                if self._contains_verdict(candidate)
-            ]
-            if verdicts:
-                return verdicts[-1]
-            if candidates:
-                return candidates[0]
-        return None
-
-    @staticmethod
-    def _json_objects(content: str) -> list[dict[str, Any]]:
-        decoder = json.JSONDecoder()
-        objects: list[dict[str, Any]] = []
-        for index, character in enumerate(content):
-            if character != "{":
-                continue
+        def _fallback(
+            self,
+            content: str,
+            parsed: Any,
+            extracted_items: list[dict[str, Any]],
+        ) -> TurnParseResult:
+            if isinstance(parsed, list):
+                return TurnParseResult(kind=TurnKind.UNPARSEABLE)
             try:
-                value, _ = decoder.raw_decode(content[index:])
-            except json.JSONDecodeError:
-                continue
-            if isinstance(value, dict):
-                objects.append(value)
-        return objects
+                raw_items, metadata = self._extract_verdict_metadata(
+                    content, extracted_items
+                )
+            except (ReviewVerdictError, ValueError):
+                return TurnParseResult(kind=TurnKind.UNPARSEABLE)
+            return TurnParseResult(
+                kind=TurnKind.VERDICT,
+                raw_items=raw_items,
+                metadata=metadata,
+            )
 
-    @staticmethod
-    def _contains_verdict(candidate: dict[str, Any]) -> bool:
-        return any(
-            key in candidate
-            for key in ("verdict", "issues", "findings", "items")
+        def _extract_verdict_metadata(
+            self,
+            content: str,
+            raw_items: list[dict[str, Any]],
+        ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+            parsed = self._json_parser.parse(content)
+            if isinstance(parsed, dict):
+                target = self._target(parsed)
+                if isinstance(target, dict):
+                    return self._metadata_parser.parse(target)
+            if isinstance(parsed, list):
+                raise ReviewVerdictError(
+                    "A list of findings is not a completed review envelope."
+                )
+            return self._extract_verdict_from_markdown(content, raw_items)
+
+        def _extract_verdict_from_markdown(
+            self,
+            content: str,
+            raw_items: list[dict[str, Any]],
+        ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+            if not self._has_required_sections(content):
+                raise ReviewVerdictError(
+                    "Markdown review output must contain explicit collections."
+                )
+            verdict = self._parser.extract_verdict_md(content)
+            reason_match = re.search(
+                r"(?im)^\s*(?:\*\*Reason:\s*\*\*|Reason:)\s*(.+)$",
+                content,
+            )
+            summary_match = re.search(
+                r"(?is)^##\s*Summary\s*\n(.*?)(?=^##\s|\Z)",
+                content,
+                re.MULTILINE,
+            )
+            reason = reason_match.group(1).strip() if reason_match else ""
+            summary = summary_match.group(1).strip() if summary_match else ""
+            target = {
+                "verdict": verdict.value,
+                "reason": reason,
+                "summary": summary,
+                "items": raw_items,
+                "suggestions": self._parser.parse_prose_recommendations(content),
+                "praise": self._parser.parse_prose_praise(content),
+            }
+            return self._metadata_parser.parse(target)
+
+        @staticmethod
+        def _has_required_sections(content: str) -> bool:
+            required_sections = (
+                r"(?im)^##\s+(?:Items|Issues|Findings)\b",
+                r"(?im)^##\s+Suggestions\b",
+                r"(?im)^##\s+Praise\b",
+            )
+            return all(
+                re.search(section, content) is not None
+                for section in required_sections
+            )
+
+    def __init__(self, parser: ResponseParserPort) -> None:
+        normalizer = self._CollectionNormalizer()
+        metadata_parser = self._MetadataParser(parser, normalizer)
+        json_parser = self._JsonResponseParser(parser)
+        self._content_parser = self._ContentParser(
+            parser, json_parser, metadata_parser
         )
 
-    def _extract_dict_args(
-        self, action: str, raw_args: dict[str, Any]
-    ) -> str:
-        """Extract args from dict-format tool calls the LLM sometimes sends."""
-        for key in self._DICT_ARG_KEYS.get(action, []):
-            if key in raw_args:
-                return str(raw_args[key])
-        for fallback in (
-            "command", "path", "pattern", "file", "file_path",
-            "directory_path", "query",
-        ):
-            if fallback in raw_args:
-                return str(raw_args[fallback])
-        return str(raw_args)
+    def execute(
+        self, request: ParseReviewTurnRequest,
+    ) -> ParseReviewTurnResponse:
+        """Parse raw content into a primitive response DTO."""
+        result = self._parse(request.content)
+        tool_call = result.tool_call
+        return ParseReviewTurnResponse(
+            kind=result.kind.value,
+            tool_name=tool_call.tool_name if tool_call is not None else None,
+            tool_arguments=(
+                tool_call.arguments if tool_call is not None else None
+            ),
+            raw_items=(
+                tuple(result.raw_items)
+                if result.raw_items is not None else None
+            ),
+            metadata=result.metadata,
+        )
 
-    def _normalize_suggestions(self, raw: Any) -> list[dict[str, str]]:
-        """Normalize suggestions from the LLM into a consistent format."""
-        if not isinstance(raw, list):
-            return []
-        result: list[dict[str, str]] = []
-        for entry in raw:
-            if isinstance(entry, dict):
-                result.append({
-                    "file": str(entry.get("file", "")),
-                    "line": str(entry.get("line", "")),
-                    "description": str(entry.get("description", "")),
-                    "current_code": str(entry.get("current_code", entry.get("current", ""))),
-                    "suggested_fix": str(entry.get("suggested_fix", entry.get("suggested_code", ""))),
-                })
-            elif isinstance(entry, str):
-                result.append({
-                    "file": "",
-                    "line": "",
-                    "description": entry,
-                    "current_code": "",
-                    "suggested_fix": "",
-                })
-        return result
-
-    def _normalize_praise(self, raw: Any) -> list[dict[str, str]]:
-        """Normalize praise items from the LLM into a consistent format."""
-        if not isinstance(raw, list):
-            return []
-        result: list[dict[str, str]] = []
-        for entry in raw:
-            if isinstance(entry, dict):
-                result.append({
-                    "file": str(entry.get("file", "")),
-                    "description": str(entry.get("description", "")),
-                })
-            elif isinstance(entry, str):
-                result.append({
-                    "file": "",
-                    "description": entry,
-                })
-        return result
+    def _parse(self, content: str) -> TurnParseResult:
+        """Parse content through the class-based parser."""
+        return self._content_parser.parse(content)

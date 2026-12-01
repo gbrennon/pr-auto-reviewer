@@ -25,7 +25,7 @@ class TestUnverifiedAnchorDowngrade:
             "line": "1",
         })
 
-        items, _skips = ReviewItemFactory().create(
+        items, _skips = ReviewItemFactory(logger=FakeLogger()).create(
             [item], repo, ["src/mod.py"],
         )
 
@@ -48,7 +48,7 @@ class TestUnverifiedAnchorDowngrade:
             "line": "2",
         })
 
-        items, _skips = ReviewItemFactory().create(
+        items, _skips = ReviewItemFactory(logger=FakeLogger()).create(
             [item], repo, ["src/mod.py"],
         )
 
@@ -56,11 +56,8 @@ class TestUnverifiedAnchorDowngrade:
         assert items[0].severity == ItemSeverity.MAJOR
         assert "[anchor_unverified]" not in items[0].description
 
-    def test_downgrade_decision_is_logged(
-        self, tmp_path, caplog,
-    ) -> None:
-        import logging
-
+    def test_downgrade_decision_is_logged(self, tmp_path) -> None:
+        logger = FakeLogger()
         repo = self._repo_with_file(tmp_path, "x = 1\n")
         item = ReviewResponseParser.normalize_item_dict({
             "file": "src/mod.py",
@@ -71,11 +68,12 @@ class TestUnverifiedAnchorDowngrade:
             "line": "1",
         })
 
-        with caplog.at_level(logging.WARNING):
-            ReviewItemFactory().create([item], repo, ["src/mod.py"])
-
-        assert any(
-            "unverified code anchor" in record.message
-            for record in caplog.records
+        ReviewItemFactory(logger=logger).create(
+            [item], repo, ["src/mod.py"],
         )
+
+        assert (
+            "warning",
+            "Downgrading finding with unverified code anchor to info at src/mod.py:1",
+        ) in logger.calls
 

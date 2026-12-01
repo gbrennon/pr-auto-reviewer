@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
-import logging
-
+from pr_auto_reviewer.application.dtos.requests.brief_next_phase_request import (
+    BriefNextPhaseRequest,
+)
+from pr_auto_reviewer.application.dtos.responses.brief_next_phase_response import (
+    BriefNextPhaseResponse,
+)
 from pr_auto_reviewer.application.ports.inbound.brief_next_phase_port import (
     BriefNextPhasePort,
 )
@@ -13,36 +17,45 @@ from pr_auto_reviewer.application.ports.outbound.agent_chat_port import (
 from pr_auto_reviewer.application.ports.outbound.command_bus_port import (
     CommandBusPort,
 )
+from pr_auto_reviewer.application.ports.outbound.conversation_prompt_renderer_port import (
+    ConversationPromptRendererPort,
+)
+from pr_auto_reviewer.application.ports.outbound.next_phase_briefing_port import (
+    NextPhaseBriefingPort,
+)
 from pr_auto_reviewer.application.services.identifier_grounding_filter_service import (
     IdentifierGroundingFilterService,
 )
+from pr_auto_reviewer.domain.entities.architect_agent import ArchitectAgent
+from pr_auto_reviewer.domain.entities.engineer_agent import EngineerAgent
+from pr_auto_reviewer.domain.entities.manager_agent import ManagerAgent
 from pr_auto_reviewer.domain.exceptions.llm_response_malformed_error import (
     LlmResponseMalformedError,
 )
-from pr_auto_reviewer.domain.entities.manager_agent import ManagerAgent
 from pr_auto_reviewer.domain.exceptions.llm_unavailable_error import (
     LlmUnavailableError,
 )
 from pr_auto_reviewer.domain.messages.events.agent_exchange_event import (
     AgentExchangeEvent,
 )
+from pr_auto_reviewer.domain.ports.logger_port import LoggerPort
 from pr_auto_reviewer.domain.value_objects.conversation_message import (
     ConversationMessage,
+)
+from pr_auto_reviewer.domain.value_objects.conversation_prompt import (
+    ConversationPrompt,
 )
 from pr_auto_reviewer.domain.value_objects.conversation_purpose import (
     ConversationPurpose,
 )
+from pr_auto_reviewer.domain.value_objects.review_interaction_context import (
+    ReviewInteractionContext,
+)
 from pr_auto_reviewer.domain.value_objects.review_phase import ReviewPhase
 from pr_auto_reviewer.domain.value_objects.sub_agent_role import SubAgentRole
-from pr_auto_reviewer.infrastructure.templates.conversation_renderers import (
-    ManagerBriefSystemRenderer,
-    ManagerBriefUserRenderer,
-)
-
-logger = logging.getLogger(__name__)
 
 
-class PhaseManagerService(BriefNextPhasePort):
+class PhaseManagerService(BriefNextPhasePort, NextPhaseBriefingPort):
     """Refine the next phase's task between phases, as the manager role documents.
 
     The manager acts at the start of the review and between phases: it
@@ -55,25 +68,59 @@ class PhaseManagerService(BriefNextPhasePort):
     def __init__(
         self,
         chat_port: AgentChatPort,
+        prompt_renderer: ConversationPromptRendererPort,
+        logger: LoggerPort,
         command_bus: CommandBusPort | None = None,
     ) -> None:
         self._chat_port = chat_port
         self._command_bus = command_bus
-        self._brief_system = ManagerBriefSystemRenderer()
-        self._brief_user = ManagerBriefUserRenderer()
-        self._identifier_filter = IdentifierGroundingFilterService()
+        self._prompt_renderer = prompt_renderer
+        self._logger = logger
+        self._identifier_filter = IdentifierGroundingFilterService(logger)
+    def execute(self, request: BriefNextPhaseRequest) -> BriefNextPhaseResponse:
+        """Brief a phase from primitive request data."""
+        assignment = self.brief(
+            self._phase(request),
+            request.findings_summary,
+            ReviewInteractionContext(
+                review_session=request.review_session,
+                pr_identifier_service=request.pr_identifier_service,
+            ),
+        )
+        return BriefNextPhaseResponse(assignment=assignment)
 
     def brief(
         self,
+        phase: ReviewPhase,
+        findings_summary: str,
+        interaction: ReviewInteractionContext,
+    ) -> str:
+        """Brief a phase using domain values."""
+        return self._brief(phase, findings_summary, interaction)
+
+    @staticmethod
+    def _phase(request: BriefNextPhaseRequest) -> ReviewPhase:
+        """Restore the phase domain value from primitive fields."""
+        role = {
+            "architect": ArchitectAgent,
+            "engineer": EngineerAgent,
+        }.get(request.role.strip().lower())
+        return ReviewPhase(
+            phase_id=request.phase_id,
+            phase_name=request.phase_name,
+            system_prompt=request.system_prompt,
+            role=role() if role else None,
+        )
+    def _brief(
+        self,
         next_phase: ReviewPhase,
         findings_summary: str,
-        review_session: str,
-        pr_identifier_service: str = "",
+        interaction: ReviewInteractionContext,
     ) -> str:
         """Return the validated assignment text for *next_phase*."""
         messages = self._build_messages(next_phase, findings_summary)
         raw = self._send_brief(
-            messages, next_phase.phase_name, review_session,
+            messages, next_phase.phase_name, interaction.review_session,
         )
         if not isinstance(raw, str) or not raw.strip():
             raise LlmResponseMalformedError(str(raw))
@@ -81,19 +128,26 @@ class PhaseManagerService(BriefNextPhasePort):
         evidence = self._grounding_evidence(next_phase, findings_summary)
         grounded = self._identifier_filter.strip_unobserved(brief, evidence)
         if grounded != brief:
-            logger.warning(
-                "Manager brief for phase %s cited unevidenced "
-                "identifiers; genericized before use",
-                next_phase.phase_name,
+            self._logger.warning(
+                f"Manager brief for phase {next_phase.phase_name} cited unevidenced "
+                "identifiers; genericized before use"
             )
             brief = grounded
-        self._publish_exchange(
-            next_phase, pr_identifier_service, review_session, messages, raw,
-        )
-        logger.info(
-            "Manager briefed phase %s between phases", next_phase.phase_name,
+        self._publish_exchange(AgentExchangeEvent(
+            role=SubAgentRole.MANAGER,
+            phase_name=next_phase.phase_name,
+            pr_identifier_service=interaction.pr_identifier_service,
+            review_session=interaction.review_session,
+            messages=[
+                *messages,
+                ConversationMessage(role="assistant", content=raw),
+            ],
+        ))
+        self._logger.info(
+            f"Manager briefed phase {next_phase.phase_name} between phases"
         )
         return brief
+
 
     def _send_brief(
         self,
@@ -110,11 +164,9 @@ class PhaseManagerService(BriefNextPhasePort):
             )
         except LlmUnavailableError:
             raise
-        except Exception:
-            logger.warning(
-                "Manager briefing failed for phase %s",
-                phase_name,
-                exc_info=True,
+        except Exception as exc:
+            self._logger.warning(
+                f"Manager briefing failed for phase {phase_name}: {exc}"
             )
             raise
 
@@ -133,28 +185,11 @@ class PhaseManagerService(BriefNextPhasePort):
             f"{next_phase.system_prompt}"
         )
 
-    def _publish_exchange(
-        self,
-        next_phase: ReviewPhase,
-        pr_identifier_service: str,
-        review_session: str,
-        messages: list[ConversationMessage],
-        raw_reply: str,
-    ) -> None:
-        """Emit the finished briefing exchange for the transcript log."""
+    def _publish_exchange(self, event: AgentExchangeEvent) -> None:
+        """Emit a finished briefing exchange for the transcript log."""
         if self._command_bus is None:
             return
-        transcript = [
-            *messages,
-            ConversationMessage(role="assistant", content=raw_reply),
-        ]
-        self._command_bus.dispatch(AgentExchangeEvent(
-            role=SubAgentRole.MANAGER,
-            phase_name=next_phase.phase_name,
-            pr_identifier_service=pr_identifier_service,
-            review_session=review_session,
-            messages=transcript,
-        ))
+        self._command_bus.dispatch(event)
 
     def _build_messages(
         self, next_phase: ReviewPhase, findings_summary: str,
@@ -169,11 +204,17 @@ class PhaseManagerService(BriefNextPhasePort):
                 f"Behavior: {peer.behavior}"
             )
         return [
-            self._brief_system.render(manager=ManagerAgent()),
-            self._brief_user.render(
-                role_text=role_text,
-                phase_name=next_phase.phase_name,
-                phase_instructions=next_phase.system_prompt,
-                findings_summary=findings_summary or "(none)",
+            self._prompt_renderer.render(
+                ConversationPrompt.MANAGER_BRIEF_SYSTEM,
+                {"manager": ManagerAgent()},
+            ),
+            self._prompt_renderer.render(
+                ConversationPrompt.MANAGER_BRIEF_USER,
+                {
+                    "role_text": role_text,
+                    "phase_name": next_phase.phase_name,
+                    "phase_instructions": next_phase.system_prompt,
+                    "findings_summary": findings_summary or "(none)",
+                },
             ),
         ]

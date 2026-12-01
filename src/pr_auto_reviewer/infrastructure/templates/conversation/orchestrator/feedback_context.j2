@@ -1,4 +1,5 @@
-## Review Re-Examination — Attempt #{{ round_number }} Returned No Surviving Findings
+## Review Re-Examination — Attempt #{{ round_number }} Returned Incomplete Evidence
+Reported candidates: **{{ reported_count }}**; invalid: **{{ invalid_count }}**; refuted: **{{ refuted_count }}**; coverage gaps: **{{ coverage_gap_count }}**; accepted: **{{ accepted_count }}**.
 
 Your previous review of this pull request produced no findings that held up
 against the actual source. {{ escalation }}
@@ -9,7 +10,7 @@ Previous verdict: **{{ previous_verdict }}** — {{ previous_explanation }}
 ### Attempt History
 
 {% for entry in attempts %}
-- Attempt {{ entry.attempt }}: **{{ entry.reported }}** reported, **{{ entry.dropped }}** dropped during verification, **{{ entry.survived }}** survived. Verdict: {{ entry.verdict }} — {{ entry.explanation }}
+- Attempt {{ entry.attempt }}: **{{ entry.reported }}** reported, **{{ entry.invalid }}** invalid, **{{ entry.refuted }}** refuted, **{{ entry.coverage_gaps }}** coverage gaps, **{{ entry.survived }}** survived. Verdict: {{ entry.verdict }} — {{ entry.explanation }}
 {% endfor %}
 {% endif %}
 

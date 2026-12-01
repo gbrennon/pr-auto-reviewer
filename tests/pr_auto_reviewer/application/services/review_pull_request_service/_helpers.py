@@ -8,7 +8,13 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from pr_auto_reviewer.application.services import ReviewPullRequestService
+from pr_auto_reviewer.application.dtos.requests.review_pull_request_request import (
+    ReviewPullRequestRequest,
+)
+from pr_auto_reviewer.application.services.review_pull_request_service import (
+    ReviewPullRequestDependencies,
+    ReviewPullRequestService,
+)
 from pr_auto_reviewer.domain import (
     CodeReview,
     CommitSha,
@@ -44,6 +50,21 @@ def _cmd(pr_id=None, sha=None):
         title="Add feature X",
     )
 
+def _request(command: ReviewPullRequestCommand) -> ReviewPullRequestRequest:
+    return ReviewPullRequestRequest(
+        repository=command.pr_id.repository,
+        pull_request_number=command.pr_id.number,
+        head_sha=command.head_sha.value,
+        title=command.title,
+        description=command.description,
+        review_requested=command.review_requested,
+        force=command.force,
+        target_branch=command.target_branch,
+        review_request_event_id=command.review_request_event_id,
+        latest_review_id=command.latest_review_id,
+        latest_review_dismissed=command.latest_review_dismissed,
+    )
+
 
 def _diff_fixture(pr_id, sha):
     return PullRequestDiff(
@@ -68,4 +89,4 @@ def _pr(pr_id, sha):
     return PullRequest(id=pr_id, title="Add feature X", head_sha=sha)
 
 
-__all__ = ['FIXTURES', 'CodeReview', 'CommitSha', 'ComposedPrompt', 'EmptyDiffError', 'IssueCategory', 'ItemSeverity', 'MagicMock', 'Path', 'PullRequest', 'PullRequestDiff', 'PullRequestId', 'ReviewItem', 'ReviewPullRequestCommand', 'ReviewPullRequestService', 'ReviewVerdict', '_cmd', '_diff_fixture', '_pr', '_pr_id', '_review', '_sha', 'annotations', 'logging', 'pytest']
+__all__ = ['FIXTURES', 'CodeReview', 'CommitSha', 'ComposedPrompt', 'EmptyDiffError', 'IssueCategory', 'ItemSeverity', 'MagicMock', 'Path', 'PullRequest', 'PullRequestDiff', 'PullRequestId', 'ReviewItem', 'ReviewPullRequestCommand', 'ReviewPullRequestDependencies', 'ReviewPullRequestRequest', 'ReviewPullRequestService', 'ReviewVerdict', '_cmd', '_diff_fixture', '_pr', '_pr_id', '_request', '_review', '_sha', 'annotations', 'logging', 'pytest']

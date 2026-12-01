@@ -1,3 +1,7 @@
+from pr_auto_reviewer.infrastructure.command_bus.parse_review_turn_command_adapter import (
+    ParseReviewTurnCommandAdapter,
+)
+
 from ._helpers import *
 
 
@@ -33,15 +37,18 @@ class TestTurnObserverWiring:
         bus = InMemoryCommandBus()
         bus.register(
             ParseReviewTurnCommand,
-            TurnParserService(ReviewResponseParser()).execute,
+            ParseReviewTurnCommandAdapter(
+                TurnParserService(ReviewResponseParser())
+            ).execute,
         )
-        service = AgentConversationService(
+        service = _agent_service(
             chat_port=chat,
             command_bus=bus,
             max_turns=6,
             turn_observer=self._observer(["whatever", "okok"]),
+            prompt_renderer=FakeContextPromptRenderer(),
         )
-        result = service.execute(_command(_StubToolExecution()))
+        result = service.run(_command(_StubToolExecution()))
 
         assert result.llm_verdict == "approved"
         # The turn following the drifted one opens with the correction.
@@ -75,16 +82,19 @@ class TestTurnObserverWiring:
         bus = InMemoryCommandBus()
         bus.register(
             ParseReviewTurnCommand,
-            TurnParserService(ReviewResponseParser()).execute,
+            ParseReviewTurnCommandAdapter(
+                TurnParserService(ReviewResponseParser())
+            ).execute,
         )
-        service = AgentConversationService(
+        service = _agent_service(
             chat_port=chat,
             command_bus=bus,
             max_turns=6,
             turn_observer=_RecordingObserver(),
+            prompt_renderer=FakeContextPromptRenderer(),
         )
 
-        result = service.execute(_command(_StubToolExecution()))
+        result = service.run(_command(_StubToolExecution()))
 
         assert result.llm_verdict == "approved"
         assert len(observed) == 1
@@ -103,16 +113,19 @@ class TestTurnObserverWiring:
         bus = InMemoryCommandBus()
         bus.register(
             ParseReviewTurnCommand,
-            TurnParserService(ReviewResponseParser()).execute,
+            ParseReviewTurnCommandAdapter(
+                TurnParserService(ReviewResponseParser())
+            ).execute,
         )
-        service = AgentConversationService(
+        service = _agent_service(
             chat_port=chat,
             command_bus=bus,
             max_turns=6,
             turn_observer=self._observer(["don't do this!", "don't do this!"]),
             max_advisor_blocks=2,
+            prompt_renderer=FakeContextPromptRenderer(),
         )
 
         with _pytest.raises(LlmUnavailableError, match="Advisor blocked"):
-            service.execute(_command(_StubToolExecution()))
+            service.run(_command(_StubToolExecution()))
 

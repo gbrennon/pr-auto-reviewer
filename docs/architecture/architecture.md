@@ -25,7 +25,7 @@ value objs    ports           adapters               DI wiring
 | Dependency rule | Enforced by |
 |---|---|
 | Domain + Application import nothing from Infrastructure or Presentation | repository grep: `grep -r "infrastructure\|presentation" src/pr_auto_reviewer/domain src/pr_auto_reviewer/application` |
-| All I/O goes through `Protocol`-based outbound ports in the application layer | the `application/ports/outbound/` directory |
+| App I/O: application outbound ports; diagnostics: domain-owned `LoggerPort` | Port directories |
 | Infrastructure implements ports; it never defines new public interfaces Application depends on | code review |
 | Dependency injection happens only in the presentation layer's composition root | `presentation/composition_root.py` |
 
@@ -35,7 +35,13 @@ value objs    ports           adapters               DI wiring
 
 ### 2.1 Domain
 
-Pure business logic. No I/O, no HTTP, no filesystem, no LLM calls.
+Pure business logic with no concrete I/O. Diagnostic output uses the
+domain-owned `LoggerPort`; infrastructure owns its Python logging adapter.
+
+`LoggerPort` operations accept one formatted message. Linux priorities are
+`emerg` (0), `alert` (1), `crit` (2), `err` (3), `warning` (4),
+`notice` (5), `info` (6), and `debug` (7). `notice` is the default
+threshold; the debug configuration overrides it.
 
 - **Entities** — mutable-free state with behavior (`ReviewItem`, `PullRequest`).
 - **Value objects** — `frozen=True` dataclasses (`CodeReview`,
@@ -62,6 +68,8 @@ world does it.
 - **Outbound ports** — `Protocol` classes declaring the I/O the
   application needs (changeset fetch, LLM review, review publish,
   persistence, conversation logging, …). Method signatures are contracts.
+- Each use-case service implements an inbound `Protocol` with exactly
+  one public operation: `execute`.
 - **Serializers / handlers** — turn domain objects into payloads or
   react to events.
 
@@ -77,6 +85,8 @@ implementations of infrastructure concerns:
 - LLM adapters (OpenAI-compatible) and prompt fragments/renderers.
 - Persistence (JSON file repository, rate-limit/token/state stores).
 - Command bus, conversation logger, tool execution, notifiers.
+- Diagnostic logging (`PythonLoggerAdapter`) and event logging
+  (`EventLoggerAdapter`), both using the domain-owned `LoggerPort`.
 
 An adapter owns platform-specific details (endpoints, headers, quirks)
 behind its port. When a port signature changes, every adapter and every

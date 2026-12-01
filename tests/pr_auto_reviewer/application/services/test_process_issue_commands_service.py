@@ -6,6 +6,9 @@ from datetime import UTC, datetime
 
 import pytest
 
+from pr_auto_reviewer.application.dtos.requests.process_issue_commands_request import (
+    ProcessIssueCommandsRequest,
+)
 from pr_auto_reviewer.application.services.process_issue_commands_service import (
     ProcessIssueCommandsService,
 )
@@ -15,9 +18,6 @@ from pr_auto_reviewer.domain.entities.review_item import ReviewItem
 from pr_auto_reviewer.domain.exceptions import (
     IssueCreationError,
     PullRequestNotFoundError,
-)
-from pr_auto_reviewer.domain.messages.commands.process_issue_commands_command import (
-    ProcessIssueCommandsCommand,
 )
 from pr_auto_reviewer.domain.messages.commands.register_issue_command import (
     RegisterIssueCommand,
@@ -37,6 +37,7 @@ from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
 from pr_auto_reviewer.infrastructure.command_bus.in_memory_command_bus import (
     InMemoryCommandBus,
 )
+from tests.fakes.fake_logger import FakeLogger
 
 
 class FakePullRequestRepository:
@@ -72,14 +73,24 @@ class FakeCommentReader:
 class FakeCommentPublisher:
     """Fake publisher recording post bodies."""
 
-    def __init__(self) -> None:
+    def __init__(self, error: Exception | None = None) -> None:
+        self._error = error
         self.post_calls: list[tuple[PullRequestId, str]] = []
 
     def post(self, pr_id: PullRequestId, body: str) -> None:
+        if self._error is not None:
+            raise self._error
         self.post_calls.append((pr_id, body))
 
 
 class TestProcessIssueCommandsService:
+    @staticmethod
+    def _request(pr_id: PullRequestId) -> ProcessIssueCommandsRequest:
+        return ProcessIssueCommandsRequest(
+            repository=pr_id.repository,
+            pull_request_number=pr_id.number,
+        )
+
     def test_processes_issue_command_and_dispatches_creations(
         self,
         _pr_id: PullRequestId,
@@ -120,9 +131,12 @@ class TestProcessIssueCommandsService:
             comment_publisher=fake_publisher,
             issue_command_parser=IssueCommandParser(),
             command_bus=bus,
+            logger=FakeLogger(),
         )
 
-        service.execute(ProcessIssueCommandsCommand(pr_id=_pr_id, head_sha=_sha))
+        response = service.execute(self._request(_pr_id))
+        assert response.comments_scanned == 1
+        assert fake_reader.get_comments_calls == [_pr_id]
 
         assert len(dispatched) == 1
         assert dispatched[0].issue_id == _item.id
@@ -191,9 +205,10 @@ class TestProcessIssueCommandsService:
             comment_publisher=fake_publisher,
             issue_command_parser=IssueCommandParser(),
             command_bus=bus,
+            logger=FakeLogger(),
         )
 
-        service.execute(ProcessIssueCommandsCommand(pr_id=_pr_id, head_sha=_sha))
+        service.execute(self._request(_pr_id))
 
         assert len(fake_repo.save_calls) == 2
         saved = fake_repo.save_calls[-1]
@@ -272,10 +287,11 @@ class TestProcessIssueCommandsService:
             comment_publisher=fake_publisher,
             issue_command_parser=IssueCommandParser(),
             command_bus=bus,
+            logger=FakeLogger(),
         )
 
-        service.execute(ProcessIssueCommandsCommand(pr_id=_pr_id, head_sha=_sha))
-        service.execute(ProcessIssueCommandsCommand(pr_id=_pr_id, head_sha=_sha))
+        service.execute(self._request(_pr_id))
+        service.execute(self._request(_pr_id))
 
         assert [command.issue_id for command in dispatched] == [
             "created-first", "failed-second",
@@ -348,9 +364,10 @@ class TestProcessIssueCommandsService:
             comment_publisher=fake_publisher,
             issue_command_parser=IssueCommandParser(),
             command_bus=bus,
+            logger=FakeLogger(),
         )
 
-        service.execute(ProcessIssueCommandsCommand(pr_id=_pr_id, head_sha=_sha))
+        service.execute(self._request(_pr_id))
 
         assert [command.issue_id for command in dispatched] == [
             "suggestion-1", "suggestion-2",
@@ -406,9 +423,10 @@ class TestProcessIssueCommandsService:
                 comment_publisher=fake_publisher,
                 issue_command_parser=IssueCommandParser(),
                 command_bus=bus,
+                logger=FakeLogger(),
             )
 
-            service.execute(ProcessIssueCommandsCommand(pr_id=pr_id, head_sha=_sha))
+            service.execute(self._request(pr_id))
 
             assert dispatched[0].pr_id.repository == repository
             assert len(fake_publisher.post_calls) == 1
@@ -458,9 +476,10 @@ class TestProcessIssueCommandsService:
             comment_publisher=fake_publisher,
             issue_command_parser=IssueCommandParser(),
             command_bus=bus,
+            logger=FakeLogger(),
         )
 
-        service.execute(ProcessIssueCommandsCommand(pr_id=_pr_id, head_sha=_sha))
+        service.execute(self._request(_pr_id))
 
         assert [command.issue_id for command in dispatched] == [_item.id]
 
@@ -490,9 +509,10 @@ class TestProcessIssueCommandsService:
             comment_publisher=fake_publisher,
             issue_command_parser=IssueCommandParser(),
             command_bus=bus,
+            logger=FakeLogger(),
         )
 
-        service.execute(ProcessIssueCommandsCommand(pr_id=_pr_id, head_sha=_sha))
+        service.execute(self._request(_pr_id))
 
         assert len(fake_publisher.post_calls) == 0
         assert len(fake_reader.get_comments_calls) == 1
@@ -513,9 +533,10 @@ class TestProcessIssueCommandsService:
             comment_publisher=fake_publisher,
             issue_command_parser=IssueCommandParser(),
             command_bus=bus,
+            logger=FakeLogger(),
         )
 
-        service.execute(ProcessIssueCommandsCommand(pr_id=_pr_id, head_sha=_sha))
+        service.execute(self._request(_pr_id))
 
         assert len(fake_reader.get_comments_calls) == 0
         assert len(fake_publisher.post_calls) == 0
@@ -537,9 +558,10 @@ class TestProcessIssueCommandsService:
             comment_publisher=fake_publisher,
             issue_command_parser=IssueCommandParser(),
             command_bus=bus,
+            logger=FakeLogger(),
         )
 
-        service.execute(ProcessIssueCommandsCommand(pr_id=_pr_id, head_sha=_sha))
+        service.execute(self._request(_pr_id))
 
         assert len(fake_publisher.post_calls) == 0
         assert len(fake_repo.save_calls) == 0
@@ -554,10 +576,11 @@ class TestProcessIssueCommandsService:
             comment_publisher=FakeCommentPublisher(),
             issue_command_parser=IssueCommandParser(),
             command_bus=InMemoryCommandBus(),
+            logger=FakeLogger(),
         )
 
         with pytest.raises(PullRequestNotFoundError):
-            service.execute(ProcessIssueCommandsCommand(pr_id=_pr_id, head_sha=_sha))
+            service.execute(self._request(_pr_id))
 
     def test_skips_non_command_comment(
         self,
@@ -583,9 +606,10 @@ class TestProcessIssueCommandsService:
             comment_publisher=fake_publisher,
             issue_command_parser=IssueCommandParser(),
             command_bus=bus,
+            logger=FakeLogger(),
         )
 
-        service.execute(ProcessIssueCommandsCommand(pr_id=_pr_id, head_sha=_sha))
+        service.execute(self._request(_pr_id))
 
         assert len(fake_publisher.post_calls) == 0
 
@@ -613,9 +637,10 @@ class TestProcessIssueCommandsService:
             comment_publisher=fake_publisher,
             issue_command_parser=IssueCommandParser(),
             command_bus=bus,
+            logger=FakeLogger(),
         )
 
-        service.execute(ProcessIssueCommandsCommand(pr_id=_pr_id, head_sha=_sha))
+        service.execute(self._request(_pr_id))
 
         assert len(fake_publisher.post_calls) == 1
 
@@ -698,9 +723,10 @@ class TestProcessIssueCommandsService:
             comment_publisher=fake_publisher,
             issue_command_parser=IssueCommandParser(),
             command_bus=InMemoryCommandBus(),
+            logger=FakeLogger(),
         )
 
-        service.execute(ProcessIssueCommandsCommand(pr_id=_pr_id, head_sha=_sha))
+        service.execute(self._request(_pr_id))
 
         saved_pr = fake_repo.save_calls[0]
         assert saved_pr.dismissed_item_ids == frozenset()
@@ -768,9 +794,10 @@ class TestProcessIssueCommandsService:
             comment_publisher=FakeCommentPublisher(),
             issue_command_parser=IssueCommandParser(),
             command_bus=bus,
+            logger=FakeLogger(),
         )
 
-        service.execute(ProcessIssueCommandsCommand(pr_id=_pr_id, head_sha=_sha))
+        service.execute(self._request(_pr_id))
 
         assert dispatched == []
         assert fake_repo.save_calls[0].created_issue_item_ids == frozenset()
@@ -816,11 +843,49 @@ class TestProcessIssueCommandsService:
             comment_publisher=publisher,
             issue_command_parser=IssueCommandParser(),
             command_bus=bus,
+            logger=FakeLogger(),
         )
 
-        service.execute(ProcessIssueCommandsCommand(pr_id=_pr_id, head_sha=_sha))
+        service.execute(self._request(_pr_id))
 
         saved = fake_repo.save_calls[0]
         assert saved.dismissed_item_ids == frozenset({"suggestion-1"})
         assert saved.created_issue_item_ids == frozenset()
         assert "Dismissed" in publisher.post_calls[0][1]
+    def test_logs_comment_publish_failure_with_exception_details(
+        self,
+        _pr_id: PullRequestId,
+        _pr_with_review: PullRequest,
+        _item: ReviewItem,
+    ) -> None:
+        fake_repo = FakePullRequestRepository(_pr_with_review)
+        fake_reader = FakeCommentReader(
+            [
+                PrComment(
+                    id=CommentId(value="dismiss-comment"),
+                    body=f"dismiss {_item.id}",
+                    created_at=datetime(2025, 1, 1, tzinfo=UTC),
+                )
+            ]
+        )
+        logger = FakeLogger()
+        service = ProcessIssueCommandsService(
+            pr_repository=fake_repo,
+            comment_reader=fake_reader,
+            comment_publisher=FakeCommentPublisher(
+                RuntimeError("publisher offline")
+            ),
+            issue_command_parser=IssueCommandParser(),
+            command_bus=InMemoryCommandBus(),
+            logger=logger,
+        )
+
+        service.execute(self._request(_pr_id))
+
+        assert logger.calls == [
+            (
+                "err",
+                "Failed to publish command response for "
+                "owner/repo#42: publisher offline",
+            )
+        ]

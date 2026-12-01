@@ -1,3 +1,5 @@
+from tests.fakes.fake_logger import FakeLogger
+
 from ._helpers import *
 
 
@@ -46,16 +48,15 @@ class TestReviewVerdict:
         publisher = FakeReviewPublisher()
         ctx_factory = FakeReviewContextFactory()
 
-        service = ReviewPullRequestService(
+        service = ReviewPullRequestService(ReviewPullRequestDependencies(
             pr_repository=FakePullRequestRepository(),
             changeset_fetcher=fetcher,
             review_context_factory=ctx_factory,
             llm_review=llm_stub,
             review_publisher=publisher,
-        )
-        service.execute(ReviewPullRequestCommand(
-            pr_id=pr_id, head_sha=head_sha, title="Add deploy script",
+            logger=FakeLogger(),
         ))
+        service.execute(_request(pr_id=pr_id, head_sha=head_sha, title="Add deploy script"))
 
         assert len(publisher.publish_calls) == 1
         published: CodeReview = publisher.publish_calls[0][1]
@@ -96,16 +97,15 @@ class TestReviewVerdict:
         publisher = FakeReviewPublisher()
         ctx_factory = FakeReviewContextFactory()
 
-        service = ReviewPullRequestService(
+        service = ReviewPullRequestService(ReviewPullRequestDependencies(
             pr_repository=FakePullRequestRepository(),
             changeset_fetcher=fetcher,
             review_context_factory=ctx_factory,
             llm_review=llm_stub,
             review_publisher=publisher,
-        )
-        service.execute(ReviewPullRequestCommand(
-            pr_id=pr_id, head_sha=head_sha, title="Add deploy script",
+            logger=FakeLogger(),
         ))
+        service.execute(_request(pr_id=pr_id, head_sha=head_sha, title="Add deploy script"))
 
         assert len(publisher.publish_calls) == 1
         published: CodeReview = publisher.publish_calls[0][1]
@@ -140,16 +140,15 @@ class TestReviewVerdict:
         )
         ctx_factory = FakeReviewContextFactory(prompt=expected_prompt)
 
-        service = ReviewPullRequestService(
+        service = ReviewPullRequestService(ReviewPullRequestDependencies(
             pr_repository=FakePullRequestRepository(),
             changeset_fetcher=fetcher,
             review_context_factory=ctx_factory,
             llm_review=llm_stub,
             review_publisher=publisher,
-        )
-        service.execute(ReviewPullRequestCommand(
-            pr_id=pr_id, head_sha=head_sha, title="Test prompt",
+            logger=FakeLogger(),
         ))
+        service.execute(_request(pr_id=pr_id, head_sha=head_sha, title="Test prompt"))
 
         assert len(llm_stub.review_prompt_calls) == 1
         prompt_sent: ComposedPrompt = llm_stub.review_prompt_calls[0]
@@ -178,16 +177,15 @@ class TestReviewVerdict:
         )
         llm_stub1 = FakeLlmReview(approved_review)
 
-        service1 = ReviewPullRequestService(
+        service1 = ReviewPullRequestService(ReviewPullRequestDependencies(
             pr_repository=FakePullRequestRepository(),
             changeset_fetcher=fetcher,
             review_context_factory=ctx_factory,
             llm_review=llm_stub1,
             review_publisher=publisher1,
-        )
-        service1.execute(ReviewPullRequestCommand(
-            pr_id=pr_id, head_sha=head_sha, title="info only",
+            logger=FakeLogger(),
         ))
+        service1.execute(_request(pr_id=pr_id, head_sha=head_sha, title="info only"))
         published1: CodeReview = publisher1.publish_calls[0][1]
         assert published1.verdict == ReviewVerdict.APPROVED
 
@@ -201,16 +199,15 @@ class TestReviewVerdict:
         )
         llm_stub2 = FakeLlmReview(cr_review)
 
-        service2 = ReviewPullRequestService(
+        service2 = ReviewPullRequestService(ReviewPullRequestDependencies(
             pr_repository=FakePullRequestRepository(),
             changeset_fetcher=fetcher,
             review_context_factory=ctx_factory,
             llm_review=llm_stub2,
             review_publisher=publisher2,
-        )
-        service2.execute(ReviewPullRequestCommand(
-            pr_id=pr_id, head_sha=head_sha, title="critical",
+            logger=FakeLogger(),
         ))
+        service2.execute(_request(pr_id=pr_id, head_sha=head_sha, title="critical"))
         published2 = publisher2.publish_calls[0][1]
         assert published2.verdict == ReviewVerdict.CHANGES_REQUESTED
 
@@ -252,14 +249,15 @@ class TestReviewVerdict:
         publisher = FakeReviewPublisher()
         ctx_factory = FakeReviewContextFactory()
 
-        service = ReviewPullRequestService(
+        service = ReviewPullRequestService(ReviewPullRequestDependencies(
             pr_repository=FakePullRequestRepository(),
             changeset_fetcher=fetcher,
             review_context_factory=ctx_factory,
             llm_review=llm_stub,
             review_publisher=publisher,
-        )
-        service.execute(ReviewPullRequestCommand(
+            logger=FakeLogger(),
+        ))
+        service.execute(_request(
             pr_id=pr_id_fixture, head_sha=head_sha_fixture, title="Review",
         ))
 
@@ -306,14 +304,15 @@ class TestReviewVerdict:
         publisher = FakeReviewPublisher()
         ctx_factory = FakeReviewContextFactory()
 
-        service = ReviewPullRequestService(
+        service = ReviewPullRequestService(ReviewPullRequestDependencies(
             pr_repository=FakePullRequestRepository(),
             changeset_fetcher=fetcher,
             review_context_factory=ctx_factory,
             llm_review=llm_stub,
             review_publisher=publisher,
-        )
-        service.execute(ReviewPullRequestCommand(
+            logger=FakeLogger(),
+        ))
+        service.execute(_request(
             pr_id=pr_id_fixture, head_sha=head_sha_fixture, title="Review",
         ))
 

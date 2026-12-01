@@ -1,0 +1,236 @@
+"""Full-review retry and sufficiency feedback orchestration."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any
+
+from pr_auto_reviewer.application.services.pr_identifier_service import (
+    PRIdentifierService,
+)
+from pr_auto_reviewer.domain.exceptions.llm_unavailable_error import (
+    LlmUnavailableError,
+)
+from pr_auto_reviewer.domain.exceptions.max_turns_exceeded_error import (
+    MaxTurnsExceededError,
+)
+from pr_auto_reviewer.domain.exceptions.review_verdict_error import ReviewVerdictError
+from pr_auto_reviewer.domain.messages.commands.run_multi_phase_review_command import (
+    RunMultiPhaseReviewCommand,
+)
+from pr_auto_reviewer.domain.value_objects.code_review import CodeReview
+from pr_auto_reviewer.domain.value_objects.conversation_prompt import (
+    ConversationPrompt,
+)
+from pr_auto_reviewer.domain.value_objects.review_execution_context import (
+    ReviewExecutionContext,
+)
+
+from .multi_phase_review_dependencies import MultiPhaseReviewDependencies
+from .phase_run_outcome import _PhaseRunOutcome
+
+PhaseCallback = Callable[
+    [Any, ReviewExecutionContext, str], _PhaseRunOutcome
+]
+
+class ReviewAttemptRunner:
+    """Run full attempts and bounded source-grounded re-examinations."""
+
+    def __init__(self, dependencies: MultiPhaseReviewDependencies) -> None:
+        self._dependencies = dependencies
+
+    def run(
+        self,
+        command: RunMultiPhaseReviewCommand,
+        phase_callback: PhaseCallback,
+    ) -> CodeReview:
+        """Execute a review, retrying only when evidence was discarded."""
+        return self._run_full_attempts(command, phase_callback)
+
+    def _run_full_attempts(
+        self,
+        command: RunMultiPhaseReviewCommand,
+        callback: PhaseCallback,
+    ) -> CodeReview:
+        """Run bounded complete sequences, preserving LLM failure semantics."""
+        context = self._context(command)
+        last_failure: Exception | None = None
+        for attempt in range(max(1, self._dependencies.max_retries)):
+            outcome, failure = self._full_attempt(command, context, callback, attempt)
+            if failure is not None:
+                last_failure = failure
+                continue
+            result = self._full_result(command, outcome, callback)
+            if result is not None:
+                return result
+        raise ReviewVerdictError(
+            "All full-review attempts exhausted without a validated review result."
+        ) from last_failure
+
+
+    def _full_result(
+        self,
+        command: RunMultiPhaseReviewCommand,
+        outcome: _PhaseRunOutcome | None,
+        callback: PhaseCallback,
+    ) -> CodeReview | None:
+        if outcome is None:
+            return None
+        if not outcome.requires_feedback:
+            return outcome.review
+        return self._run_feedback(command, outcome, callback)
+
+    def _full_attempt(
+        self,
+        command: RunMultiPhaseReviewCommand,
+        context: ReviewExecutionContext,
+        callback: PhaseCallback,
+        attempt: int,
+    ) -> tuple[_PhaseRunOutcome | None, Exception | None]:
+        try:
+            return callback(command.plan, context, ""), None
+        except LlmUnavailableError as exc:
+            if not isinstance(exc, MaxTurnsExceededError):
+                raise
+            self._dependencies.logger.warning(
+                f"Full-review attempt {attempt + 1}/{self._dependencies.max_retries} "
+                "exceeded max turns"
+            )
+            return None, exc
+
+
+    def _run_feedback(
+        self,
+        command: RunMultiPhaseReviewCommand,
+        initial: _PhaseRunOutcome,
+        callback: PhaseCallback,
+    ) -> CodeReview:
+        """Re-examine every rejected candidate without inventing findings."""
+        best = initial
+        evidence: list[dict[str, Any]] = []
+        last_failure: Exception | None = None
+        for attempt in range(max(1, self._dependencies.max_tries)):
+            feedback = self._feedback_context(best, attempt + 1, evidence)
+            outcome, failure = self._feedback_attempt(command, callback, feedback)
+            if failure is not None:
+                last_failure = failure
+                continue
+            best, completed = self._process_feedback(
+                outcome, best, attempt + 1, evidence
+            )
+            if completed is not None:
+                return completed
+        raise ReviewVerdictError(
+            "Review remained inconclusive after "
+            f"{self._dependencies.max_tries} attempts; no genuine verdict is available."
+        ) from last_failure
+
+    def _process_feedback(
+        self,
+        outcome: _PhaseRunOutcome | None,
+        best: _PhaseRunOutcome,
+        attempt: int,
+        evidence: list[dict[str, Any]],
+    ) -> tuple[_PhaseRunOutcome, CodeReview | None]:
+        if outcome is None:
+            return best, None
+        if not outcome.requires_feedback:
+            return outcome, outcome.review
+        evidence.append(self._attempt_evidence(attempt, outcome))
+        return (outcome if self._is_better(outcome, best) else best), None
+
+    def _feedback_attempt(
+        self,
+        command: RunMultiPhaseReviewCommand,
+        callback: PhaseCallback,
+        feedback: str,
+    ) -> tuple[_PhaseRunOutcome | None, Exception | None]:
+        try:
+            return callback(command.plan, self._context(command), feedback), None
+        except LlmUnavailableError as exc:
+            if not isinstance(exc, MaxTurnsExceededError):
+                raise
+            self._dependencies.logger.warning(
+                "Feedback review attempt exceeded max turns"
+            )
+            return None, exc
+
+    def _context(self, command: RunMultiPhaseReviewCommand) -> ReviewExecutionContext:
+        """Build the immutable context shared by every attempt."""
+        identifier = PRIdentifierService.derive(command.repo_path)
+        return self._dependencies.context_for(command, identifier)
+
+    def _feedback_context(
+        self,
+        outcome: _PhaseRunOutcome,
+        attempt: int,
+        evidence: list[dict[str, Any]],
+    ) -> str:
+        """Describe loss counts and require evidence re-examination."""
+        explanation = outcome.review.summary or outcome.review.reason
+        escalation = (
+            "Re-examine the source evidence for every reported candidate. "
+            "Do not target a number of findings or invent an issue."
+        )
+        renderer = self._dependencies.prompt_renderer
+        if renderer is not None:
+            return renderer.render(
+                ConversationPrompt.FEEDBACK,
+                {
+                    "round_number": attempt,
+                    "escalation": escalation,
+                    "previous_verdict": str(outcome.review.verdict),
+                    "previous_explanation": explanation or "no explanation provided",
+                    "attempts": evidence,
+                    "reported_count": outcome.reported_count,
+                    "invalid_count": outcome.sufficiency.invalid_count,
+                    "refuted_count": outcome.sufficiency.refuted_count,
+                    "coverage_gap_count": outcome.sufficiency.coverage_gap_count,
+                    "accepted_count": outcome.sufficiency.accepted_count,
+                },
+            ).content
+        return (
+            f"## Review Re-Examination — Attempt #{attempt}\n\n"
+            f"Reported: {outcome.reported_count}; invalid: "
+            f"{outcome.sufficiency.invalid_count}; refuted: "
+            f"{outcome.sufficiency.refuted_count}; coverage gaps: "
+            f"{outcome.sufficiency.coverage_gap_count}; accepted: "
+            f"{outcome.sufficiency.accepted_count}.\n\n"
+            f"{escalation}\n\n"
+            f"Previous verdict: {outcome.review.verdict} — "
+            f"{explanation or 'no explanation provided'}\n"
+            "Finding nothing again is a valid outcome — explain why the change "
+            "is correct."
+        )
+
+    @staticmethod
+    def _attempt_evidence(
+        attempt: int, outcome: _PhaseRunOutcome
+    ) -> dict[str, Any]:
+        """Record one bounded attempt for the next grounded prompt."""
+        review = outcome.review
+        return {
+            "attempt": attempt,
+            "reported": outcome.reported_count,
+            "invalid": outcome.sufficiency.invalid_count,
+            "refuted": outcome.sufficiency.refuted_count,
+            "coverage_gaps": outcome.sufficiency.coverage_gap_count,
+            "survived": len(review.items),
+            "verdict": review.verdict.value,
+            "explanation": review.summary or review.reason or "no explanation provided",
+        }
+
+    @staticmethod
+    def _is_better(candidate: _PhaseRunOutcome, current: _PhaseRunOutcome) -> bool:
+        """Prefer accepted evidence, then fewer coverage gaps and explanation."""
+        candidate_count = candidate.sufficiency.accepted_count
+        current_count = current.sufficiency.accepted_count
+        if candidate_count != current_count:
+            return candidate_count > current_count
+        candidate_gaps = candidate.sufficiency.coverage_gap_count
+        current_gaps = current.sufficiency.coverage_gap_count
+        if candidate_gaps != current_gaps:
+            return candidate_gaps < current_gaps
+        candidate_text = candidate.review.summary or candidate.review.reason
+        current_text = current.review.summary or current.review.reason
+        return bool(candidate_text) and len(candidate_text) > len(current_text)

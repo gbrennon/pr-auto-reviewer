@@ -1,4 +1,4 @@
-from pr_auto_reviewer.application.dtos.list_allowed_repositories_request import (
+from pr_auto_reviewer.application.dtos.requests.list_allowed_repositories_request import (
     ListAllowedRepositoriesRequest,
 )
 from pr_auto_reviewer.application.ports.outbound.repository_allow_list_entries_port import (

@@ -1,12 +1,12 @@
 from pathlib import Path
 from unittest.mock import MagicMock
 
-from pr_auto_reviewer.application.services.agent_conversation_service import (
-    AgentConversationService,
-)
 from pr_auto_reviewer.domain.value_objects.phase_result import PhaseResult
 from pr_auto_reviewer.domain.value_objects.turn_kind import TurnKind
 from pr_auto_reviewer.domain.value_objects.turn_parse_result import TurnParseResult
+from tests.fakes import FakeConversationPromptRenderer
+
+from ._helpers import _agent_service
 
 
 class TestCitationGrounding:
@@ -16,8 +16,9 @@ class TestCitationGrounding:
     def _result_with_citations(
         metadata: dict, repo_path: Path,
     ) -> PhaseResult:
-        service = AgentConversationService(
+        service = _agent_service(
             chat_port=MagicMock(), command_bus=MagicMock(), max_turns=10,
+            prompt_renderer=FakeConversationPromptRenderer(),
         )
         parsed = TurnParseResult(
             kind=TurnKind.VERDICT, raw_items=[], metadata=metadata,

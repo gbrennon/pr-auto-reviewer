@@ -8,7 +8,7 @@ from textual.containers import Vertical
 from textual.events import Key
 from textual.widgets import Footer, Header, Label, Static
 
-from pr_auto_reviewer.application.dtos.daemon_status_snapshot import (
+from pr_auto_reviewer.application.dtos.responses.daemon_status_snapshot import (
     DaemonStatusSnapshot,
 )
 from pr_auto_reviewer.domain.value_objects.daemon_state import DaemonState

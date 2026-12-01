@@ -4,8 +4,8 @@ from pr_auto_reviewer.domain.entities.issue import Issue
 from pr_auto_reviewer.domain.entities.review_item import ReviewItem
 from pr_auto_reviewer.domain.messages.messages import (
     dismissed_items_message,
-    issues_created_message,
     issue_creation_failed_message,
+    issues_created_message,
     rejected_command_items_message,
 )
 from pr_auto_reviewer.domain.value_objects.issue_category import IssueCategory
