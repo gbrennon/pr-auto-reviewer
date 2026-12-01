@@ -1,0 +1,60 @@
+"""Mechanical filtering for synthetic review findings."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from pr_auto_reviewer.application.services.snippet_matcher import SnippetMatcher
+from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.ports.logger_port import LoggerPort
+
+
+class SyntheticFindingFilter:
+    """Drop no-op fixes and snippets absent from readable cited files."""
+
+    def __init__(self, logger: LoggerPort) -> None:
+        self._snippet_matcher = SnippetMatcher()
+        self._logger = logger
+    def filter(self, items: list[ReviewItem], repo_path: Path) -> list[ReviewItem]:
+        """Return findings that pass the mechanical synthetic-finding gates."""
+        survivors: list[ReviewItem] = []
+        for item in items:
+            if self._is_noop(item):
+                self._logger.debug(
+                    f"S4 no-op gate: dropping finding {item.id} — "
+                    "current_code == suggested_fix"
+                )
+                continue
+            if self._snippet_is_absent(item, repo_path):
+                self._logger.debug(
+                    f"S3 snippet-existence gate: dropping finding {item.id} — "
+                    f"current_code not found in {item.file_path}"
+                )
+                continue
+            survivors.append(item)
+        self._log_dropped(len(items), len(survivors))
+        return survivors
+
+    def _is_noop(self, item: ReviewItem) -> bool:
+        """Return whether the suggested fix repeats the current code."""
+        current = item.current_code.strip()
+        return bool(current and current == item.suggested_fix.strip())
+
+    def _snippet_is_absent(self, item: ReviewItem, repo_path: Path) -> bool:
+        """Return whether a cited, readable file lacks the finding snippet."""
+        current = item.current_code.strip()
+        if not item.file_path or not current:
+            return False
+        full_path = repo_path / item.file_path
+        return full_path.exists() and not self._snippet_matcher.matches(
+            current, full_path
+        )
+
+    def _log_dropped(self, total: int, survivors: int) -> None:
+        """Log the number of mechanically rejected findings."""
+        dropped = total - survivors
+        if dropped:
+            self._logger.info(
+                f"Synthetic-finding filter dropped {dropped}/{total} items "
+                "before LLM verification"
+            )

@@ -5,6 +5,7 @@ from typing import Protocol
 from ....domain.entities.issue import Issue
 from ....domain.value_objects.pull_request_id import PullRequestId
 
+
 class IssueTrackerPort(Protocol):
     def create(
         self,

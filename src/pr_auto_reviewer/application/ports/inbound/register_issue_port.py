@@ -2,9 +2,11 @@
 
 from typing import Protocol
 
-from pr_auto_reviewer.domain.entities.issue import Issue
-from pr_auto_reviewer.domain.messages.commands.register_issue_command import (
-    RegisterIssueCommand,
+from pr_auto_reviewer.application.dtos.requests.register_issue_request import (
+    RegisterIssueRequest,
+)
+from pr_auto_reviewer.application.dtos.responses.register_issue_response import (
+    RegisterIssueResponse,
 )
 
 
@@ -12,9 +14,10 @@ class RegisterIssuePort(Protocol):
     """Inbound port for registering a single review item as a tracker issue.
 
     Satisfied by any object that implements ``execute`` with a
-    ``RegisterIssueCommand``. The command carries the PR identity and the
+    ``RegisterIssueRequest``. The request carries the PR identity and the
     short issue ID extracted from the triggering comment.
     """
 
-    def execute(self, command: RegisterIssueCommand) -> Issue:
+    def execute(self, request: RegisterIssueRequest) -> RegisterIssueResponse:
+        """Register the requested review item and return primitive issue data."""
         ...

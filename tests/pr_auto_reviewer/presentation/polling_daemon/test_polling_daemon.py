@@ -7,6 +7,15 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from pr_auto_reviewer.application.dtos.requests.process_issue_commands_request import (
+    ProcessIssueCommandsRequest,
+)
+from pr_auto_reviewer.application.dtos.requests.review_pull_request_request import (
+    ReviewPullRequestRequest,
+)
+from pr_auto_reviewer.application.dtos.responses.review_pull_request_response import (
+    ReviewPullRequestResponse,
+)
 from pr_auto_reviewer.application.ports.inbound.process_issue_commands_port import (
     ProcessIssueCommandsPort,
 )
@@ -16,20 +25,14 @@ from pr_auto_reviewer.application.ports.inbound.review_pull_request_port import 
 from pr_auto_reviewer.application.ports.outbound.pull_request_repository_port import (
     PullRequestRepositoryPort,
 )
+from pr_auto_reviewer.domain.entities.pull_request import PullRequest
 from pr_auto_reviewer.domain.exceptions.repository_fetch_error import (
     RepositoryFetchError,
 )
-from pr_auto_reviewer.domain.entities.pull_request import PullRequest
-from pr_auto_reviewer.domain.messages.commands.process_issue_commands_command import (
-    ProcessIssueCommandsCommand,
-)
-from pr_auto_reviewer.domain.messages.commands.review_pull_request_command import (
-    ReviewPullRequestCommand,
-)
 from pr_auto_reviewer.domain.value_objects.commit_sha import CommitSha
 from pr_auto_reviewer.domain.value_objects.pull_request_id import PullRequestId
-from pr_auto_reviewer.domain.value_objects.review_execution_result import (
-    ReviewExecutionResult,
+from pr_auto_reviewer.infrastructure.client.remote_host_backoff import (
+    RemoteHostBackoff,
 )
 from pr_auto_reviewer.presentation.polling_daemon import (
     PollingDaemon,
@@ -42,19 +45,16 @@ from pr_auto_reviewer.presentation.ports import (
     RepoListerPort,
 )
 from tests.fakes.fake_notifier import FakeNotifier
-from pr_auto_reviewer.infrastructure.client.remote_host_backoff import (
-    RemoteHostBackoff,
-)
 
 
 class RecordingCommandService(ProcessIssueCommandsPort):
     """Records command scans dispatched by the daemon."""
 
     def __init__(self) -> None:
-        self.commands: list[ProcessIssueCommandsCommand] = []
+        self.commands: list[ProcessIssueCommandsRequest] = []
 
-    def execute(self, command: ProcessIssueCommandsCommand) -> None:
-        self.commands.append(command)
+    def execute(self, request: ProcessIssueCommandsRequest) -> None:
+        self.commands.append(request)
 
 
 class PullRequestRepositoryFake(PullRequestRepositoryPort):
@@ -114,13 +114,13 @@ class MockPrLister(PrListerPort):
 
 class RecordingReviewService(ReviewPullRequestPort):
     def __init__(self) -> None:
-        self.executed_commands: list[ReviewPullRequestCommand] = []
+        self.executed_requests: list[ReviewPullRequestRequest] = []
 
     def execute(
-        self, command: ReviewPullRequestCommand,
-    ) -> ReviewExecutionResult:
-        self.executed_commands.append(command)
-        return ReviewExecutionResult(reviewed=True, duration_seconds=1.0)
+        self, request: ReviewPullRequestRequest,
+    ) -> ReviewPullRequestResponse:
+        self.executed_requests.append(request)
+        return ReviewPullRequestResponse(reviewed=True, duration_seconds=1.0)
 
 class PerRepoPrLister(PrListerPort):
     def list_open(self, repository: str) -> list[OpenPullRequest]:
@@ -227,7 +227,7 @@ class TestPollingDaemon:
     def test_does_not_notify_success_when_review_is_skipped(
         self, config: PollingDaemonConfig, mock_review_service: MagicMock
     ) -> None:
-        mock_review_service.execute.return_value = ReviewExecutionResult(
+        mock_review_service.execute.return_value = ReviewPullRequestResponse(
             reviewed=False,
             duration_seconds=None,
         )
@@ -252,7 +252,7 @@ class TestPollingDaemon:
     def test_notifies_success_after_review_completion(
         self, config: PollingDaemonConfig, mock_review_service: MagicMock
     ) -> None:
-        mock_review_service.execute.return_value = ReviewExecutionResult(
+        mock_review_service.execute.return_value = ReviewPullRequestResponse(
             reviewed=True,
             duration_seconds=134.0,
         )
@@ -306,7 +306,10 @@ class TestPollingDaemon:
 
         daemon.start()
 
-        assert [command.pr_id for command in command_service.commands] == [pr_id]
+        assert [
+            (request.repository, request.pull_request_number)
+            for request in command_service.commands
+        ] == [(pr_id.repository, pr_id.number)]
 
     def test_does_not_repeat_command_scan_until_pr_activity_changes(
         self, config: PollingDaemonConfig, mock_review_service: MagicMock
@@ -534,7 +537,7 @@ class TestPollingDaemon:
         mock_review_service.execute.assert_called_once()
         dispatched = mock_review_service.execute.call_args[0][0]
         assert dispatched.force is True
-        assert dispatched.pr_id.number == 1
+        assert dispatched.pull_request_number == 1
 
 
     def test_force_pr_mismatched_does_not_set_force(
@@ -777,7 +780,7 @@ class TestPollingDaemon:
 
         mock_review_service.execute.assert_called_once()
         dispatched = mock_review_service.execute.call_args.args[0]
-        assert dispatched.head_sha == new_sha
+        assert dispatched.head_sha == new_sha.value
 
     def test_failed_llm_cycle_does_not_mark_repository_seen(
         self, config: PollingDaemonConfig, mock_review_service: MagicMock
@@ -967,7 +970,7 @@ class TestPollingDaemon:
 
         assert mock_review_service.execute.call_count == 2
         handled_numbers = [
-            c.args[0].pr_id.number for c in mock_review_service.execute.call_args_list
+            c.args[0].pull_request_number for c in mock_review_service.execute.call_args_list
         ]
         assert handled_numbers == [1, 2]
 
@@ -1083,8 +1086,8 @@ class TestPollingDaemon:
 
         assert repo_lister.list_calls == 0
         assert [
-            command.pr_id.repository
-            for command in review_service.executed_commands
+            request.repository
+            for request in review_service.executed_requests
         ] == ["owner/allowed"]
 
     def test_reviews_only_allowed_repositories(self) -> None:
@@ -1108,8 +1111,8 @@ class TestPollingDaemon:
         daemon.start()
 
         reviewed_repositories = [
-            command.pr_id.repository
-            for command in review_service.executed_commands
+            request.repository
+            for request in review_service.executed_requests
         ]
         assert reviewed_repositories == ["owner/allowed"]
 
@@ -1201,8 +1204,8 @@ class TestPollingDaemon:
         daemon.start()
 
         reviewed_repositories = sorted(
-            command.pr_id.repository
-            for command in review_service.executed_commands
+            request.repository
+            for request in review_service.executed_requests
         )
         assert reviewed_repositories == ["owner/allowed", "owner/other"]
 
@@ -1227,7 +1230,7 @@ class TestPollingDaemon:
         daemon.start()
 
         reviewed_repositories = [
-            command.pr_id.repository
-            for command in review_service.executed_commands
+            request.repository
+            for request in review_service.executed_requests
         ]
         assert reviewed_repositories == ["github:owner/app"]

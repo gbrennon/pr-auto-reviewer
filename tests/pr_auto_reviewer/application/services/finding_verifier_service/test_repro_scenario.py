@@ -55,11 +55,15 @@ class TestReproScenario:
         def tool_factory(repo_path, changed_files, base_sha):
             return ExplorationToolService(str(repo_path), changed_files, base_sha)
 
-        verifier = FindingVerifierService(
-            mock_chat_port, "verify {findings}", tool_factory
-        )
+        verifier = FindingVerifierService(FindingVerifierDependencies(
+            chat_port=mock_chat_port,
+            verify_prompt="verify {findings}",
+            tool_factory=tool_factory,
+            prompt_renderer=FakeConversationPromptRenderer(),
+            logger=FakeLogger(),
+        ))
 
-        result = verifier.execute(
+        result = _execute(verifier,
             VerifyFindingsCommand(
                 items=[item],
                 repo_path=tmp_path,

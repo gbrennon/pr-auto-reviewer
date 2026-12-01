@@ -15,6 +15,9 @@ from pr_auto_reviewer.application.ports.outbound.agent_chat_port import (
 from pr_auto_reviewer.application.ports.outbound.llm_review_port import (
     LlmReviewPort,
 )
+from pr_auto_reviewer.application.services.run_multi_phase_review_dto_mapper import (
+    RunMultiPhaseReviewDtoMapper,
+)
 from pr_auto_reviewer.domain.fragments.entities.composed_prompt import (
     ComposedPrompt,
 )
@@ -50,6 +53,7 @@ class LlmAgentAdapter(LlmReviewPort):
         """Initialize the adapter with chat client, orchestrator, and plan."""
         self._chat_client = chat_client
         self._orchestrator = orchestrator
+        self._mapper = RunMultiPhaseReviewDtoMapper()
         self._plan = plan
         self._model = model
         self._diff_analyzer = diff_analyzer or DiffAnalyzer()
@@ -73,15 +77,18 @@ class LlmAgentAdapter(LlmReviewPort):
             )
 
         changed_files = self._extract_file_listing(prompt.content)
-        return self._orchestrator.execute(
-            RunMultiPhaseReviewCommand(
-                plan=self._plan,
-                repo_path=Path(repo_path.strip()),
-                changed_files=changed_files,
-                model=self._resolve_model(),
-                review_session=datetime.now(UTC).strftime("%Y%m%d_%H%M%S"),
+        response = self._orchestrator.execute(
+            self._mapper.to_request(
+                RunMultiPhaseReviewCommand(
+                    plan=self._plan,
+                    repo_path=Path(repo_path.strip()),
+                    changed_files=changed_files,
+                    model=self._resolve_model(),
+                    review_session=datetime.now(UTC).strftime("%Y%m%d_%H%M%S"),
+                )
             )
         )
+        return self._mapper.to_review(response)
 
     def _model_from_attribute(self, attr_name: str) -> str:
         """Extract non-empty string model attribute from chat client."""

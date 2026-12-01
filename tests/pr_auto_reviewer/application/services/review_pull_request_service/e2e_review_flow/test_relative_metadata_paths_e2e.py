@@ -3,6 +3,9 @@ from typing import Any
 
 import pytest
 
+from pr_auto_reviewer.application.dtos.requests.review_pull_request_request import (
+    ReviewPullRequestRequest,
+)
 from pr_auto_reviewer.application.ports.outbound.changeset_fetcher_port import (
     ChangesetFetcherPort,
 )
@@ -17,9 +20,11 @@ from pr_auto_reviewer.application.ports.outbound.review_publisher_port import (
     ReviewPublisherPort,
 )
 from pr_auto_reviewer.application.services.multi_phase_review_orchestrator_service import (
+    MultiPhaseReviewDependencies,
     MultiPhaseReviewOrchestratorService,
 )
 from pr_auto_reviewer.application.services.review_pull_request_service import (
+    ReviewPullRequestDependencies,
     ReviewPullRequestService,
 )
 from pr_auto_reviewer.domain.entities.pull_request import PullRequest
@@ -30,9 +35,6 @@ from pr_auto_reviewer.domain.messages.commands.run_agent_conversation_command im
 from pr_auto_reviewer.domain.messages.commands.run_multi_phase_review_command import (
     RunMultiPhaseReviewCommand,
 )
-from pr_auto_reviewer.domain.messages.commands.review_pull_request_command import (
-    ReviewPullRequestCommand,
-)
 from pr_auto_reviewer.domain.value_objects.commit_sha import CommitSha
 from pr_auto_reviewer.domain.value_objects.phase_result import PhaseResult
 from pr_auto_reviewer.domain.value_objects.pull_request_diff import PullRequestDiff
@@ -42,6 +44,10 @@ from pr_auto_reviewer.domain.value_objects.review_plan import ReviewPlan
 from pr_auto_reviewer.infrastructure.command_bus.in_memory_command_bus import (
     InMemoryCommandBus,
 )
+from pr_auto_reviewer.infrastructure.command_bus.run_multi_phase_review_command_adapter import (
+    RunMultiPhaseReviewCommandAdapter,
+)
+from tests.pr_auto_reviewer.application.services.fake_logger import FakeLoggerPort
 
 
 class PhaseResultHandler:
@@ -164,8 +170,11 @@ class TestRelativeMetadataPathsE2E:
             RunAgentConversationCommand: PhaseResultHandler(phase_result),
         })
         orchestrator = MultiPhaseReviewOrchestratorService(
-            command_bus=command_bus,
-            tool_factory=lambda repo_path, changed_files, base_sha: object(),
+            MultiPhaseReviewDependencies(
+                command_bus=command_bus,
+                tool_factory=lambda repo_path, changed_files, base_sha: object(),
+                logger=FakeLoggerPort(),
+            )
         )
         plan = ReviewPlan(
             phases=(ReviewPhase(
@@ -176,21 +185,26 @@ class TestRelativeMetadataPathsE2E:
             methodology="m",
             suggestions_phase_id="architect",
         )
-        command_bus.register(RunMultiPhaseReviewCommand, orchestrator.execute)
+        command_bus.register(
+            RunMultiPhaseReviewCommand,
+            RunMultiPhaseReviewCommandAdapter(orchestrator).execute,
+        )
         publisher = ReviewPublisherFake()
-        service = ReviewPullRequestService(
+        service = ReviewPullRequestService(ReviewPullRequestDependencies(
             pr_repository=PullRequestRepositoryFake(),
             changeset_fetcher=ChangesetFetcherFake(diff),
             review_context_factory=ReviewContextFactoryFake(),
             llm_review=LlmReviewFake(),
             review_publisher=publisher,
+            logger=FakeLoggerPort(),
             command_bus=command_bus,
             plan=plan,
-        )
+        ))
 
-        service.execute(ReviewPullRequestCommand(
-            pr_id=pr_id,
-            head_sha=head_sha,
+        service.execute(ReviewPullRequestRequest(
+            repository=pr_id.repository,
+            pull_request_number=pr_id.number,
+            head_sha=head_sha.value,
             title="Review path output",
         ))
 

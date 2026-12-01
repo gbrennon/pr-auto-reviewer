@@ -1,6 +1,12 @@
 import logging
 from pathlib import Path
 
+from pr_auto_reviewer.application.dtos.requests.show_status_request import (
+    ShowStatusRequest,
+)
+from pr_auto_reviewer.application.dtos.responses.daemon_status_snapshot import (
+    DaemonStatusSnapshot,
+)
 from pr_auto_reviewer.application.ports.outbound.git_credential_provider_port import (
     GitCredentialProviderPort,
 )
@@ -16,10 +22,10 @@ from pr_auto_reviewer.application.services.list_allowed_repositories_service imp
 from pr_auto_reviewer.application.services.register_issue_service import (
     RegisterIssueService,
 )
-from pr_auto_reviewer.application.dtos.daemon_status_snapshot import (
-    DaemonStatusSnapshot,
+from pr_auto_reviewer.application.services.review_pull_request_service import (
+    ReviewPullRequestDependencies,
+    ReviewPullRequestService,
 )
-from pr_auto_reviewer.application.dtos.show_status_request import ShowStatusRequest
 from pr_auto_reviewer.application.services.show_status_service import (
     ShowStatusService,
 )
@@ -41,6 +47,9 @@ from pr_auto_reviewer.infrastructure.client.api_access_capability_state import (
 from pr_auto_reviewer.infrastructure.client.api_access_capability_store import (
     ApiAccessCapabilityStore,
 )
+from pr_auto_reviewer.infrastructure.command_bus.register_issue_command_adapter import (
+    RegisterIssueCommandAdapter,
+)
 from pr_auto_reviewer.infrastructure.config.app_paths import AppPaths
 from pr_auto_reviewer.infrastructure.config.config import ConfigLoader
 from pr_auto_reviewer.infrastructure.config.repository_allow_list_entries import (
@@ -49,15 +58,20 @@ from pr_auto_reviewer.infrastructure.config.repository_allow_list_entries import
 from pr_auto_reviewer.infrastructure.config.sha_config_reloader import (
     ShaConfigReloader,
 )
+from pr_auto_reviewer.infrastructure.container.conversation_prompt_renderer_adapter import (
+    ConversationPromptRendererAdapter,
+)
 from pr_auto_reviewer.infrastructure.git_credentials import (
     InteractiveGitCredentialPrompter,
 )
 from pr_auto_reviewer.infrastructure.git_platform.git_provider import GitProvider
-from pr_auto_reviewer.infrastructure.process_liveness import SystemProcessLiveness
-from pr_auto_reviewer.presentation.status_text_formatter import StatusTextFormatter
 from pr_auto_reviewer.infrastructure.persistence.json_daemon_runtime_state_store import (
     JsonDaemonRuntimeStateStore,
 )
+from pr_auto_reviewer.infrastructure.process_liveness import SystemProcessLiveness
+from pr_auto_reviewer.infrastructure.python_logger_adapter import NOTICE_LEVEL
+from pr_auto_reviewer.presentation.status_snapshot_mapper import StatusSnapshotMapper
+from pr_auto_reviewer.presentation.status_text_formatter import StatusTextFormatter
 
 from ._shared import (
     CliRunner,
@@ -70,7 +84,6 @@ from ._shared import (
     ProcessIssueCommandsService,
     RepoUpdateTracker,
     ReviewItemParser,
-    ReviewPullRequestService,
     load_config,
 )
 from .application_components import ApplicationComponents
@@ -175,7 +188,7 @@ class CompositionRoot:
     def status_snapshot(self) -> DaemonStatusSnapshot:
         """Return structured runtime telemetry from the daemon status store."""
         response = self._status_service().execute(ShowStatusRequest())
-        return response.snapshot
+        return StatusSnapshotMapper().from_payload(response.snapshot)
 
     def show_status(self) -> str:
         """Render runtime telemetry as presentation-layer text."""
@@ -183,7 +196,7 @@ class CompositionRoot:
 
 
     def _setup_logging(self, debug: bool) -> None:
-        log_level = logging.DEBUG if debug else logging.INFO
+        log_level = logging.DEBUG if debug else NOTICE_LEVEL
         logging.basicConfig(
             level=log_level,
             format="%(asctime)s %(levelname)s %(name)s %(message)s",
@@ -228,19 +241,26 @@ class CompositionRoot:
         preparer = IssueContentPreparerService(
             chat_port=c.chat_client,
             issue_body_builder=IssueBodyBuilder(),
+            prompt_renderer=ConversationPromptRendererAdapter(),
+            logger=c.logger_port,
         )
         register_svc = RegisterIssueService(
             pr_repository=c.pr_repository,
             issue_content_preparer=preparer,
             issue_tracker=c.issue_tracker,
+            logger=c.logger_port,
         )
-        c.command_bus.register(RegisterIssueCommand, register_svc.execute)
+        c.command_bus.register(
+            RegisterIssueCommand,
+            RegisterIssueCommandAdapter(register_svc).execute,
+        )
         return ProcessIssueCommandsService(
             pr_repository=c.pr_repository,
             comment_reader=c.comment_reader,
             comment_publisher=c.comment_publisher,
             issue_command_parser=IssueCommandParser(),
             command_bus=c.command_bus,
+            logger=c.logger_port,
         )
 
     def _wire_components(self) -> ApplicationComponents:
@@ -251,15 +271,18 @@ class CompositionRoot:
             else c.notifier
         )
         review_service = ReviewPullRequestService(
-            pr_repository=c.pr_repository,
-            changeset_fetcher=c.changeset_fetcher,
-            review_context_factory=c.review_context_factory,
-            llm_review=c.llm_review,
-            review_publisher=c.review_publisher,
-            token_verifier=c.token_verifier,
-            command_bus=c.command_bus,
-            conversation_logger=c.conversation_logger,
-            plan=c.review_plan,
+            ReviewPullRequestDependencies(
+                pr_repository=c.pr_repository,
+                changeset_fetcher=c.changeset_fetcher,
+                review_context_factory=c.review_context_factory,
+                llm_review=c.llm_review,
+                review_publisher=c.review_publisher,
+                logger=c.logger_port,
+                token_verifier=c.token_verifier,
+                command_bus=c.command_bus,
+                conversation_logger=c.conversation_logger,
+                plan=c.review_plan,
+            )
         )
         process_commands_service = self._wire_issue_services()
         item_parser = ReviewItemParser()

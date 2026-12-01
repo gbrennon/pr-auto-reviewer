@@ -9,6 +9,7 @@ from .conversation import Conversation
 from .conversation_decision import ConversationDecision
 from .conversation_guardrails import ConversationGuardrails
 from .conversation_message import ConversationMessage
+from .conversation_prompt import ConversationPrompt
 from .daemon_runtime_status import DaemonRuntimeStatus
 from .daemon_state import DaemonState
 from .git_credentials import GitCredentials
@@ -25,8 +26,12 @@ from .repository_context import RepositoryContext
 from .review_audit_result import ReviewAuditResult
 from .review_execution_context import ReviewExecutionContext
 from .review_execution_result import ReviewExecutionResult
+from .review_interaction_context import ReviewInteractionContext
 from .review_item_lifecycle import ReviewItemLifecycle
+from .review_item_rejection import ReviewItemRejection
+from .review_item_rejection_kind import ReviewItemRejectionKind
 from .review_item_status import ReviewItemStatus
+from .review_item_sufficiency import ReviewItemSufficiency
 from .review_item_transition import ReviewItemTransition
 from .review_phase import ReviewPhase
 from .review_plan import ReviewPlan
@@ -51,6 +56,7 @@ __all__ = [
     "ConversationDecision",
     "ConversationGuardrails",
     "ConversationMessage",
+    "ConversationPrompt",
     "DaemonRuntimeStatus",
     "DaemonState",
     "GitCredentials",
@@ -67,8 +73,12 @@ __all__ = [
     "ReviewAuditResult",
     "ReviewExecutionContext",
     "ReviewExecutionResult",
+    "ReviewInteractionContext",
     "ReviewItemLifecycle",
+    "ReviewItemRejection",
+    "ReviewItemRejectionKind",
     "ReviewItemStatus",
+    "ReviewItemSufficiency",
     "ReviewItemTransition",
     "ReviewPhase",
     "ReviewPlan",

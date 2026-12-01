@@ -3,37 +3,46 @@
 from __future__ import annotations
 
 import json
-import logging
 import re
 from typing import Any
 
+from pr_auto_reviewer.application.dtos.requests.prepare_issue_content_request import (
+    PrepareIssueContentRequest,
+)
+from pr_auto_reviewer.application.dtos.responses.prepare_issue_content_response import (
+    PrepareIssueContentResponse,
+)
 from pr_auto_reviewer.application.ports.inbound.prepare_issue_content_port import (
     PrepareIssueContentPort,
 )
 from pr_auto_reviewer.application.ports.outbound.agent_chat_port import (
     AgentChatPort,
 )
+from pr_auto_reviewer.application.ports.outbound.conversation_prompt_renderer_port import (
+    ConversationPromptRendererPort,
+)
+from pr_auto_reviewer.application.ports.outbound.issue_content_preparation_port import (
+    IssueContentPreparationPort,
+)
 from pr_auto_reviewer.application.serializers.issue_body_builder import (
     IssueBodyBuilder,
 )
 from pr_auto_reviewer.domain.entities.review_item import ReviewItem
-from pr_auto_reviewer.domain.messages.commands.prepare_issue_content_command import (
-    PrepareIssueContentCommand,
+from pr_auto_reviewer.domain.ports.logger_port import LoggerPort
+from pr_auto_reviewer.domain.value_objects.conversation_message import (
+    ConversationMessage,
+)
+from pr_auto_reviewer.domain.value_objects.conversation_prompt import (
+    ConversationPrompt,
 )
 from pr_auto_reviewer.domain.value_objects.conversation_purpose import (
     ConversationPurpose,
 )
 from pr_auto_reviewer.domain.value_objects.issue_content import IssueContent
 from pr_auto_reviewer.domain.value_objects.pull_request_id import PullRequestId
-from pr_auto_reviewer.infrastructure.templates.conversation_renderers import (
-    IssueContentSystemRenderer,
-    IssueContentUserRenderer,
-)
-
-logger = logging.getLogger(__name__)
 
 
-class IssueContentPreparerService(PrepareIssueContentPort):
+class IssueContentPreparerService(PrepareIssueContentPort, IssueContentPreparationPort):
     """Prepares structured issue title and body for a review item.
 
     Delegates to a sub-agent conversation to generate an issue title and
@@ -46,47 +55,100 @@ class IssueContentPreparerService(PrepareIssueContentPort):
         self,
         chat_port: AgentChatPort,
         issue_body_builder: IssueBodyBuilder,
+        prompt_renderer: ConversationPromptRendererPort,
+        logger: LoggerPort,
     ) -> None:
         self._chat_port = chat_port
         self._issue_body_builder = issue_body_builder
-        self._system_renderer = IssueContentSystemRenderer()
-        self._user_renderer = IssueContentUserRenderer()
+        self._prompt_renderer = prompt_renderer
+        self._logger = logger
 
-    def execute(self, command: PrepareIssueContentCommand) -> IssueContent:
-        """Prepare tracker issue content for the given command."""
-        pr_id = command.pr_id
-        item = command.item
-        messages = [
-            self._system_renderer.render(),
-            self._user_renderer.render(
-                description=item.description,
-                file_path=item.file_path or "",
-                category=item.category.value,
-                severity=item.severity.value,
-                pr_identifier=str(pr_id),
+    def execute(
+        self, request: PrepareIssueContentRequest
+    ) -> PrepareIssueContentResponse:
+        """Prepare tracker issue content for primitive request data."""
+        pr_id = PullRequestId(
+            repository=request.repository,
+            number=request.pull_request_number,
+        )
+        item = self._build_item(request)
+        messages = self._build_messages(item, pr_id)
+        content = self._prepare_content(messages, pr_id, item)
+        return self._to_response(content)
+    def prepare(self, pr_id: PullRequestId, item: ReviewItem) -> IssueContent:
+        """Prepare tracker issue content for domain values."""
+        messages = self._build_messages(item, pr_id)
+        return self._prepare_content(messages, pr_id, item)
+
+    @staticmethod
+    def _build_item(request: PrepareIssueContentRequest) -> ReviewItem:
+        return ReviewItem(
+            id=request.item_id,
+            severity=request.severity,
+            category=request.category,
+            file_path=request.file_path,
+            description=request.description,
+            line=request.line,
+            current_code=request.current_code,
+            suggested_fix=request.suggested_fix,
+            root_cause=request.root_cause,
+            reproduction=request.reproduction,
+            acceptance_criteria=request.acceptance_criteria,
+            detection_method=request.detection_method,
+            status=request.status,
+            status_explanation=request.status_explanation,
+        )
+
+    def _build_messages(
+        self, item: ReviewItem, pr_id: PullRequestId
+    ) -> list[ConversationMessage]:
+        return [
+            self._prompt_renderer.render(
+                ConversationPrompt.ISSUE_CONTENT_SYSTEM,
+                {},
+            ),
+            self._prompt_renderer.render(
+                ConversationPrompt.ISSUE_CONTENT_USER,
+                {
+                    "description": item.description,
+                    "file_path": item.file_path or "",
+                    "category": item.category.value,
+                    "severity": item.severity.value,
+                    "pr_identifier": str(pr_id),
+                },
             ),
         ]
+
+    def _prepare_content(
+        self,
+        messages: list[ConversationMessage],
+        pr_id: PullRequestId,
+        item: ReviewItem,
+    ) -> IssueContent:
         try:
             raw_response = self._chat_port.send(
                 messages, purpose=ConversationPurpose.ISSUE_CONTENT
             )
-        except Exception:
-            logger.warning(
-                "Sub-agent issue content preparation failed for item %s on %s",
-                item.id,
-                pr_id,
-                exc_info=True,
+        except Exception as error:
+            self._logger.warning(
+                f"Sub-agent issue content preparation failed for item "
+                f"{item.id} on {pr_id}: {error}"
             )
             return self._build_fallback(pr_id, item)
 
         if not raw_response:
             return self._build_fallback(pr_id, item)
-
         parsed_content = self._parse_issue_content(raw_response)
-        if parsed_content is not None:
-            return parsed_content
+        if parsed_content is None:
+            return self._build_fallback(pr_id, item)
+        return parsed_content
 
-        return self._build_fallback(pr_id, item)
+    @staticmethod
+    def _to_response(content: IssueContent) -> PrepareIssueContentResponse:
+        return PrepareIssueContentResponse(
+            title=content.title,
+            body=content.body,
+        )
 
     def _build_fallback(
         self, pr_id: PullRequestId, item: ReviewItem

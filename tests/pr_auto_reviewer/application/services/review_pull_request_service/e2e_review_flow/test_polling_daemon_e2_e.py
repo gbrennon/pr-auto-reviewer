@@ -149,9 +149,9 @@ class TestPollingDaemonE2E:
         call_args = stub_review_service.call_args
         command = call_args[0][0]
 
-        assert command.pr_id.repository == "owner/repo"
-        assert command.pr_id.number == 42
-        assert command.head_sha.value == "sha123abc"
+        assert command.repository == "owner/repo"
+        assert command.pull_request_number == 42
+        assert command.head_sha == "sha123abc"
         assert command.title == "Fix critical bug"
 
     def test_daemon_multiple_prs_in_multiple_repos(

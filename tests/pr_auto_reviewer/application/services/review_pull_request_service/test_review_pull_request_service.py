@@ -1,20 +1,29 @@
-from ._helpers import *
-from pr_auto_reviewer.domain.value_objects.review_item_status import ReviewItemStatus
-from pr_auto_reviewer.domain.value_objects.review_execution_result import (
-    ReviewExecutionResult,
+from dataclasses import replace
+from pathlib import Path
+
+from pr_auto_reviewer.application.dtos.responses.review_pull_request_response import (
+    ReviewPullRequestResponse,
+)
+from pr_auto_reviewer.application.services.prepared_review import (
+    PreparedReview,
+)
+from pr_auto_reviewer.application.services.review_runner import (
+    ReviewRunner,
 )
 from pr_auto_reviewer.domain.exceptions.review_budget_exhausted_error import (
     ReviewBudgetExhaustedError,
 )
 from pr_auto_reviewer.domain.exceptions.review_verdict_error import ReviewVerdictError
+from pr_auto_reviewer.domain.services.review_eligibility import ReviewEligibility
+from pr_auto_reviewer.domain.services.review_history_policy import ReviewHistoryPolicy
 from pr_auto_reviewer.domain.value_objects.review_audit_result import ReviewAuditResult
-from dataclasses import replace
-from pathlib import Path
+from pr_auto_reviewer.domain.value_objects.review_item_status import ReviewItemStatus
 from pr_auto_reviewer.domain.value_objects.review_plan import ReviewPlan
+from tests.fakes.fake_logger import FakeLogger
+from tests.pr_auto_reviewer.application.services.fake_logger import FakeLoggerPort
 
-_REVIEW_SERVICE_LOGGER = (
-    "pr_auto_reviewer.application.services.review_pull_request_service"
-)
+from ._helpers import *
+
 
 class TestReviewPullRequestService:
     def test_new_pr_full_flow(
@@ -29,13 +38,14 @@ class TestReviewPullRequestService:
             ReviewVerdict.APPROVED
         )
 
-        ReviewPullRequestService(
+        ReviewPullRequestService(ReviewPullRequestDependencies(
             mock_pr_repository,
             mock_changeset_fetcher,
             mock_review_context_factory,
             mock_llm_review,
             mock_review_publisher,
-        ).execute(cmd)
+            logger=FakeLogger(),
+        )).execute(_request(cmd))
 
         mock_pr_repository.find.assert_called_once_with(cmd.pr_id)
         mock_changeset_fetcher.fetch.assert_called_once_with(
@@ -58,13 +68,14 @@ class TestReviewPullRequestService:
         existing = existing.add_review(_review(), cmd.head_sha)
         mock_pr_repository.find.return_value = existing
 
-        reviewed = ReviewPullRequestService(
+        reviewed = ReviewPullRequestService(ReviewPullRequestDependencies(
             mock_pr_repository,
             mock_changeset_fetcher,
             mock_review_context_factory,
             mock_llm_review,
             mock_review_publisher,
-        ).execute(cmd)
+            logger=FakeLogger(),
+        )).execute(_request(cmd))
 
         assert reviewed.reviewed is False
         assert reviewed.duration_seconds is None
@@ -83,14 +94,15 @@ class TestReviewPullRequestService:
         mock_pr_repository.find.return_value = existing
         token_verifier = MagicMock()
 
-        reviewed = ReviewPullRequestService(
+        reviewed = ReviewPullRequestService(ReviewPullRequestDependencies(
             mock_pr_repository,
             mock_changeset_fetcher,
             mock_review_context_factory,
             mock_llm_review,
             mock_review_publisher,
             token_verifier=token_verifier,
-        ).execute(cmd)
+            logger=FakeLogger(),
+        )).execute(_request(cmd))
 
         assert reviewed.reviewed is False
         assert reviewed.duration_seconds is None
@@ -118,7 +130,7 @@ class TestReviewPullRequestService:
         mock_pr_repository.find.return_value = existing
         mock_changeset_fetcher.fetch.return_value = diff
 
-        service = ReviewPullRequestService(
+        service = ReviewPullRequestService(ReviewPullRequestDependencies(
             mock_pr_repository,
             mock_changeset_fetcher,
             mock_review_context_factory,
@@ -126,10 +138,11 @@ class TestReviewPullRequestService:
             mock_review_publisher,
             command_bus=command_bus,
             plan=object(),
-        )
+            logger=FakeLogger(),
+        ))
 
         with pytest.raises(ReviewVerdictError, match="inconclusive"):
-            service.execute(cmd)
+            service.execute(_request(cmd))
 
         saved = mock_pr_repository.save.call_args.args[0]
         assert saved.last_inconclusive_sha == cmd.head_sha
@@ -149,7 +162,7 @@ class TestReviewPullRequestService:
         mock_pr_repository.find.return_value = existing
         mock_changeset_fetcher.fetch.return_value = diff
 
-        service = ReviewPullRequestService(
+        service = ReviewPullRequestService(ReviewPullRequestDependencies(
             mock_pr_repository,
             mock_changeset_fetcher,
             mock_review_context_factory,
@@ -157,10 +170,11 @@ class TestReviewPullRequestService:
             mock_review_publisher,
             command_bus=command_bus,
             plan=object(),
-        )
+            logger=FakeLogger(),
+        ))
 
         with pytest.raises(ReviewVerdictError, match="budget exhausted"):
-            service.execute(cmd)
+            service.execute(_request(cmd))
 
         saved = mock_pr_repository.save.call_args.args[0]
         assert saved.last_inconclusive_sha == cmd.head_sha
@@ -185,13 +199,14 @@ class TestReviewPullRequestService:
             ReviewVerdict.APPROVED
         )
 
-        ReviewPullRequestService(
+        ReviewPullRequestService(ReviewPullRequestDependencies(
             mock_pr_repository,
             mock_changeset_fetcher,
             mock_review_context_factory,
             mock_llm_review,
             mock_review_publisher,
-        ).execute(cmd)
+            logger=FakeLogger(),
+        )).execute(_request(cmd))
 
         mock_changeset_fetcher.fetch.assert_called_once()
         mock_review_context_factory.build.assert_called_once()
@@ -215,11 +230,12 @@ class TestReviewPullRequestService:
         ).add_review(_review(), sha)
         mock_pr_repository.find.return_value = existing
 
-        ReviewPullRequestService(
+        ReviewPullRequestService(ReviewPullRequestDependencies(
             mock_pr_repository, mock_changeset_fetcher,
             mock_review_context_factory, mock_llm_review,
             mock_review_publisher,
-        ).execute(cmd)
+            logger=FakeLogger(),
+        )).execute(_request(cmd))
 
         mock_changeset_fetcher.fetch.assert_not_called()
         mock_review_context_factory.build.assert_not_called()
@@ -253,11 +269,12 @@ class TestReviewPullRequestService:
             ReviewVerdict.APPROVED
         )
 
-        ReviewPullRequestService(
+        ReviewPullRequestService(ReviewPullRequestDependencies(
             mock_pr_repository, mock_changeset_fetcher,
             mock_review_context_factory, mock_llm_review,
             mock_review_publisher,
-        ).execute(cmd)
+            logger=FakeLogger(),
+        )).execute(_request(cmd))
 
         mock_review_publisher.publish.assert_called_once()
 
@@ -287,11 +304,12 @@ class TestReviewPullRequestService:
             ReviewVerdict.APPROVED
         )
 
-        ReviewPullRequestService(
+        ReviewPullRequestService(ReviewPullRequestDependencies(
             mock_pr_repository, mock_changeset_fetcher,
             mock_review_context_factory, mock_llm_review,
             mock_review_publisher,
-        ).execute(cmd)
+            logger=FakeLogger(),
+        )).execute(_request(cmd))
 
         mock_review_publisher.publish.assert_called_once()
     def test_dismissed_platform_review_bypasses_same_sha_guard(
@@ -321,11 +339,12 @@ class TestReviewPullRequestService:
             ReviewVerdict.APPROVED
         )
 
-        ReviewPullRequestService(
+        ReviewPullRequestService(ReviewPullRequestDependencies(
             mock_pr_repository, mock_changeset_fetcher,
             mock_review_context_factory, mock_llm_review,
             mock_review_publisher,
-        ).execute(cmd)
+            logger=FakeLogger(),
+        )).execute(_request(cmd))
 
         mock_review_publisher.publish.assert_called_once()
     def test_dismissed_platform_review_is_recorded_and_not_repeated(
@@ -355,15 +374,16 @@ class TestReviewPullRequestService:
             ReviewVerdict.APPROVED
         )
 
-        service = ReviewPullRequestService(
+        service = ReviewPullRequestService(ReviewPullRequestDependencies(
             mock_pr_repository, mock_changeset_fetcher,
             mock_review_context_factory, mock_llm_review,
             mock_review_publisher,
-        )
-        first_result = service.execute(cmd)
+            logger=FakeLogger(),
+        ))
+        first_result = service.execute(_request(cmd))
         saved = mock_pr_repository.save.call_args.args[0]
         mock_pr_repository.find.return_value = saved
-        second_result = service.execute(cmd)
+        second_result = service.execute(_request(cmd))
 
         assert first_result.reviewed is True
         assert second_result.reviewed is False
@@ -389,11 +409,12 @@ class TestReviewPullRequestService:
         existing = existing.add_review(_review(), sha)
         mock_pr_repository.find.return_value = existing
 
-        ReviewPullRequestService(
+        ReviewPullRequestService(ReviewPullRequestDependencies(
             mock_pr_repository, mock_changeset_fetcher,
             mock_review_context_factory, mock_llm_review,
             mock_review_publisher,
-        ).execute(cmd)
+            logger=FakeLogger(),
+        )).execute(_request(cmd))
 
         mock_changeset_fetcher.fetch.assert_not_called()
         mock_review_context_factory.build.assert_not_called()
@@ -411,15 +432,16 @@ class TestReviewPullRequestService:
             head_sha=_sha(),
             diff_content="   \n ",
         )
-        svc = ReviewPullRequestService(
+        svc = ReviewPullRequestService(ReviewPullRequestDependencies(
             mock_pr_repository,
             mock_changeset_fetcher,
             mock_review_context_factory,
             mock_llm_review,
             mock_review_publisher,
-        )
+            logger=FakeLogger(),
+        ))
         with pytest.raises(EmptyDiffError):
-            svc.execute(_cmd())
+            svc.execute(_request(_cmd()))
 
     def test_existing_pr_new_sha_runs_full_flow(
         self, mock_pr_repository, mock_changeset_fetcher,
@@ -437,13 +459,14 @@ class TestReviewPullRequestService:
             ReviewVerdict.APPROVED
         )
 
-        ReviewPullRequestService(
+        ReviewPullRequestService(ReviewPullRequestDependencies(
             mock_pr_repository,
             mock_changeset_fetcher,
             mock_review_context_factory,
             mock_llm_review,
             mock_review_publisher,
-        ).execute(cmd)
+            logger=FakeLogger(),
+        )).execute(_request(cmd))
 
         mock_changeset_fetcher.fetch.assert_called_once()
         mock_review_context_factory.build.assert_called_once()
@@ -451,7 +474,7 @@ class TestReviewPullRequestService:
         mock_review_publisher.publish.assert_called_once()
 
     def test_debug_logs_review_complete_summary(
-        self, caplog, mock_pr_repository, mock_changeset_fetcher,
+        self, mock_pr_repository, mock_changeset_fetcher,
         mock_review_context_factory, mock_llm_review, mock_review_publisher,
     ):
         cmd = _cmd()
@@ -461,26 +484,28 @@ class TestReviewPullRequestService:
         mock_llm_review.review_prompt.return_value = _review(
             ReviewVerdict.CHANGES_REQUESTED
         )
+        logger = FakeLoggerPort()
 
-        caplog.set_level(logging.DEBUG, logger=_REVIEW_SERVICE_LOGGER)
-        ReviewPullRequestService(
+        ReviewPullRequestService(ReviewPullRequestDependencies(
             mock_pr_repository,
             mock_changeset_fetcher,
             mock_review_context_factory,
             mock_llm_review,
             mock_review_publisher,
-        ).execute(cmd)
+            logger=logger,
+        )).execute(_request(cmd))
 
         summaries = [
-            r.message for r in caplog.records if "REVIEW COMPLETE" in r.message
+            message for level, message in logger.calls
+            if level == "debug" and "REVIEW COMPLETE" in message
         ]
         assert len(summaries) == 1
         assert "verdict=changes_requested" in summaries[0]
         assert "items=0" in summaries[0]
         assert "summary='Looks good'" in summaries[0]
 
-    def test_review_complete_summary_not_logged_at_info(
-        self, caplog, mock_pr_repository, mock_changeset_fetcher,
+    def test_review_complete_summary_always_uses_port_debug_call(
+        self, mock_pr_repository, mock_changeset_fetcher,
         mock_review_context_factory, mock_llm_review, mock_review_publisher,
     ):
         cmd = _cmd()
@@ -488,43 +513,48 @@ class TestReviewPullRequestService:
         mock_pr_repository.find.return_value = None
         mock_changeset_fetcher.fetch.return_value = diff
         mock_llm_review.review_prompt.return_value = _review()
+        logger = FakeLoggerPort()
 
-        caplog.set_level(logging.INFO, logger=_REVIEW_SERVICE_LOGGER)
-        ReviewPullRequestService(
+        ReviewPullRequestService(ReviewPullRequestDependencies(
             mock_pr_repository,
             mock_changeset_fetcher,
             mock_review_context_factory,
             mock_llm_review,
             mock_review_publisher,
-        ).execute(cmd)
+            logger=logger,
+        )).execute(_request(cmd))
 
         summaries = [
-            r.message for r in caplog.records if "REVIEW COMPLETE" in r.message
+            message for level, message in logger.calls
+            if level == "debug" and "REVIEW COMPLETE" in message
         ]
-        assert len(summaries) == 0
+        assert len(summaries) == 1
 
     def test_review_complete_summary_not_logged_when_skipped(
-        self, caplog, mock_pr_repository, mock_changeset_fetcher,
+        self, mock_pr_repository, mock_changeset_fetcher,
         mock_review_context_factory, mock_llm_review, mock_review_publisher,
     ):
         cmd = _cmd()
         existing = _pr(cmd.pr_id, cmd.head_sha)
         existing = existing.add_review(_review(), cmd.head_sha)
         mock_pr_repository.find.return_value = existing
+        logger = FakeLoggerPort()
 
-        caplog.set_level(logging.DEBUG, logger=_REVIEW_SERVICE_LOGGER)
-        ReviewPullRequestService(
+        ReviewPullRequestService(ReviewPullRequestDependencies(
             mock_pr_repository,
             mock_changeset_fetcher,
             mock_review_context_factory,
             mock_llm_review,
             mock_review_publisher,
-        ).execute(cmd)
+            logger=logger,
+        )).execute(_request(cmd))
 
         summaries = [
-            r.message for r in caplog.records if "REVIEW COMPLETE" in r.message
+            message for _level, message in logger.calls
+            if "REVIEW COMPLETE" in message
         ]
         assert len(summaries) == 0
+
 
     def test_prompt_from_factory_is_sent_to_llm(
         self, mock_pr_repository, mock_changeset_fetcher,
@@ -542,13 +572,14 @@ class TestReviewPullRequestService:
         mock_review_context_factory.build.return_value = prompt
         mock_llm_review.review_prompt.return_value = _review()
 
-        ReviewPullRequestService(
+        ReviewPullRequestService(ReviewPullRequestDependencies(
             mock_pr_repository,
             mock_changeset_fetcher,
             mock_review_context_factory,
             mock_llm_review,
             mock_review_publisher,
-        ).execute(cmd)
+            logger=FakeLogger(),
+        )).execute(_request(cmd))
 
         mock_review_context_factory.build.assert_called_once()
         args, _ = mock_llm_review.review_prompt.call_args
@@ -564,13 +595,14 @@ class TestReviewPullRequestService:
         mock_changeset_fetcher.fetch.return_value = diff
         mock_llm_review.review_prompt.return_value = _review()
 
-        ReviewPullRequestService(
+        ReviewPullRequestService(ReviewPullRequestDependencies(
             mock_pr_repository,
             mock_changeset_fetcher,
             mock_review_context_factory,
             mock_llm_review,
             mock_review_publisher,
-        ).execute(cmd)
+            logger=FakeLogger(),
+        )).execute(_request(cmd))
 
         mock_review_context_factory.build.assert_called_once()
         args, _ = mock_review_context_factory.build.call_args
@@ -600,13 +632,14 @@ class TestReviewPullRequestService:
             ReviewVerdict.APPROVED
         )
 
-        ReviewPullRequestService(
+        ReviewPullRequestService(ReviewPullRequestDependencies(
             mock_pr_repository,
             mock_changeset_fetcher,
             mock_review_context_factory,
             mock_llm_review,
             mock_review_publisher,
-        ).execute(cmd)
+            logger=FakeLogger(),
+        )).execute(_request(cmd))
 
         _, kwargs = mock_review_publisher.publish.call_args
         review = kwargs.get("review") or mock_review_publisher.publish.call_args.args[1]
@@ -655,13 +688,14 @@ class TestReviewPullRequestService:
         mock_changeset_fetcher.fetch.return_value = diff
         mock_llm_review.review_prompt.return_value = llm_review
 
-        ReviewPullRequestService(
+        ReviewPullRequestService(ReviewPullRequestDependencies(
             mock_pr_repository,
             mock_changeset_fetcher,
             mock_review_context_factory,
             mock_llm_review,
             mock_review_publisher,
-        ).execute(cmd)
+            logger=FakeLogger(),
+        )).execute(_request(cmd))
 
         args, _ = mock_review_publisher.publish.call_args
         review = args[1]
@@ -691,13 +725,14 @@ class TestReviewPullRequestService:
             ReviewVerdict.APPROVED
         )
 
-        ReviewPullRequestService(
+        ReviewPullRequestService(ReviewPullRequestDependencies(
             mock_pr_repository,
             mock_changeset_fetcher,
             mock_review_context_factory,
             mock_llm_review,
             mock_review_publisher,
-        ).execute(cmd)
+            logger=FakeLogger(),
+        )).execute(_request(cmd))
 
         args, _ = mock_review_publisher.publish.call_args
         review = args[1]
@@ -730,13 +765,14 @@ class TestReviewPullRequestService:
             ReviewVerdict.APPROVED
         )
 
-        ReviewPullRequestService(
+        ReviewPullRequestService(ReviewPullRequestDependencies(
             mock_pr_repository,
             mock_changeset_fetcher,
             mock_review_context_factory,
             mock_llm_review,
             mock_review_publisher,
-        ).execute(cmd)
+            logger=FakeLogger(),
+        )).execute(_request(cmd))
 
         args, _ = mock_review_publisher.publish.call_args
         review = args[1]
@@ -803,13 +839,14 @@ class TestReviewPullRequestService:
         mock_changeset_fetcher.fetch.return_value = diff
         mock_llm_review.review_prompt.return_value = llm_review
 
-        ReviewPullRequestService(
+        ReviewPullRequestService(ReviewPullRequestDependencies(
             mock_pr_repository,
             mock_changeset_fetcher,
             mock_review_context_factory,
             mock_llm_review,
             mock_review_publisher,
-        ).execute(cmd)
+            logger=FakeLogger(),
+        )).execute(_request(cmd))
 
         args, _ = mock_review_publisher.publish.call_args
         review = args[1]
@@ -872,13 +909,14 @@ class TestReviewPullRequestService:
         mock_changeset_fetcher.fetch.return_value = diff
         mock_llm_review.review_prompt.return_value = llm_review
 
-        ReviewPullRequestService(
+        ReviewPullRequestService(ReviewPullRequestDependencies(
             mock_pr_repository,
             mock_changeset_fetcher,
             mock_review_context_factory,
             mock_llm_review,
             mock_review_publisher,
-        ).execute(cmd)
+            logger=FakeLogger(),
+        )).execute(_request(cmd))
 
         args, _ = mock_review_publisher.publish.call_args
         review = args[1]
@@ -918,13 +956,14 @@ class TestReviewPullRequestService:
             ReviewVerdict.APPROVED,
         )
 
-        ReviewPullRequestService(
+        ReviewPullRequestService(ReviewPullRequestDependencies(
             mock_pr_repository,
             mock_changeset_fetcher,
             mock_review_context_factory,
             mock_llm_review,
             mock_review_publisher,
-        ).execute(cmd)
+            logger=FakeLogger(),
+        )).execute(_request(cmd))
 
         published = mock_review_publisher.publish.call_args.args[1]
         assert [item.id for item in published.items] == ["block-1"]
@@ -969,13 +1008,14 @@ class TestReviewPullRequestService:
             ReviewVerdict.APPROVED, [resolved],
         )
 
-        ReviewPullRequestService(
+        ReviewPullRequestService(ReviewPullRequestDependencies(
             mock_pr_repository,
             mock_changeset_fetcher,
             mock_review_context_factory,
             mock_llm_review,
             mock_review_publisher,
-        ).execute(cmd)
+            logger=FakeLogger(),
+        )).execute(_request(cmd))
 
         published = mock_review_publisher.publish.call_args.args[1]
         assert [item.id for item in published.items] == ["block-1"]
@@ -1027,13 +1067,14 @@ class TestReviewPullRequestService:
             ReviewVerdict.APPROVED,
         )
 
-        ReviewPullRequestService(
+        ReviewPullRequestService(ReviewPullRequestDependencies(
             mock_pr_repository,
             mock_changeset_fetcher,
             mock_review_context_factory,
             mock_llm_review,
             mock_review_publisher,
-        ).execute(cmd)
+            logger=FakeLogger(),
+        )).execute(_request(cmd))
 
         published = mock_review_publisher.publish.call_args.args[1]
 
@@ -1089,13 +1130,14 @@ class TestReviewPullRequestService:
         )
         mock_llm_review.review_prompt.return_value = current_review
 
-        ReviewPullRequestService(
+        ReviewPullRequestService(ReviewPullRequestDependencies(
             mock_pr_repository,
             mock_changeset_fetcher,
             mock_review_context_factory,
             mock_llm_review,
             mock_review_publisher,
-        ).execute(cmd)
+            logger=FakeLogger(),
+        )).execute(_request(cmd))
 
         published = mock_review_publisher.publish.call_args.args[1]
 
@@ -1131,22 +1173,22 @@ class TestReviewPullRequestService:
         mock_review_publisher.publish.side_effect = (
             lambda *arguments: events.append("publish")
         )
-        monkeypatch.setattr(ReviewPullRequestService, "_now", staticmethod(now))
         monkeypatch.setattr(
-            ReviewPullRequestService,
-            "_needs_review",
-            needs_review,
+            "pr_auto_reviewer.application.services.review_preparation.time.perf_counter",
+            now,
         )
+        monkeypatch.setattr(ReviewEligibility, "check", needs_review)
 
-        result = ReviewPullRequestService(
+        result = ReviewPullRequestService(ReviewPullRequestDependencies(
             mock_pr_repository,
             mock_changeset_fetcher,
             mock_review_context_factory,
             mock_llm_review,
             mock_review_publisher,
-        ).execute(cmd)
+            logger=FakeLogger(),
+        )).execute(_request(cmd))
 
-        assert result == ReviewExecutionResult(
+        assert result == ReviewPullRequestResponse(
             reviewed=True,
             duration_seconds=3.5,
         )
@@ -1160,22 +1202,22 @@ class TestReviewPullRequestService:
         cmd = _cmd()
         clock = MagicMock(return_value=10.0)
         mock_pr_repository.find.return_value = _pr(cmd.pr_id, cmd.head_sha)
-        monkeypatch.setattr(ReviewPullRequestService, "_now", clock)
         monkeypatch.setattr(
-            ReviewPullRequestService,
-            "_needs_review",
-            lambda service, command, pull_request: False,
+            ReviewEligibility,
+            "check",
+            lambda _policy, _command, _pull_request: False,
         )
 
-        result = ReviewPullRequestService(
+        result = ReviewPullRequestService(ReviewPullRequestDependencies(
             mock_pr_repository,
             MagicMock(),
             MagicMock(),
             MagicMock(),
             MagicMock(),
-        ).execute(cmd)
+            logger=FakeLogger(),
+        )).execute(_request(cmd))
 
-        assert result == ReviewExecutionResult(
+        assert result == ReviewPullRequestResponse(
             reviewed=False,
             duration_seconds=None,
         )
@@ -1191,7 +1233,7 @@ class TestReviewPullRequestService:
         expected = _review()
         command_bus.dispatch.return_value = expected
         mock_llm_review._resolve_model.return_value = ""
-        service = ReviewPullRequestService(
+        dependencies = ReviewPullRequestDependencies(
             mock_pr_repository,
             mock_changeset_fetcher,
             mock_review_context_factory,
@@ -1199,19 +1241,27 @@ class TestReviewPullRequestService:
             mock_review_publisher,
             command_bus=command_bus,
             plan=ReviewPlan(phases=(), methodology="test"),
+            logger=FakeLogger(),
         )
 
-        result = service._run_multi_phase_review(
-            ComposedPrompt(
-                content="review",
-                total_tokens=1,
-                fragments_used=[],
-                repo_path="/repo",
+        result = ReviewRunner(
+            dependencies,
+            ReviewHistoryPolicy(),
+        ).run(
+            PreparedReview(
+                _pr(cmd.pr_id, cmd.head_sha),
+                True,
+                0.0,
+                diff,
+                ReviewAuditResult(items=(), suggestions=(), lifecycles=()),
+                ComposedPrompt(
+                    content="review",
+                    total_tokens=1,
+                    fragments_used=[],
+                    repo_path="/repo",
+                ),
             ),
             cmd,
-            diff,
-            _pr(cmd.pr_id, cmd.head_sha),
-            ReviewAuditResult(items=(), suggestions=(), lifecycles=()),
         )
 
         assert result is expected
