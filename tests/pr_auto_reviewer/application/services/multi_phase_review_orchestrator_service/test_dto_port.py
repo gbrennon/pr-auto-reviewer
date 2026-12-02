@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 from pr_auto_reviewer.application.dtos.requests.run_multi_phase_review_request import (
     RunMultiPhaseReviewRequest,
@@ -46,7 +46,9 @@ class TestMultiPhaseReviewDtoPort:
             tool_factory=lambda _repo, _files, _base: MagicMock(),
             logger=FakeLoggerPort(),
         )
-        service = MultiPhaseReviewOrchestratorService(dependencies)
+        runner = MagicMock()
+        runner.run.return_value = expected
+        service = MultiPhaseReviewOrchestratorService(dependencies, runner=runner)
         request = RunMultiPhaseReviewRequest(
             phases=(
                 {
@@ -67,8 +69,7 @@ class TestMultiPhaseReviewDtoPort:
             prior_suggestions=(),
         )
 
-        with patch.object(service, "run", return_value=expected):
-            response = service.execute(request)
+        response = service.execute(request)
 
         assert response.verdict == "changes_requested"
         assert response.reason == expected.reason

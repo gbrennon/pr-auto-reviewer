@@ -11,32 +11,30 @@ from pr_auto_reviewer.application.dtos.responses.run_multi_phase_review_response
 from pr_auto_reviewer.application.ports.inbound.run_multi_phase_review_port import (
     RunMultiPhaseReviewPort,
 )
+from pr_auto_reviewer.application.ports.outbound.multi_phase_review_command_runner_port import (
+    MultiPhaseReviewCommandRunnerPort,
+)
 from pr_auto_reviewer.application.services.multi_phase_review_dependencies import (
     MultiPhaseReviewDependencies,
 )
-from pr_auto_reviewer.application.services.phase_sequence_runner import (
-    PhaseSequenceRunner,
-)
-from pr_auto_reviewer.application.services.review_attempt_runner import (
-    ReviewAttemptRunner,
+from pr_auto_reviewer.application.services.multi_phase_review_runner import (
+    MultiPhaseReviewRunner,
 )
 from pr_auto_reviewer.application.services.run_multi_phase_review_dto_mapper import (
     RunMultiPhaseReviewDtoMapper,
 )
-from pr_auto_reviewer.domain.messages.commands.run_multi_phase_review_command import (
-    RunMultiPhaseReviewCommand,
-)
-from pr_auto_reviewer.domain.value_objects.code_review import CodeReview
 
 
 class MultiPhaseReviewOrchestratorService(RunMultiPhaseReviewPort):
-    """Reset per-review state and delegate through the focused runners."""
+    """Translate primitive requests into the multi-phase review runner."""
 
-    def __init__(self, dependencies: MultiPhaseReviewDependencies) -> None:
-        self._dependencies = dependencies
+    def __init__(
+        self,
+        dependencies: MultiPhaseReviewDependencies,
+        runner: MultiPhaseReviewCommandRunnerPort | None = None,
+    ) -> None:
         self._dto_mapper = RunMultiPhaseReviewDtoMapper()
-        self._attempt_runner = ReviewAttemptRunner(dependencies)
-        self._phase_sequence_runner = PhaseSequenceRunner(dependencies)
+        self._runner = runner or MultiPhaseReviewRunner(dependencies)
 
     def execute(
         self,
@@ -44,15 +42,4 @@ class MultiPhaseReviewOrchestratorService(RunMultiPhaseReviewPort):
     ) -> RunMultiPhaseReviewResponse:
         """Execute a primitive request through the inbound port."""
         command = self._dto_mapper.to_command(request)
-        return self._dto_mapper.to_response(self.run(command))
-
-    def run(self, command: RunMultiPhaseReviewCommand) -> CodeReview:
-        """Run a domain command through the internal orchestration seam."""
-        if self._dependencies.chat_client is not None:
-            self._dependencies.chat_client.reset_budget()
-        return self._attempt_runner.run(
-            command,
-            phase_callback=self._phase_sequence_runner.run,
-        )
-
-
+        return self._dto_mapper.to_response(self._runner.run(command))

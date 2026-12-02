@@ -59,12 +59,12 @@ class TestFeedbackRefusalGuard:
             ),
         )
         bus.register(VerifyFindingsCommand, lambda command: list(command.items))
-        orchestrator = _build_orchestrator(
+        runner = _build_runner(
             command_bus=bus,
             tool_factory=lambda *args: object(),
         )
 
-        result = orchestrator.run(RunMultiPhaseReviewCommand(
+        result = runner.run(RunMultiPhaseReviewCommand(
             plan=plan,
             repo_path=Path("/tmp"),
             changed_files=["src/main.py"],
@@ -124,13 +124,13 @@ class TestFeedbackRefusalGuard:
             ),
         )
         bus.register(VerifyFindingsCommand, lambda command: list(command.items))
-        orchestrator = _build_orchestrator(
+        runner = _build_runner(
             command_bus=bus,
             tool_factory=lambda *args: object(),
             max_tries=2,
         )
 
-        result = orchestrator.run(RunMultiPhaseReviewCommand(
+        result = runner.run(RunMultiPhaseReviewCommand(
             plan=plan,
             repo_path=Path("/tmp"),
             changed_files=["src/main.py"],
@@ -163,12 +163,12 @@ class TestFeedbackRefusalGuard:
                 llm_summary="No issues found",
             ),
         )
-        orchestrator = _build_orchestrator(
+        runner = _build_runner(
             command_bus=bus,
             tool_factory=lambda *args: object(),
         )
 
-        result = orchestrator.run(RunMultiPhaseReviewCommand(
+        result = runner.run(RunMultiPhaseReviewCommand(
             plan=plan,
             repo_path=Path("/tmp"),
             changed_files=["src/main.py"],
@@ -208,14 +208,14 @@ class TestFeedbackRefusalGuard:
                 ),
             ),
         )
-        orchestrator = _build_orchestrator(
+        runner = _build_runner(
             command_bus=bus,
             tool_factory=lambda *args: object(),
             max_tries=2,
         )
 
         with _pytest.raises(ReviewVerdictError):
-            orchestrator.run(RunMultiPhaseReviewCommand(
+            runner.run(RunMultiPhaseReviewCommand(
                 plan=plan,
                 repo_path=Path("/tmp"),
                 changed_files=["src/main.py"],

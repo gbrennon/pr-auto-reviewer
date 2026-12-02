@@ -30,13 +30,12 @@ class TestMultiPhaseReviewOrchestrator:
         )
 
     @staticmethod
-    def _wired_orchestrator(bus, **kwargs):
-        return _build_orchestrator(
+    def _wired_runner(bus, **kwargs):
+        return _build_runner(
             command_bus=bus,
             tool_factory=lambda *args: object(),
             **kwargs,
         )
-
     @staticmethod
     def _register_review_handlers(bus):
         def aggregate(command):
@@ -61,9 +60,9 @@ class TestMultiPhaseReviewOrchestrator:
             ),
         )
         self._register_review_handlers(bus)
-        orchestrator = self._wired_orchestrator(bus)
+        runner = self._wired_runner(bus)
 
-        result = orchestrator.run(self._command(self._single_plan()))
+        result = runner.run(self._command(self._single_plan()))
 
         assert result.verdict is ReviewVerdict.CHANGES_REQUESTED
         assert [item.description for item in result.items] == ["fix this"]
@@ -75,10 +74,10 @@ class TestMultiPhaseReviewOrchestrator:
             raise LlmUnavailableError("host unreachable")
 
         bus.register(RunAgentConversationCommand, unavailable)
-        orchestrator = self._wired_orchestrator(bus, max_retries=1)
+        runner = self._wired_runner(bus, max_retries=1)
 
         with _pytest.raises(LlmUnavailableError, match="host unreachable"):
-            orchestrator.run(self._command(self._single_plan()))
+            runner.run(self._command(self._single_plan()))
 
     def test_execute_propagates_manager_llm_unavailable_error(self) -> None:
         class FailingManager:
@@ -86,10 +85,10 @@ class TestMultiPhaseReviewOrchestrator:
                 raise LlmUnavailableError("manager unavailable")
 
         bus = InMemoryCommandBus()
-        orchestrator = self._wired_orchestrator(bus, manager=FailingManager())
+        runner = self._wired_runner(bus, manager=FailingManager())
 
         with _pytest.raises(LlmUnavailableError, match="manager unavailable"):
-            orchestrator.run(self._command(self._single_plan()))
+            runner.run(self._command(self._single_plan()))
 
     def test_partial_loss_reexamines_and_returns_richer_retry(self) -> None:
         bus = InMemoryCommandBus()
@@ -119,9 +118,9 @@ class TestMultiPhaseReviewOrchestrator:
 
         bus.register(RunAgentConversationCommand, phase)
         self._register_review_handlers(bus)
-        orchestrator = self._wired_orchestrator(bus, max_tries=2)
+        runner = self._wired_runner(bus, max_tries=2)
 
-        result = orchestrator.run(self._command(self._single_plan()))
+        result = runner.run(self._command(self._single_plan()))
 
         assert [item.description for item in result.items] == ["first", "second"]
         assert "reported" in prompts[1]
@@ -139,10 +138,10 @@ class TestMultiPhaseReviewOrchestrator:
                 rejected_count=2,
             ),
         )
-        orchestrator = self._wired_orchestrator(bus, max_tries=2)
+        runner = self._wired_runner(bus, max_tries=2)
 
         with _pytest.raises(ReviewVerdictError):
-            orchestrator.run(self._command(self._single_plan()))
+            runner.run(self._command(self._single_plan()))
 
     def test_feedback_reaches_every_phase(self) -> None:
         plan = ReviewPlan(
@@ -178,9 +177,9 @@ class TestMultiPhaseReviewOrchestrator:
             return result
 
         bus.register(RunAgentConversationCommand, phase)
-        orchestrator = self._wired_orchestrator(bus, max_tries=2)
+        runner = self._wired_runner(bus, max_tries=2)
 
-        result = orchestrator.run(self._command(plan))
+        result = runner.run(self._command(plan))
 
         assert result.items == []
         assert any("reported" in prompt for prompt in prompts)
@@ -204,9 +203,9 @@ class TestMultiPhaseReviewOrchestrator:
             return _phase_result()
 
         bus.register(RunAgentConversationCommand, phase)
-        orchestrator = self._wired_orchestrator(bus)
+        runner = self._wired_runner(bus)
 
-        orchestrator.run(self._command(plan, changed_files=["first.py", "second.py"]))
+        runner.run(self._command(plan, changed_files=["first.py", "second.py"]))
 
         assert [command.coverage_files for command in commands] == [
             ("first.py", "second.py"),
@@ -235,9 +234,9 @@ class TestMultiPhaseReviewOrchestrator:
             return _phase_result()
 
         bus.register(RunAgentConversationCommand, phase)
-        orchestrator = self._wired_orchestrator(bus, manager=Manager())
+        runner = self._wired_runner(bus, manager=Manager())
 
-        orchestrator.run(self._command(plan))
+        runner.run(self._command(plan))
 
         assert prompts[0].startswith("MANAGER BRIEF TEXT")
         assert "Your role: engineer" in prompts[0]
@@ -261,13 +260,13 @@ class TestMultiPhaseReviewOrchestrator:
             lambda command: _phase_result(items=[item]),
         )
         self._register_review_handlers(bus)
-        orchestrator = self._wired_orchestrator(bus, max_conversations=1)
+        runner = self._wired_runner(bus, max_conversations=1)
 
-        result = orchestrator.run(self._command(plan, repo_path=tmp_path))
+        result = runner.run(self._command(plan, repo_path=tmp_path))
 
         assert [review_item.description for review_item in result.items] == ["budget item"]
 
-    def test_suggestions_and_praise_use_configured_phase(self) -> None:
+    def test_suggestions_and_praise_aggregate_all_phases(self) -> None:
         plan = ReviewPlan(
             phases=(
                 ReviewPhase(phase_id="engineer", phase_name="Engineer", system_prompt=""),
@@ -277,19 +276,31 @@ class TestMultiPhaseReviewOrchestrator:
             suggestions_phase_id="architect",
         )
         attempts = iter((
-            _phase_result(suggestions=[{"description": "engineer suggestion"}]),
             _phase_result(
-                suggestions=[{"description": "architect suggestion"}],
+                suggestions=[
+                    {"file": "src/main.py", "description": "cross-phase suggestion"},
+                    {"description": "engineer suggestion"},
+                ]
+            ),
+            _phase_result(
+                suggestions=[
+                    {"file": "src/main.py", "description": "cross-phase suggestion"},
+                    {"description": "architect suggestion"},
+                ],
                 praise=[{"description": "clean architecture"}],
             ),
         ))
         bus = InMemoryCommandBus()
         bus.register(RunAgentConversationCommand, lambda command: next(attempts))
-        orchestrator = self._wired_orchestrator(bus)
+        runner = self._wired_runner(bus)
 
-        result = orchestrator.run(self._command(plan))
+        result = runner.run(self._command(plan))
 
-        assert [item.description for item in result.suggestions] == ["architect suggestion"]
+        assert [item.description for item in result.suggestions] == [
+            "cross-phase suggestion",
+            "engineer suggestion",
+            "architect suggestion",
+        ]
         assert [item.description for item in result.praise] == ["clean architecture"]
 
     def test_explicit_changes_requested_without_items_is_preserved(self) -> None:
@@ -302,9 +313,9 @@ class TestMultiPhaseReviewOrchestrator:
                 summary="The phase found a design flaw.",
             ),
         )
-        orchestrator = self._wired_orchestrator(bus)
+        runner = self._wired_runner(bus)
 
-        result = orchestrator.run(self._command(self._single_plan()))
+        result = runner.run(self._command(self._single_plan()))
 
         assert result.verdict is ReviewVerdict.CHANGES_REQUESTED
         assert result.items == []
@@ -332,9 +343,9 @@ class TestMultiPhaseReviewOrchestrator:
                 praise=[{"file": str(absolute_path), "description": "praise"}],
             ),
         )
-        orchestrator = self._wired_orchestrator(bus)
+        runner = self._wired_runner(bus)
 
-        result = orchestrator.run(self._command(
+        result = runner.run(self._command(
             plan,
             repo_path=tmp_path,
             changed_files=[relative_path],
@@ -360,9 +371,9 @@ class TestMultiPhaseReviewOrchestrator:
             ),
         )
         self._register_review_handlers(bus)
-        orchestrator = self._wired_orchestrator(bus)
+        runner = self._wired_runner(bus)
 
-        result = orchestrator.run(RunMultiPhaseReviewCommand(
+        result = runner.run(RunMultiPhaseReviewCommand(
             plan=self._single_plan(),
             repo_path=Path("/tmp"),
             changed_files=["src/main.py"],
@@ -385,8 +396,8 @@ class TestMultiPhaseReviewOrchestrator:
             ),
         )
         self._register_review_handlers(bus)
-        orchestrator = self._wired_orchestrator(bus)
+        runner = self._wired_runner(bus)
 
-        result = orchestrator.run(self._command(self._single_plan()))
+        result = runner.run(self._command(self._single_plan()))
 
         assert result.verdict is ReviewVerdict.CHANGES_REQUESTED

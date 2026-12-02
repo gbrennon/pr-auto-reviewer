@@ -16,6 +16,9 @@ from .issue_content_preparation_port import IssueContentPreparationPort
 from .issue_tracker_port import IssueTrackerPort
 from .llm_review_port import LlmReviewPort
 from .local_repository_port import LocalRepositoryPort
+from .multi_phase_review_command_runner_port import (
+    MultiPhaseReviewCommandRunnerPort,
+)
 from .next_phase_briefing_port import NextPhaseBriefingPort
 from .notifier_port import NotifierPort
 from .phase_assessment_port import PhaseAssessmentPort
@@ -48,6 +51,7 @@ __all__ = [
     "IssueTrackerPort",
     "LlmReviewPort",
     "LocalRepositoryPort",
+    "MultiPhaseReviewCommandRunnerPort",
     "NextPhaseBriefingPort",
     "NotifierPort",
     "PhaseAssessmentPort",

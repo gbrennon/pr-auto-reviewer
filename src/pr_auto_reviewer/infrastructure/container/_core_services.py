@@ -65,6 +65,9 @@ from pr_auto_reviewer.application.services.multi_phase_review_dependencies impor
 from pr_auto_reviewer.application.services.multi_phase_review_orchestrator_service import (
     MultiPhaseReviewOrchestratorService,
 )
+from pr_auto_reviewer.application.services.multi_phase_review_runner import (
+    MultiPhaseReviewRunner,
+)
 from pr_auto_reviewer.application.services.phase_advisor_service import (
     PhaseAdvisorService,
 )
@@ -381,14 +384,18 @@ def wire_core_services(
         max_tries=config.review_max_tries,
         identifier_filter=IdentifierGroundingFilterService(logger=logger_port),
     )
-    orchestrator = MultiPhaseReviewOrchestratorService(orchestration_dependencies)
+    runner = MultiPhaseReviewRunner(orchestration_dependencies)
+    orchestrator = MultiPhaseReviewOrchestratorService(
+        orchestration_dependencies,
+        runner=runner,
+    )
     command_bus.register(
         RunAgentConversationCommand,
         RunAgentConversationCommandAdapter(conversation_service).execute,
     )
     command_bus.register(
         RunMultiPhaseReviewCommand,
-        RunMultiPhaseReviewCommandAdapter(orchestrator).execute,
+        RunMultiPhaseReviewCommandAdapter(runner).execute,
     )
     command_bus.register(
         AggregateReviewFindingsCommand,
