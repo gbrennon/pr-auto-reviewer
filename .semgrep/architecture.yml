@@ -123,3 +123,189 @@ rules:
         - docs/architecture.md
         - https://docs.python.org/3/library/typing.html#typing.Protocol
         - https://semgrep.dev/docs/writing-rules/pattern-syntax
+  - id: python-application-inbound-port-public-api-execute-only
+    languages:
+      - python
+    message: "Application inbound ports must declare only the public execute operation"
+    severity: ERROR
+    paths:
+      include:
+        - '**/src/pr_auto_reviewer/application/ports/inbound/**/*.py'
+    patterns:
+      - pattern-either:
+          - pattern-inside: |
+              class $PORT(Protocol):
+                ...
+          - pattern-inside: |
+              class $PORT(Protocol, ...):
+                ...
+          - pattern-inside: |
+              class $PORT(..., Protocol):
+                ...
+          - pattern-inside: |
+              class $PORT(..., Protocol, ...):
+                ...
+      - pattern: |
+          def $METHOD(...):
+            ...
+      - metavariable-regex:
+          metavariable: $METHOD
+          regex: '^[^_].*$'
+      - pattern-not: |
+          def execute(...):
+            ...
+    metadata:
+      category: architecture
+      technology:
+        - python
+      confidence: HIGH
+      scope: application-inbound-ports
+      policy: single-use-case-operation
+      rationale: "Inbound ports expose one use case through one public execute contract."
+      references:
+        - docs/architecture.md
+        - https://semgrep.dev/docs/writing-rules/pattern-syntax
+
+  - id: python-application-service-public-api-execute-only
+    languages:
+      - python
+    message: "Inbound application services may expose only the public execute operation"
+    severity: ERROR
+    paths:
+      include:
+        - '**/src/pr_auto_reviewer/application/services/**/*.py'
+    patterns:
+      - pattern-either:
+          - pattern-inside: |
+              from pr_auto_reviewer.application.ports.inbound.$MODULE import $PORT
+              ...
+              class $SERVICE($PORT):
+                ...
+          - pattern-inside: |
+              from pr_auto_reviewer.application.ports.inbound.$MODULE import $PORT
+              ...
+              class $SERVICE($PORT, ...):
+                ...
+          - pattern-inside: |
+              from ..ports.inbound.$MODULE import $PORT
+              ...
+              class $SERVICE($PORT):
+                ...
+          - pattern-inside: |
+              from ..ports.inbound.$MODULE import $PORT
+              ...
+              class $SERVICE($PORT, ...):
+                ...
+      - pattern: |
+          def $METHOD(...):
+            ...
+      - pattern-not-inside: |
+          class _Options(...):
+            ...
+      - pattern-not-inside: |
+          class _CollectionNormalizer(...):
+            ...
+      - pattern-not-inside: |
+          class _MetadataParser(...):
+            ...
+      - pattern-not-inside: |
+          class _JsonResponseParser(...):
+            ...
+      - pattern-not-inside: |
+          class _ContentParser(...):
+            ...
+      - metavariable-regex:
+          metavariable: $METHOD
+          regex: '^[^_].*$'
+      - pattern-not: |
+          def execute(...):
+            ...
+    metadata:
+      category: architecture
+      technology:
+        - python
+      confidence: HIGH
+      scope: application
+      policy: single-use-case-operation
+      rationale: "Inbound service implementations expose execute as their only public operation; collaborators use separate ports or private methods."
+      references:
+        - docs/architecture.md
+        - https://semgrep.dev/docs/writing-rules/pattern-syntax
+  - id: python-application-inbound-port-must-declare-execute
+    languages:
+      - python
+    message: "Application inbound ports must declare exactly one public execute operation"
+    severity: ERROR
+    paths:
+      include:
+        - '**/src/pr_auto_reviewer/application/ports/inbound/**/*.py'
+    patterns:
+      - pattern-either:
+          - pattern: |
+              class $PORT(Protocol):
+                ...
+          - pattern: |
+              class $PORT(Protocol, ...):
+                ...
+          - pattern: |
+              class $PORT(..., Protocol):
+                ...
+          - pattern: |
+              class $PORT(..., Protocol, ...):
+                ...
+      - pattern-not: |
+          class $PORT(...):
+            ...
+            def execute(...):
+              ...
+    metadata:
+      category: architecture
+      technology:
+        - python
+      confidence: HIGH
+      scope: application-inbound-ports
+      policy: single-use-case-operation
+      rationale: "Every inbound port must expose one execute contract."
+      references:
+        - docs/architecture.md
+        - https://semgrep.dev/docs/writing-rules/pattern-syntax
+
+  - id: python-application-service-must-declare-execute
+    languages:
+      - python
+    message: "Application services must declare exactly one public execute operation"
+    severity: ERROR
+    paths:
+      include:
+        - '**/src/pr_auto_reviewer/application/services/**/*.py'
+    patterns:
+      - pattern-either:
+          - pattern-inside: |
+              from pr_auto_reviewer.application.ports.inbound.$MODULE import $PORT
+              ...
+          - pattern-inside: |
+              from ..ports.inbound.$MODULE import $PORT
+              ...
+      - pattern-either:
+          - pattern: |
+              class $SERVICE($PORT):
+                ...
+          - pattern: |
+              class $SERVICE($PORT, ...):
+                ...
+      - pattern-not: |
+          class $SERVICE(...):
+            ...
+            def execute(...):
+              ...
+    metadata:
+      category: architecture
+      technology:
+        - python
+      confidence: HIGH
+      scope: application
+      policy: single-use-case-operation
+      rationale: "Every inbound service implementation must declare execute."
+      references:
+        - docs/architecture.md
+        - https://semgrep.dev/docs/writing-rules/pattern-syntax
