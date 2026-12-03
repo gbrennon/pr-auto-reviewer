@@ -19,9 +19,9 @@ class TestRunVerificationConversation:
         mock_tool_factory.return_value.execute.return_value = {
             "status": "success", "data": {}
         }
-        verifier = _verifier(mock_chat_port, mock_tool_factory)
+        runner = _transcript_runner(mock_chat_port, mock_tool_factory)
 
-        results, _transcript = verifier.run(
+        results, _transcript = runner.run(
             system_prompt="audit prompt",
             repo_path=Path("."),
             changed_files=["src/a.py"],
@@ -42,9 +42,9 @@ class TestRunVerificationConversation:
         ]
         tool_service = mock_tool_factory.return_value
         tool_service.execute.return_value = {"status": "success", "data": {}}
-        verifier = _verifier(mock_chat_port, mock_tool_factory)
+        runner = _transcript_runner(mock_chat_port, mock_tool_factory)
 
-        results = verifier.run(
+        results = runner.run(
             "prompt", Path("."), ["src/a.py"], "",
         )[0]
 
@@ -63,9 +63,9 @@ class TestRunVerificationConversation:
         ]
         tool_service = mock_tool_factory.return_value
         tool_service.execute.return_value = {"status": "success", "data": {}}
-        verifier = _verifier(mock_chat_port, mock_tool_factory)
+        runner = _transcript_runner(mock_chat_port, mock_tool_factory)
 
-        results = verifier.run(
+        results = runner.run(
             "prompt", Path("."), ["src/a.py"], "",
         )[0]
 
@@ -83,9 +83,9 @@ class TestRunVerificationConversation:
         mock_tool_factory.return_value.execute.return_value = {
             "status": "success", "data": {}
         }
-        verifier = _verifier(mock_chat_port, mock_tool_factory)
+        runner = _transcript_runner(mock_chat_port, mock_tool_factory)
 
-        results = verifier.run("prompt", Path("."), [], "")[0]
+        results = runner.run("prompt", Path("."), [], "")[0]
 
         assert results == []
 
@@ -100,9 +100,9 @@ class TestRunVerificationConversation:
         mock_tool_factory.return_value.execute.return_value = {
             "status": "success", "data": {}
         }
-        verifier = _verifier(mock_chat_port, mock_tool_factory)
+        runner = _transcript_runner(mock_chat_port, mock_tool_factory)
 
-        results = verifier.run("prompt", Path("."), [], "")[0]
+        results = runner.run("prompt", Path("."), [], "")[0]
 
         assert results == []
 
@@ -115,9 +115,9 @@ class TestRunVerificationConversation:
         mock_tool_factory.return_value.execute.return_value = {
             "status": "success", "data": {}
         }
-        verifier = _verifier(mock_chat_port, mock_tool_factory)
+        runner = _transcript_runner(mock_chat_port, mock_tool_factory)
 
-        results = verifier.run("prompt", Path("."), [], "")[0]
+        results = runner.run("prompt", Path("."), [], "")[0]
 
         assert results is None
 
@@ -136,9 +136,9 @@ class TestRunVerificationConversation:
         mock_tool_factory.return_value.execute.return_value = {
             "status": "success", "data": {}
         }
-        verifier = _verifier(mock_chat_port, mock_tool_factory)
+        runner = _transcript_runner(mock_chat_port, mock_tool_factory)
 
-        results = verifier.run("prompt", Path("."), [], "")[0]
+        results = runner.run("prompt", Path("."), [], "")[0]
 
         assert results == [{"finding_index": 0, "verified": True}]
         assert mock_chat_port.send.call_count == 3
@@ -152,9 +152,9 @@ class TestRunVerificationConversation:
         mock_chat_port.send.side_effect = [
             results_json, results_json, results_json,
         ]
-        verifier = _verifier(mock_chat_port, mock_tool_factory)
+        runner = _transcript_runner(mock_chat_port, mock_tool_factory)
 
-        results = verifier.run("prompt", Path("."), [], "")[0]
+        results = runner.run("prompt", Path("."), [], "")[0]
 
         assert results is None
         assert mock_chat_port.send.call_count == 3
