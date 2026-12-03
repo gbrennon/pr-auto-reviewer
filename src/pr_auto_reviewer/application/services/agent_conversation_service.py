@@ -45,8 +45,8 @@ from pr_auto_reviewer.application.services.agent_conversation_verdict_turn_handl
 from pr_auto_reviewer.application.services.pr_identifier_service import (
     PRIdentifierService,
 )
-from pr_auto_reviewer.application.services.run_agent_conversation_dto_mapper import (
-    RunAgentConversationDtoMapper,
+from pr_auto_reviewer.application.ports.outbound.run_agent_conversation_dto_mapper_port import (
+    RunAgentConversationDtoMapperPort,
 )
 from pr_auto_reviewer.domain.messages.commands.run_agent_conversation_command import (
     RunAgentConversationCommand,
@@ -63,10 +63,12 @@ class AgentConversationService(RunAgentConversationPort):
     def __init__(
         self,
         dependencies: AgentConversationDependencies | None = None,
+        *,
+        dto_mapper: RunAgentConversationDtoMapperPort,
         **legacy: Any,
     ) -> None:
         self._dependencies = dependencies or self._legacy_dependencies(legacy)
-        self._dto_mapper = RunAgentConversationDtoMapper()
+        self._dto_mapper = dto_mapper
         coverage_tracker = CoverageTracker()
         grounder = CitationGrounder(logger=self._dependencies.logger)
         builder = PhaseResultBuilder(grounder, logger=self._dependencies.logger)
@@ -116,7 +118,6 @@ class AgentConversationService(RunAgentConversationPort):
         normalized = replace(command, model=command.model.strip())
         self._runner.guardrails_for_files = self._guardrails_for_files
         return self._runner.run(normalized)
-
     @classmethod
     def _budget_session_id(
         cls,
