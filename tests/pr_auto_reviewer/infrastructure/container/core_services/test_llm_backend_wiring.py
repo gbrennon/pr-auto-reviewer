@@ -25,7 +25,7 @@ class TestLlmClientWiring:
         services = wire_core_services(forgejo_config, repo_context, _config_dir=tmp_path)
 
         assert isinstance(
-            services.conversation_service._dependencies.chat_port,
+            services.conversation_service._runner._dependencies.chat_port,
             OpenAiCompatibleChatClient,
         )
         assert isinstance(services.llm_review, LlmAgentAdapter)

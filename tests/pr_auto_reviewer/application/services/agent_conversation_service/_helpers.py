@@ -7,14 +7,17 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock
 
+from pr_auto_reviewer.application.services.agent_conversation_command_runner import (
+    AgentConversationCommandRunner,
+)
 from pr_auto_reviewer.application.services.agent_conversation_service import (
     AgentConversationService,
 )
-from pr_auto_reviewer.infrastructure.dto_mappers import (
-    RunAgentConversationDtoMapper,
-)
 from pr_auto_reviewer.application.services.turn_parser_service import (
     TurnParserService,
+)
+from pr_auto_reviewer.infrastructure.dto_mappers import (
+    RunAgentConversationDtoMapper,
 )
 from pr_auto_reviewer.domain.exceptions.llm_unavailable_error import (
     LlmUnavailableError,
@@ -100,14 +103,26 @@ def _command(tool_execution: Any) -> RunAgentConversationCommand:
     )
 
 
-def _agent_service(**values: Any) -> AgentConversationService:
-    """Build a conversation service with the shared test logger fake."""
+def _agent_service(**values: Any) -> AgentConversationCommandRunner:
+    """Build a command runner with the shared test logger fake."""
     values.setdefault("logger", FakeLogger())
-    values.setdefault("dto_mapper", RunAgentConversationDtoMapper())
-    return AgentConversationService(**values)
+    return AgentConversationCommandRunner(**values)
 
 
-__all__ = ['EXPLORATION_DEMAND', 'AdvisorDirective', 'AdvisorTurnEvidence', 'AgentConversationService', 'Any', 'ConversationMessage', 'FakeContextPromptRenderer', 'FakeConversationPromptRenderer', 'FakeLogger', 'InMemoryCommandBus', 'LlmUnavailableError', 'MagicMock', 'MaxTurnsExceededError', 'ParseReviewTurnCommand', 'Path', 'PhaseResult', 'ReviewItemFactory', 'ReviewResponseParser', 'RunAgentConversationCommand', 'SimpleNamespace', 'SubAgentGrade', 'ToolCall', 'ToolResult', 'TurnKind', 'TurnParseResult', 'TurnParserService', '_StubToolExecution', '_agent_service', '_command', '_tool_parse', '_verdict_parse', 'annotations']
+def _agent_facade(**values: Any) -> AgentConversationService:
+    """Build the primitive inbound facade around a command runner."""
+    runner = _agent_service(**values)
+    factory = runner._dependencies.tool_execution_factory
+    if factory is None:
+        raise ValueError("A tool execution factory is required")
+    return AgentConversationService(
+        runner,
+        factory,
+        dto_mapper=RunAgentConversationDtoMapper(),
+    )
+
+
+__all__ = ['EXPLORATION_DEMAND', 'AdvisorDirective', 'AdvisorTurnEvidence', 'AgentConversationCommandRunner', 'AgentConversationService', 'Any', 'ConversationMessage', 'FakeContextPromptRenderer', 'FakeConversationPromptRenderer', 'FakeLogger', 'InMemoryCommandBus', 'LlmUnavailableError', 'MagicMock', 'MaxTurnsExceededError', 'ParseReviewTurnCommand', 'Path', 'PhaseResult', 'ReviewItemFactory', 'ReviewResponseParser', 'RunAgentConversationCommand', 'SimpleNamespace', 'SubAgentGrade', 'ToolCall', 'ToolResult', 'TurnKind', 'TurnParseResult', 'TurnParserService', '_StubToolExecution', '_agent_facade', '_agent_service', '_command', '_tool_parse', '_verdict_parse', 'annotations']
 
 
 class _StubToolExecution:
