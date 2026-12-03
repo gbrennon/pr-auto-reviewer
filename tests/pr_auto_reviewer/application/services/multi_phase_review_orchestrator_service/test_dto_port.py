@@ -12,9 +12,7 @@ from pr_auto_reviewer.application.services.multi_phase_review_orchestrator_servi
     MultiPhaseReviewDependencies,
     MultiPhaseReviewOrchestratorService,
 )
-from pr_auto_reviewer.application.services.run_multi_phase_review_dto_mapper import (
-    RunMultiPhaseReviewDtoMapper,
-)
+from pr_auto_reviewer.infrastructure.dto_mappers import RunMultiPhaseReviewDtoMapper
 from pr_auto_reviewer.domain.entities.review_item import ReviewItem
 from pr_auto_reviewer.domain.value_objects.code_review import CodeReview
 from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
@@ -48,7 +46,11 @@ class TestMultiPhaseReviewDtoPort:
         )
         runner = MagicMock()
         runner.run.return_value = expected
-        service = MultiPhaseReviewOrchestratorService(dependencies, runner=runner)
+        service = MultiPhaseReviewOrchestratorService(
+            dependencies,
+            runner=runner,
+            dto_mapper=RunMultiPhaseReviewDtoMapper(),
+        )
         request = RunMultiPhaseReviewRequest(
             phases=(
                 {
