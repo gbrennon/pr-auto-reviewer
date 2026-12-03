@@ -24,7 +24,7 @@ from pr_auto_reviewer.application.ports.outbound.daemon_runtime_state_port impor
 from pr_auto_reviewer.application.ports.outbound.process_liveness_port import (
     ProcessLivenessPort,
 )
-from pr_auto_reviewer.application.services.daemon_status_snapshot_serializer import (
+from pr_auto_reviewer.application.dtos.daemon_status_snapshot_serializer import (
     DaemonStatusSnapshotSerializer,
 )
 
