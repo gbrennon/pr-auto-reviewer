@@ -13,6 +13,9 @@ from pr_auto_reviewer.application.ports.outbound.conversation_logger_port import
 from pr_auto_reviewer.application.ports.outbound.conversation_prompt_renderer_port import (
     ConversationPromptRendererPort,
 )
+from pr_auto_reviewer.application.ports.outbound.phase_turn_observer_port import (
+    PhaseTurnObserverPort,
+)
 from pr_auto_reviewer.application.ports.outbound.tool_execution_factory_port import (
     ToolExecutionFactoryPort,
 )
@@ -35,7 +38,7 @@ class AgentConversationDependencies:
     max_turns: int = 10
     max_empty_responses: int = 3
     max_unparseable_responses: int = 3
-    turn_observer: Any | None = None
+    turn_observer: PhaseTurnObserverPort | None = None
     max_advisor_blocks: int = 2
 
     def build_guardrails(self) -> ConversationGuardrails:
