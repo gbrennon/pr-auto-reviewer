@@ -7,8 +7,8 @@ class TestOrchestratorCommentedIsFailureMarker:
     """A commented LLM verdict is a pipeline failure, never an outcome."""
 
     @staticmethod
-    def _orchestrator(bus, **kwargs):
-        return _build_orchestrator(
+    def _runner(bus, **kwargs):
+        return _build_runner(
             command_bus=bus,
             tool_factory=lambda *args: object(),
             **kwargs,
@@ -42,14 +42,14 @@ class TestOrchestratorCommentedIsFailureMarker:
                 suggestions=[{"file": "", "line": "", "description": "Add rate limiting."}],
             ),
         )
-        orchestrator = self._orchestrator(bus)
+        runner = self._runner(bus)
         plan = self._plan(ReviewPhase(
             phase_id="advisor",
             phase_name="Advisor",
             system_prompt="x",
         ))
 
-        review = orchestrator.run(self._command(plan))
+        review = runner.run(self._command(plan))
 
         assert review.verdict is ReviewVerdict.APPROVED
         assert review.reason
@@ -62,7 +62,7 @@ class TestOrchestratorCommentedIsFailureMarker:
             RunAgentConversationCommand,
             lambda command: PhaseResult(items=[], llm_verdict="commented"),
         )
-        orchestrator = self._orchestrator(bus)
+        runner = self._runner(bus)
         plan = self._plan(ReviewPhase(
             phase_id="advisor",
             phase_name="Advisor",
@@ -70,7 +70,7 @@ class TestOrchestratorCommentedIsFailureMarker:
         ))
 
         with _pytest.raises(ReviewVerdictError):
-            orchestrator.run(self._command(plan))
+            runner.run(self._command(plan))
 
     def test_manager_briefs_first_phase_before_it_starts(self) -> None:
         class Manager:
@@ -85,14 +85,14 @@ class TestOrchestratorCommentedIsFailureMarker:
             return _phase_result()
 
         bus.register(RunAgentConversationCommand, phase)
-        orchestrator = self._orchestrator(bus, manager=Manager())
+        runner = self._runner(bus, manager=Manager())
         plan = self._plan(ReviewPhase(
             phase_id="engineer",
             phase_name="Bug Hunt — Diff",
             system_prompt="EEP",
         ))
 
-        orchestrator.run(self._command(plan))
+        runner.run(self._command(plan))
 
         assert "Focus exclusively on install scripts." in prompts[0]
 
@@ -107,14 +107,14 @@ class TestOrchestratorCommentedIsFailureMarker:
 
         bus = InMemoryCommandBus()
         bus.register(RunAgentConversationCommand, lambda command: _phase_result())
-        orchestrator = self._orchestrator(bus, advisor=Advisor())
+        runner = self._runner(bus, advisor=Advisor())
         plan = self._plan(ReviewPhase(
             phase_id="engineer",
             phase_name="Bug Hunt — Diff",
             system_prompt="EEP",
         ))
 
-        review = orchestrator.run(self._command(plan))
+        review = runner.run(self._command(plan))
 
         assert review.verdict is ReviewVerdict.APPROVED
         assert review.model_used == "test-model"
@@ -136,14 +136,14 @@ class TestOrchestratorCommentedIsFailureMarker:
             return _phase_result()
 
         bus.register(RunAgentConversationCommand, phase)
-        orchestrator = self._orchestrator(bus, advisor=Advisor())
+        runner = self._runner(bus, advisor=Advisor())
         plan = self._plan(ReviewPhase(
             phase_id="engineer",
             phase_name="Bug Hunt — Diff",
             system_prompt="EEP",
         ))
 
-        orchestrator.run(self._command(plan))
+        runner.run(self._command(plan))
 
         assert any("drifted off task" in prompt for prompt in prompts)
 
@@ -177,7 +177,7 @@ class TestOrchestratorCommentedIsFailureMarker:
             ),
         )
         bus.register(VerifyFindingsCommand, lambda command: list(command.items))
-        orchestrator = self._orchestrator(bus)
+        runner = self._runner(bus)
         plan = self._plan(
             ReviewPhase(
                 phase_id="engineer",
@@ -191,6 +191,6 @@ class TestOrchestratorCommentedIsFailureMarker:
             ),
         )
 
-        result = orchestrator.run(self._command(plan))
+        result = runner.run(self._command(plan))
 
         assert result.verdict is ReviewVerdict.CHANGES_REQUESTED

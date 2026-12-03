@@ -11,14 +11,17 @@ from pr_auto_reviewer.application.dtos.requests.run_multi_phase_review_request i
 from pr_auto_reviewer.application.dtos.responses.run_multi_phase_review_response import (
     RunMultiPhaseReviewResponse,
 )
-from pr_auto_reviewer.application.services.review_item_mapper import ReviewItemMapper
+from pr_auto_reviewer.application.dtos.review_item_mapper import ReviewItemMapper
+from pr_auto_reviewer.application.ports.outbound.run_multi_phase_review_dto_mapper_port import (
+    RunMultiPhaseReviewDtoMapperPort,
+)
 from pr_auto_reviewer.domain.entities.advisor_agent import AdvisorAgent
 from pr_auto_reviewer.domain.entities.architect_agent import ArchitectAgent
-from pr_auto_reviewer.domain.entities.auditor_agent import AuditorAgent
 from pr_auto_reviewer.domain.entities.engineer_agent import EngineerAgent
 from pr_auto_reviewer.domain.entities.explorer_agent import ExplorerAgent
 from pr_auto_reviewer.domain.entities.manager_agent import ManagerAgent
 from pr_auto_reviewer.domain.entities.reviewer_agent import ReviewerAgent
+from pr_auto_reviewer.domain.entities.sub_agent import SubAgent
 from pr_auto_reviewer.domain.messages.commands.run_multi_phase_review_command import (
     RunMultiPhaseReviewCommand,
 )
@@ -28,7 +31,7 @@ from pr_auto_reviewer.domain.value_objects.review_plan import ReviewPlan
 from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
 
 
-class RunMultiPhaseReviewDtoMapper:
+class RunMultiPhaseReviewDtoMapper(RunMultiPhaseReviewDtoMapperPort):
     """Translate multi-phase primitive DTOs and domain values."""
 
     def __init__(self, item_mapper: ReviewItemMapper | None = None) -> None:
@@ -51,7 +54,8 @@ class RunMultiPhaseReviewDtoMapper:
                 self._item_mapper.to_json(item) for item in command.prior_items
             ),
             prior_suggestions=tuple(
-                self._item_mapper.to_json(item) for item in command.prior_suggestions
+                self._item_mapper.to_json(item)
+                for item in command.prior_suggestions
             ),
         )
 
@@ -86,7 +90,9 @@ class RunMultiPhaseReviewDtoMapper:
             verdict=review.verdict.value,
             reason=review.reason,
             summary=review.summary,
-            items=tuple(self._item_mapper.to_json(item) for item in review.items),
+            items=tuple(
+                self._item_mapper.to_json(item) for item in review.items
+            ),
             suggestions=tuple(
                 self._item_mapper.to_json(item) for item in review.suggestions
             ),
@@ -100,11 +106,15 @@ class RunMultiPhaseReviewDtoMapper:
             verdict=ReviewVerdict(response.verdict),
             reason=response.reason,
             summary=response.summary,
-            items=[self._item_mapper.from_json(item) for item in response.items],
+            items=[
+                self._item_mapper.from_json(item) for item in response.items
+            ],
             suggestions=[
                 self._item_mapper.from_json(item) for item in response.suggestions
             ],
-            praise=[self._item_mapper.from_json(item) for item in response.praise],
+            praise=[
+                self._item_mapper.from_json(item) for item in response.praise
+            ],
             model_used=response.model_used,
         )
 
@@ -124,11 +134,10 @@ class RunMultiPhaseReviewDtoMapper:
             role=self._role(data.get("role")),
         )
 
-    def _role(self, value: JsonValue):
-        role_types = {
+    def _role(self, value: JsonValue) -> SubAgent | None:
+        role_types: dict[str, type[SubAgent]] = {
             "advisor": AdvisorAgent,
             "architect": ArchitectAgent,
-            "auditor": AuditorAgent,
             "engineer": EngineerAgent,
             "explorer": ExplorerAgent,
             "manager": ManagerAgent,

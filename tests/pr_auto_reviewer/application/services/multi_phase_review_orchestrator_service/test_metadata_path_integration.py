@@ -2,9 +2,11 @@ from pathlib import Path
 
 import pytest
 
-from pr_auto_reviewer.application.services.multi_phase_review_orchestrator_service import (
+from pr_auto_reviewer.application.services.multi_phase_review_dependencies import (
     MultiPhaseReviewDependencies,
-    MultiPhaseReviewOrchestratorService,
+)
+from pr_auto_reviewer.application.services.multi_phase_review_runner import (
+    MultiPhaseReviewRunner,
 )
 from pr_auto_reviewer.domain.messages.commands.run_agent_conversation_command import (
     RunAgentConversationCommand,
@@ -53,7 +55,7 @@ class TestMetadataPathIntegration:
         command_bus = InMemoryCommandBus({
             RunAgentConversationCommand: PhaseResultHandler(phase_result),
         })
-        orchestrator = MultiPhaseReviewOrchestratorService(
+        runner = MultiPhaseReviewRunner(
             MultiPhaseReviewDependencies(
                 command_bus=command_bus,
                 tool_factory=lambda repo_path, changed_files, base_sha: object(),
@@ -70,7 +72,7 @@ class TestMetadataPathIntegration:
             suggestions_phase_id="architect",
         )
 
-        review = orchestrator.run(RunMultiPhaseReviewCommand(
+        review = runner.run(RunMultiPhaseReviewCommand(
             plan=plan,
             repo_path=tmp_path,
             changed_files=[relative_path],

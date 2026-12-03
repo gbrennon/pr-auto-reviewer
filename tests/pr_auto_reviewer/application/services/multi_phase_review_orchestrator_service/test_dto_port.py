@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 from pr_auto_reviewer.application.dtos.requests.run_multi_phase_review_request import (
     RunMultiPhaseReviewRequest,
@@ -12,9 +12,7 @@ from pr_auto_reviewer.application.services.multi_phase_review_orchestrator_servi
     MultiPhaseReviewDependencies,
     MultiPhaseReviewOrchestratorService,
 )
-from pr_auto_reviewer.application.services.run_multi_phase_review_dto_mapper import (
-    RunMultiPhaseReviewDtoMapper,
-)
+from pr_auto_reviewer.infrastructure.dto_mappers import RunMultiPhaseReviewDtoMapper
 from pr_auto_reviewer.domain.entities.review_item import ReviewItem
 from pr_auto_reviewer.domain.value_objects.code_review import CodeReview
 from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
@@ -46,7 +44,13 @@ class TestMultiPhaseReviewDtoPort:
             tool_factory=lambda _repo, _files, _base: MagicMock(),
             logger=FakeLoggerPort(),
         )
-        service = MultiPhaseReviewOrchestratorService(dependencies)
+        runner = MagicMock()
+        runner.run.return_value = expected
+        service = MultiPhaseReviewOrchestratorService(
+            dependencies,
+            runner=runner,
+            dto_mapper=RunMultiPhaseReviewDtoMapper(),
+        )
         request = RunMultiPhaseReviewRequest(
             phases=(
                 {
@@ -67,8 +71,7 @@ class TestMultiPhaseReviewDtoPort:
             prior_suggestions=(),
         )
 
-        with patch.object(service, "run", return_value=expected):
-            response = service.execute(request)
+        response = service.execute(request)
 
         assert response.verdict == "changes_requested"
         assert response.reason == expected.reason

@@ -22,12 +22,10 @@ from pr_auto_reviewer.application.dtos.responses.run_multi_phase_review_response
 from pr_auto_reviewer.application.ports.outbound.agent_conversation_command_runner_port import (
     AgentConversationCommandRunnerPort,
 )
-from pr_auto_reviewer.application.services.run_agent_conversation_dto_mapper import (
-    RunAgentConversationDtoMapper,
+from pr_auto_reviewer.application.ports.outbound.multi_phase_review_command_runner_port import (
+    MultiPhaseReviewCommandRunnerPort,
 )
-from pr_auto_reviewer.application.services.run_multi_phase_review_dto_mapper import (
-    RunMultiPhaseReviewDtoMapper,
-)
+from pr_auto_reviewer.infrastructure.dto_mappers import RunAgentConversationDtoMapper
 from pr_auto_reviewer.domain.entities.review_item import ReviewItem
 from pr_auto_reviewer.domain.entities.reviewer_agent import ReviewerAgent
 from pr_auto_reviewer.domain.messages.commands.run_agent_conversation_command import (
@@ -168,7 +166,7 @@ def test_agent_phase_result_mapping_is_lossless() -> None:
     assert result == expected
 
 
-def test_multi_phase_command_adapter_maps_plan_history_and_review_losslessly() -> None:
+def test_multi_phase_command_adapter_preserves_domain_command_and_review() -> None:
     item = ReviewItem(
         severity="critical",
         category="security",
@@ -217,23 +215,19 @@ def test_multi_phase_command_adapter_maps_plan_history_and_review_losslessly() -
         praise=[item],
         model_used="test-model",
     )
-    mapper = RunMultiPhaseReviewDtoMapper()
-    response = mapper.to_response(expected)
-    seen: list[RunMultiPhaseReviewRequest] = []
+    seen: list[RunMultiPhaseReviewCommand] = []
 
-    class _Orchestrator:
-        def execute(
-            self,
-            request: RunMultiPhaseReviewRequest,
-        ) -> RunMultiPhaseReviewResponse:
-            seen.append(request)
-            return response
+    class _Runner:
+        def run(self, received: RunMultiPhaseReviewCommand) -> CodeReview:
+            seen.append(received)
+            return expected
 
-    result = RunMultiPhaseReviewCommandAdapter(_Orchestrator()).execute(command)
+    runner = cast(MultiPhaseReviewCommandRunnerPort, _Runner())
+    result = RunMultiPhaseReviewCommandAdapter(runner).execute(command)
 
-    assert seen[0].repo_path == "/repo"
-    assert seen[0].phases[0]["role"] == "reviewer"
-    assert seen[0].prior_items[0]["acceptance_criteria"] == (
+    assert seen == [command]
+    assert seen[0].plan.phases[0].role == ReviewerAgent()
+    assert seen[0].prior_items[0].acceptance_criteria == (
         "Malformed input is rejected."
     )
     assert result == expected

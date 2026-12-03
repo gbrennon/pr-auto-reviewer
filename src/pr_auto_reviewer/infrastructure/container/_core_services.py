@@ -65,6 +65,9 @@ from pr_auto_reviewer.application.services.multi_phase_review_dependencies impor
 from pr_auto_reviewer.application.services.multi_phase_review_orchestrator_service import (
     MultiPhaseReviewOrchestratorService,
 )
+from pr_auto_reviewer.application.services.multi_phase_review_runner import (
+    MultiPhaseReviewRunner,
+)
 from pr_auto_reviewer.application.services.phase_advisor_service import (
     PhaseAdvisorService,
 )
@@ -75,6 +78,10 @@ from pr_auto_reviewer.application.services.remediation_audit_service import (
     RemediationAuditService,
 )
 from pr_auto_reviewer.application.services.turn_parser_service import TurnParserService
+from pr_auto_reviewer.infrastructure.dto_mappers import (
+    RunAgentConversationDtoMapper,
+    RunMultiPhaseReviewDtoMapper,
+)
 from pr_auto_reviewer.domain.entities.advisor_agent import AdvisorAgent
 from pr_auto_reviewer.domain.entities.architect_agent import ArchitectAgent
 from pr_auto_reviewer.domain.entities.engineer_agent import EngineerAgent
@@ -320,6 +327,8 @@ def wire_core_services(
     turn_observer = (
         advisor if config.advisor_granularity is AdvisorGranularity.TURN else None
     )
+    agent_dto_mapper = RunAgentConversationDtoMapper()
+    review_dto_mapper = RunMultiPhaseReviewDtoMapper()
     conversation_service = AgentConversationService(
         AgentConversationDependencies(
             chat_port=chat_client,
@@ -331,7 +340,8 @@ def wire_core_services(
             max_advisor_blocks=config.advisor_max_blocks,
             prompt_renderer=renderer,
             tool_execution_factory=ExplorationToolExecutionFactory(),
-        )
+        ),
+        dto_mapper=agent_dto_mapper,
     )
     verify_prompt_path = _PHASE_PROMPT_DIR / "verify-findings.md"
     verify_prompt = ReviewResponseParser.strip_frontmatter(
@@ -381,14 +391,19 @@ def wire_core_services(
         max_tries=config.review_max_tries,
         identifier_filter=IdentifierGroundingFilterService(logger=logger_port),
     )
-    orchestrator = MultiPhaseReviewOrchestratorService(orchestration_dependencies)
+    runner = MultiPhaseReviewRunner(orchestration_dependencies)
+    orchestrator = MultiPhaseReviewOrchestratorService(
+        orchestration_dependencies,
+        runner=runner,
+        dto_mapper=review_dto_mapper,
+    )
     command_bus.register(
         RunAgentConversationCommand,
         RunAgentConversationCommandAdapter(conversation_service).execute,
     )
     command_bus.register(
         RunMultiPhaseReviewCommand,
-        RunMultiPhaseReviewCommandAdapter(orchestrator).execute,
+        RunMultiPhaseReviewCommandAdapter(runner).execute,
     )
     command_bus.register(
         AggregateReviewFindingsCommand,
@@ -420,6 +435,7 @@ def wire_core_services(
         orchestrator=orchestrator,
         plan=plan,
         model=config.llm_model,
+        dto_mapper=review_dto_mapper,
     )
     notifier = LinuxNotifier(run_command=subprocess.run)
 

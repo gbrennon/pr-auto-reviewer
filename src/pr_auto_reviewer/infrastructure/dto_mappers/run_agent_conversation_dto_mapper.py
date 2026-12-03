@@ -1,4 +1,4 @@
-"""Map the agent conversation DTO boundary to domain values."""
+"""Map agent-conversation DTOs to and from domain messages and results."""
 
 from __future__ import annotations
 
@@ -11,10 +11,13 @@ from pr_auto_reviewer.application.dtos.requests.run_agent_conversation_request i
 from pr_auto_reviewer.application.dtos.responses.run_agent_conversation_response import (
     RunAgentConversationResponse,
 )
+from pr_auto_reviewer.application.dtos.review_item_mapper import ReviewItemMapper
+from pr_auto_reviewer.application.ports.outbound.run_agent_conversation_dto_mapper_port import (
+    RunAgentConversationDtoMapperPort,
+)
 from pr_auto_reviewer.application.ports.outbound.tool_execution_port import (
     ToolExecutionPort,
 )
-from pr_auto_reviewer.application.services.review_item_mapper import ReviewItemMapper
 from pr_auto_reviewer.domain.messages.commands.run_agent_conversation_command import (
     RunAgentConversationCommand,
 )
@@ -30,8 +33,8 @@ from pr_auto_reviewer.domain.value_objects.review_item_rejection_kind import (
 )
 
 
-class RunAgentConversationDtoMapper:
-    """Translate agent DTOs while retaining domain-only tool execution internally."""
+class RunAgentConversationDtoMapper(RunAgentConversationDtoMapperPort):
+    """Translate agent-conversation DTOs while retaining tool execution internally."""
 
     def __init__(self, item_mapper: ReviewItemMapper | None = None) -> None:
         self._item_mapper = item_mapper or ReviewItemMapper()
@@ -58,7 +61,9 @@ class RunAgentConversationDtoMapper:
     def to_response(self, result: PhaseResult) -> RunAgentConversationResponse:
         """Flatten every PhaseResult field to primitive response data."""
         return RunAgentConversationResponse(
-            items=tuple(self._item_mapper.to_json(item) for item in result.items),
+            items=tuple(
+                self._item_mapper.to_json(item) for item in result.items
+            ),
             llm_verdict=result.llm_verdict,
             llm_reason=result.llm_reason,
             llm_summary=result.llm_summary,
@@ -74,14 +79,18 @@ class RunAgentConversationDtoMapper:
             run_snippet_calls=result.run_snippet_calls,
             unread_changed_files=tuple(result.unread_changed_files),
             skip_reasons=tuple(result.skip_reasons),
-            rejections=tuple(self._rejection_json(item) for item in result.rejections),
+            rejections=tuple(
+                self._rejection_json(item) for item in result.rejections
+            ),
             coverage_gaps=tuple(result.coverage_gaps),
         )
 
     def to_result(self, response: RunAgentConversationResponse) -> PhaseResult:
         """Reconstruct a domain PhaseResult from primitive response data."""
         return PhaseResult(
-            items=[self._item_mapper.from_json(item) for item in response.items],
+            items=[
+                self._item_mapper.from_json(item) for item in response.items
+            ],
             llm_verdict=response.llm_verdict,
             llm_reason=response.llm_reason,
             llm_summary=response.llm_summary,
