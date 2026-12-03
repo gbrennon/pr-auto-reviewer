@@ -37,7 +37,7 @@ from pr_auto_reviewer.domain.value_objects.review_item_status import (
 )
 from pr_auto_reviewer.domain.value_objects.sub_agent_role import SubAgentRole
 
-from .audit_transcript_runner import AuditTranscriptRunner
+from pr_auto_reviewer.application.ports.outbound.audit_transcript_runner_port import AuditTranscriptRunner
 
 
 class RemediationAuditService(AuditRemediationPort):
