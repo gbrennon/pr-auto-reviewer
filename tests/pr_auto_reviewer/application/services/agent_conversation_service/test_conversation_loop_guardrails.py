@@ -21,14 +21,14 @@ class TestConversationLoopGuardrails:
     """Guardrail behaviour of the AgentConversationService loop."""
 
     def test_reviewer_budget_session_is_scoped_to_phase(self) -> None:
-        session_id = AgentConversationService._budget_session_id(
+        session_id = AgentConversationCommandRunner._budget_session_id(
             "review-1", "bug-hunt-diff", ConversationPurpose.REVIEWER_PHASE,
         )
 
         assert session_id == "review-1:phase:bug-hunt-diff"
 
     def test_advisor_budget_session_keeps_review_scope(self) -> None:
-        session_id = AgentConversationService._budget_session_id(
+        session_id = AgentConversationCommandRunner._budget_session_id(
             "review-1", "bug-hunt-diff", ConversationPurpose.ADVISOR_TURN,
         )
 
