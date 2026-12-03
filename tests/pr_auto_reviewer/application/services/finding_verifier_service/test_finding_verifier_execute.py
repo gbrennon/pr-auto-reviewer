@@ -152,13 +152,17 @@ class TestFindingVerifierExecute:
         self, mock_chat_port, mock_tool_factory,
     ) -> None:
         logger = FakeLogger()
-        verifier = FindingVerifierService(FindingVerifierDependencies(
+        dependencies = FindingVerifierDependencies(
             chat_port=mock_chat_port,
             verify_prompt="verify {findings}",
             tool_factory=mock_tool_factory,
             prompt_renderer=FakeContextPromptRenderer(),
             logger=logger,
-        ))
+        )
+        verifier = FindingVerifierService(
+            dependencies,
+            VerificationConversation(dependencies, VerificationResponseParser()),
+        )
         result = _execute(
             verifier,
             VerifyFindingsCommand(
@@ -326,14 +330,18 @@ class TestFindingVerifierExecute:
             item_id="no-op", current_code="same", suggested_fix="same",
         )
         command_bus = MagicMock()
-        verifier = FindingVerifierService(FindingVerifierDependencies(
+        dependencies = FindingVerifierDependencies(
             chat_port=mock_chat_port,
             verify_prompt="verify {findings}",
             tool_factory=mock_tool_factory,
             command_bus=command_bus,
             prompt_renderer=FakeConversationPromptRenderer(),
             logger=FakeLogger(),
-        ))
+        )
+        verifier = FindingVerifierService(
+            dependencies,
+            VerificationConversation(dependencies, VerificationResponseParser()),
+        )
 
         result = _execute(verifier,
             VerifyFindingsCommand(
