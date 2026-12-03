@@ -12,6 +12,9 @@ from pr_auto_reviewer.application.services.multi_phase_review_orchestrator_servi
     MultiPhaseReviewDependencies,
     MultiPhaseReviewOrchestratorService,
 )
+from pr_auto_reviewer.application.services.multi_phase_review_runner import (
+    MultiPhaseReviewRunner,
+)
 from pr_auto_reviewer.application.services.turn_parser_service import TurnParserService
 from pr_auto_reviewer.domain.entities.engineer_agent import EngineerAgent
 from pr_auto_reviewer.domain.entities.review_item import ReviewItem
@@ -67,16 +70,25 @@ from pr_auto_reviewer.infrastructure.llm.review_response_parser import (
 from tests.pr_auto_reviewer.application.services.fake_logger import FakeLoggerPort
 
 
-def _build_orchestrator(**kwargs):
-    """Build the facade through its dependency bundle."""
+def _build_dependencies(**kwargs):
+    """Build the shared dependency bundle."""
     logger = kwargs.pop("logger", None) or FakeLoggerPort()
-    dependencies = MultiPhaseReviewDependencies(
+    return MultiPhaseReviewDependencies(
         command_bus=kwargs.pop("command_bus"),
         tool_factory=kwargs.pop("tool_factory"),
         logger=logger,
         **kwargs,
     )
-    return MultiPhaseReviewOrchestratorService(dependencies)
+
+
+def _build_runner(**kwargs):
+    """Build the domain-command runner through its application seam."""
+    return MultiPhaseReviewRunner(_build_dependencies(**kwargs))
+
+
+def _build_orchestrator(**kwargs):
+    """Build the primitive inbound facade through its dependency bundle."""
+    return MultiPhaseReviewOrchestratorService(_build_dependencies(**kwargs))
 
 
 def _plan():
@@ -160,4 +172,4 @@ def _make_review_item(file_path, description) -> ReviewItem:
         category="style",
     )
 
-__all__ = ['AdvisorBlockedError', 'AdvisorDirective', 'AggregateReviewFindingsCommand', 'CodeReview', 'EngineerAgent', 'InMemoryCommandBus', 'IssueCategory', 'ItemSeverity', 'LlmUnavailableError', 'MaxTurnsExceededError', 'MultiPhaseReviewDependencies', 'MultiPhaseReviewOrchestratorService', 'ParseReviewTurnCommand', 'Path', 'PhaseResult', 'ReviewItem', 'ReviewPhase', 'ReviewPlan', 'ReviewResponseParser', 'ReviewVerdict', 'ReviewVerdictError', 'RunAgentConversationCommand', 'RunMultiPhaseReviewCommand', 'SimpleNamespace', 'SubAgentGrade', 'TurnParseResult', 'TurnParserService', 'VerifyFindingsCommand', '_build_orchestrator', '_code_review', '_make_review_item', '_phase_result', '_plan', '_pytest', 'annotations', 'pytest']
+__all__ = ['AdvisorBlockedError', 'AdvisorDirective', 'AggregateReviewFindingsCommand', 'CodeReview', 'EngineerAgent', 'InMemoryCommandBus', 'IssueCategory', 'ItemSeverity', 'LlmUnavailableError', 'MaxTurnsExceededError', 'MultiPhaseReviewDependencies', 'MultiPhaseReviewOrchestratorService', 'MultiPhaseReviewRunner', 'ParseReviewTurnCommand', 'Path', 'PhaseResult', 'ReviewItem', 'ReviewPhase', 'ReviewPlan', 'ReviewResponseParser', 'ReviewVerdict', 'ReviewVerdictError', 'RunAgentConversationCommand', 'RunMultiPhaseReviewCommand', 'SimpleNamespace', 'SubAgentGrade', 'TurnParseResult', 'TurnParserService', 'VerifyFindingsCommand', '_build_dependencies', '_build_orchestrator', '_build_runner', '_code_review', '_make_review_item', '_phase_result', '_plan', '_pytest', 'annotations', 'pytest']

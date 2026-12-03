@@ -279,10 +279,21 @@ class ReviewOutcomeAssembler:
     def _suggestions(
         self, data: PhaseRunData, context: ReviewExecutionContext
     ) -> list[ReviewItem]:
-        source = data.suggestions_phase_result or data.last_phase_result
-        if source is None:
-            return []
-        return [self._metadata_item(entry, context) for entry in source.llm_suggestions]
+        suggestion_entries: list[dict[str, str]] = []
+        seen_suggestion_keys: set[tuple[str, str]] = set()
+        for _, phase_result in data.phase_results:
+            for suggestion_entry in phase_result.llm_suggestions:
+                suggestion_key = (
+                    suggestion_entry.get("file", ""),
+                    suggestion_entry.get("description", ""),
+                )
+                if suggestion_key not in seen_suggestion_keys:
+                    seen_suggestion_keys.add(suggestion_key)
+                    suggestion_entries.append(suggestion_entry)
+        return [
+            self._metadata_item(suggestion_entry, context)
+            for suggestion_entry in suggestion_entries
+        ]
 
     def _praise(
         self, data: PhaseRunData, context: ReviewExecutionContext

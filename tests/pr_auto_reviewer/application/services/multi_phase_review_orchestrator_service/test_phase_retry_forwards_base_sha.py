@@ -24,10 +24,10 @@ class TestPhaseRetryForwardsBaseSha:
                 llm_praise=[],
             )
         bus.register(RunAgentConversationCommand, _phase_stub)
-        orchestrator = _build_orchestrator(
+        runner = _build_runner(
             command_bus=bus, tool_factory=_factory,
         )
-        result = orchestrator.run(RunMultiPhaseReviewCommand(
+        result = runner.run(RunMultiPhaseReviewCommand(
             plan=ReviewPlan(
                 phases=(ReviewPhase(
                     phase_id="engineer",
@@ -67,12 +67,12 @@ class TestPhaseRetryForwardsBaseSha:
                 llm_praise=[],
             )
         bus.register(RunAgentConversationCommand, _phase_stub)
-        orchestrator = _build_orchestrator(
+        runner = _build_runner(
             command_bus=bus, tool_factory=_factory,
         )
 
         with _pytest.raises(ReviewVerdictError):
-            orchestrator.run(RunMultiPhaseReviewCommand(
+            runner.run(RunMultiPhaseReviewCommand(
                 plan=ReviewPlan(
                     phases=(ReviewPhase(
                         phase_id="engineer",

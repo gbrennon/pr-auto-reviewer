@@ -2,6 +2,7 @@ from .agent_conversation_service import AgentConversationService
 from .finding_aggregator_service import FindingAggregatorService
 from .finding_deduplicator_service import FindingDeduplicatorService
 from .finding_verifier_service import FindingVerifierService
+from .issue_content_preparation_service import IssueContentPreparationService
 from .issue_content_preparer_service import IssueContentPreparerService
 from .list_allowed_repositories_service import ListAllowedRepositoriesService
 from .multi_phase_review_orchestrator_service import MultiPhaseReviewOrchestratorService
@@ -16,6 +17,7 @@ __all__ = [
     "FindingAggregatorService",
     "FindingDeduplicatorService",
     "FindingVerifierService",
+    "IssueContentPreparationService",
     "IssueContentPreparerService",
     "ListAllowedRepositoriesService",
     "MultiPhaseReviewOrchestratorService",

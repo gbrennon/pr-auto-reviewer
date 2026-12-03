@@ -10,6 +10,9 @@ from unittest.mock import MagicMock
 from pr_auto_reviewer.application.services.agent_conversation_service import (
     AgentConversationService,
 )
+from pr_auto_reviewer.infrastructure.dto_mappers import (
+    RunAgentConversationDtoMapper,
+)
 from pr_auto_reviewer.application.services.turn_parser_service import (
     TurnParserService,
 )
@@ -100,6 +103,7 @@ def _command(tool_execution: Any) -> RunAgentConversationCommand:
 def _agent_service(**values: Any) -> AgentConversationService:
     """Build a conversation service with the shared test logger fake."""
     values.setdefault("logger", FakeLogger())
+    values.setdefault("dto_mapper", RunAgentConversationDtoMapper())
     return AgentConversationService(**values)
 
 
