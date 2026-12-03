@@ -15,8 +15,8 @@ from pr_auto_reviewer.application.ports.outbound.agent_chat_port import (
 from pr_auto_reviewer.application.ports.outbound.llm_review_port import (
     LlmReviewPort,
 )
-from pr_auto_reviewer.application.services.run_multi_phase_review_dto_mapper import (
-    RunMultiPhaseReviewDtoMapper,
+from pr_auto_reviewer.application.ports.outbound.run_multi_phase_review_dto_mapper_port import (
+    RunMultiPhaseReviewDtoMapperPort,
 )
 from pr_auto_reviewer.domain.fragments.entities.composed_prompt import (
     ComposedPrompt,
@@ -49,11 +49,13 @@ class LlmAgentAdapter(LlmReviewPort):
         plan: ReviewPlan,
         model: str | None = None,
         diff_analyzer: DiffAnalyzer | None = None,
+        *,
+        dto_mapper: RunMultiPhaseReviewDtoMapperPort,
     ) -> None:
         """Initialize the adapter with chat client, orchestrator, and plan."""
         self._chat_client = chat_client
         self._orchestrator = orchestrator
-        self._mapper = RunMultiPhaseReviewDtoMapper()
+        self._mapper = dto_mapper
         self._plan = plan
         self._model = model
         self._diff_analyzer = diff_analyzer or DiffAnalyzer()

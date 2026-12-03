@@ -20,8 +20,8 @@ from pr_auto_reviewer.application.services.multi_phase_review_dependencies impor
 from pr_auto_reviewer.application.services.multi_phase_review_runner import (
     MultiPhaseReviewRunner,
 )
-from pr_auto_reviewer.application.services.run_multi_phase_review_dto_mapper import (
-    RunMultiPhaseReviewDtoMapper,
+from pr_auto_reviewer.application.ports.outbound.run_multi_phase_review_dto_mapper_port import (
+    RunMultiPhaseReviewDtoMapperPort,
 )
 
 
@@ -32,8 +32,10 @@ class MultiPhaseReviewOrchestratorService(RunMultiPhaseReviewPort):
         self,
         dependencies: MultiPhaseReviewDependencies,
         runner: MultiPhaseReviewCommandRunnerPort | None = None,
+        *,
+        dto_mapper: RunMultiPhaseReviewDtoMapperPort,
     ) -> None:
-        self._dto_mapper = RunMultiPhaseReviewDtoMapper()
+        self._dto_mapper = dto_mapper
         self._runner = runner or MultiPhaseReviewRunner(dependencies)
 
     def execute(
