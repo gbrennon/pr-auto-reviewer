@@ -41,6 +41,7 @@ from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
 from pr_auto_reviewer.infrastructure.llm.llm_agent_adapter import (
     LlmAgentAdapter,
 )
+from pr_auto_reviewer.infrastructure.dto_mappers import RunMultiPhaseReviewDtoMapper
 
 
 class _FakeChatPort(AgentChatPort):
@@ -85,7 +86,12 @@ class TestLlmAgentAdapter:
         chat = _FakeChatPort()
         orchestrator = _FakeOrchestrator()
         plan = ReviewPlan(phases=(), methodology="standard")
-        adapter = LlmAgentAdapter(chat, orchestrator, plan)
+        adapter = LlmAgentAdapter(
+            chat,
+            orchestrator,
+            plan,
+            dto_mapper=RunMultiPhaseReviewDtoMapper(),
+        )
 
         diff = PullRequestDiff(
             pr_id=PullRequestId(repository="org/repo", number=1),
@@ -100,7 +106,12 @@ class TestLlmAgentAdapter:
         chat = _FakeChatPort()
         orchestrator = _FakeOrchestrator()
         plan = ReviewPlan(phases=(), methodology="standard")
-        adapter = LlmAgentAdapter(chat, orchestrator, plan)
+        adapter = LlmAgentAdapter(
+            chat,
+            orchestrator,
+            plan,
+            dto_mapper=RunMultiPhaseReviewDtoMapper(),
+        )
 
         prompt = ComposedPrompt(
             content="## Diff\n--- a/file.py\n+++ b/file.py\n",
@@ -117,7 +128,12 @@ class TestLlmAgentAdapter:
         chat = _FakeChatPort(model="model-alpha")
         orchestrator = _FakeOrchestrator()
         plan = ReviewPlan(phases=(), methodology="standard")
-        adapter = LlmAgentAdapter(chat, orchestrator, plan)
+        adapter = LlmAgentAdapter(
+            chat,
+            orchestrator,
+            plan,
+            dto_mapper=RunMultiPhaseReviewDtoMapper(),
+        )
 
         prompt = ComposedPrompt(
             content=(
@@ -150,14 +166,25 @@ class TestLlmAgentAdapter:
             _FakeChatPort("ignored"),
             orchestrator,
             plan,
+            dto_mapper=RunMultiPhaseReviewDtoMapper(),
             model="explicit-model",
         )
         assert adapter_explicit._resolve_model() == "explicit-model"
 
         chat_with_model_attr: Any = SimpleNamespace(model="named-model")
-        adapter_attr = LlmAgentAdapter(chat_with_model_attr, orchestrator, plan)
+        adapter_attr = LlmAgentAdapter(
+            chat_with_model_attr,
+            orchestrator,
+            plan,
+            dto_mapper=RunMultiPhaseReviewDtoMapper(),
+        )
         assert adapter_attr._resolve_model() == "named-model"
 
         chat_bare: Any = SimpleNamespace()
-        adapter_missing = LlmAgentAdapter(chat_bare, orchestrator, plan)
+        adapter_missing = LlmAgentAdapter(
+            chat_bare,
+            orchestrator,
+            plan,
+            dto_mapper=RunMultiPhaseReviewDtoMapper(),
+        )
         assert adapter_missing._resolve_model() == ""

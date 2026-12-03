@@ -90,15 +90,32 @@ rules:
         - '**/src/pr_auto_reviewer/application/ports/outbound/**/*.py'
     patterns:
       - pattern-either:
-          - pattern: |
-              class $CLASS:
-                  ...
-          - pattern: |
-              class $CLASS(...):
-                  ...
-      - metavariable-regex:
-          metavariable: $CLASS
-          regex: '^[A-Za-z_][A-Za-z0-9_]*Port$'
+          - patterns:
+              - pattern: |
+                  class $CLASS:
+                    ...
+                    def $METHOD(...):
+                      ...
+          - patterns:
+              - pattern: |
+                  class $CLASS(...):
+                    ...
+                    def $METHOD(...):
+                      ...
+          - patterns:
+              - pattern: |
+                  class $CLASS:
+                    ...
+              - metavariable-regex:
+                  metavariable: $CLASS
+                  regex: '^[A-Za-z_][A-Za-z0-9_]*Port$'
+          - patterns:
+              - pattern: |
+                  class $CLASS(...):
+                    ...
+              - metavariable-regex:
+                  metavariable: $CLASS
+                  regex: '^[A-Za-z_][A-Za-z0-9_]*Port$'
       - pattern-not: |
           class $CLASS(Protocol):
               ...
@@ -115,18 +132,73 @@ rules:
       category: architecture
       technology:
         - python
-      confidence: HIGH
+      rationale: "Port-named declarations are required to use Protocol; structural matching of arbitrary empty helper classes is not possible without class-level port metadata."
       scope: application-ports
       policy: hexagonal-boundaries
-      rationale: "Inbound and outbound port names identify contracts; Protocol bases make those contracts structural and keep adapters decoupled from concrete implementations."
       references:
         - docs/architecture.md
         - https://docs.python.org/3/library/typing.html#typing.Protocol
         - https://semgrep.dev/docs/writing-rules/pattern-syntax
+
+  - id: python-application-service-public-api-execute-only
+    languages:
+      - python
+    message: "Inbound application services may expose only the public execute operation"
+    severity: ERROR
+    paths:
+      include:
+        - '**/src/pr_auto_reviewer/application/services/**/*.py'
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern-inside: |
+                  from pr_auto_reviewer.application.ports.inbound.$MODULE import $PORT
+                  ...
+                  class $SERVICE($PORT):
+                    ...
+          - patterns:
+              - pattern-inside: |
+                  from pr_auto_reviewer.application.ports.inbound.$MODULE import $PORT
+                  ...
+                  class $SERVICE($PORT, ...):
+                    ...
+          - patterns:
+              - pattern-inside: |
+                  from ..ports.inbound.$MODULE import $PORT
+                  ...
+                  class $SERVICE($PORT):
+                    ...
+          - patterns:
+              - pattern-inside: |
+                  from ..ports.inbound.$MODULE import $PORT
+                  ...
+                  class $SERVICE($PORT, ...):
+                    ...
+      - pattern: |
+          def $METHOD(...):
+            ...
+      - metavariable-regex:
+          metavariable: $METHOD
+          regex: '^[^_].*$'
+      - pattern-not: |
+          def execute(...):
+            ...
+    metadata:
+      category: architecture
+      technology:
+        - python
+      confidence: HIGH
+      scope: application
+      policy: single-use-case-operation
+      rationale: "Inbound use-case service implementations expose execute as their only public operation; private helpers remain allowed."
+      references:
+        - docs/architecture/architecture.md
+        - https://semgrep.dev/docs/writing-rules/pattern-syntax
+
   - id: python-application-inbound-port-public-api-execute-only
     languages:
       - python
-    message: "Application inbound ports must declare only the public execute operation"
+    message: "Application inbound ports may declare only the public execute operation"
     severity: ERROR
     paths:
       include:
@@ -161,15 +233,183 @@ rules:
       confidence: HIGH
       scope: application-inbound-ports
       policy: single-use-case-operation
-      rationale: "Inbound ports expose one use case through one public execute contract."
+      rationale: "Inbound ports describe one use case through one public execute contract; private helpers are not part of the contract."
       references:
-        - docs/architecture.md
+        - docs/architecture/architecture.md
         - https://semgrep.dev/docs/writing-rules/pattern-syntax
 
-  - id: python-application-service-public-api-execute-only
+
+
+  - id: python-application-port-contracts-use-protocol
     languages:
       - python
-    message: "Inbound application services may expose only the public execute operation"
+    message: "Classes in application port packages that declare methods must be Protocol contracts"
+    severity: ERROR
+    paths:
+      include:
+        - '**/src/pr_auto_reviewer/application/ports/inbound/**/*.py'
+        - '**/src/pr_auto_reviewer/application/ports/outbound/**/*.py'
+    patterns:
+      - pattern-either:
+          - pattern: |
+              class $CLASS:
+                ...
+                def $METHOD(...):
+                  ...
+          - pattern: |
+              class $CLASS(...):
+                ...
+                def $METHOD(...):
+                  ...
+      - pattern-not: |
+          class $CLASS(Protocol):
+            ...
+      - pattern-not: |
+          class $CLASS(Protocol, ...):
+            ...
+      - pattern-not: |
+          class $CLASS(..., Protocol):
+            ...
+      - pattern-not: |
+          class $CLASS(..., Protocol, ...):
+            ...
+    metadata:
+      category: architecture
+      technology:
+        - python
+      confidence: HIGH
+      scope: application-ports
+      policy: contract-only-ports
+      rationale: "This path-scoped structural check covers method-bearing port declarations without relying on concrete class names; empty helper declarations remain covered by the legacy generic port rule."
+      references:
+        - docs/architecture.md
+        - https://docs.python.org/3/library/typing.html#typing.Protocol
+
+  - id: python-application-port-declarations-in-port-packages
+    languages:
+      - python
+    message: "Application port declarations must live under ports/inbound or ports/outbound"
+    severity: ERROR
+    paths:
+      include:
+        - '**/src/pr_auto_reviewer/application/**/*.py'
+      exclude:
+        - '**/src/pr_auto_reviewer/application/ports/inbound/**/*.py'
+        - '**/src/pr_auto_reviewer/application/ports/outbound/**/*.py'
+    pattern-either:
+      - pattern: |
+          class $CLASS(Protocol):
+            ...
+      - pattern: |
+          class $CLASS(Protocol, ...):
+            ...
+      - pattern: |
+          class $CLASS(..., Protocol):
+            ...
+      - pattern: |
+          class $CLASS(..., Protocol, ...):
+            ...
+    metadata:
+      category: architecture
+      technology:
+        - python
+      confidence: HIGH
+      scope: application-ports
+      policy: port-placement
+      rationale: "Port contracts belong only in the inbound or outbound application port packages."
+      references:
+        - docs/architecture/architecture.md
+        - https://semgrep.dev/docs/writing-rules/rule-syntax
+
+  - id: python-domain-service-methods-use-snake-case
+    languages:
+      - python
+    message: "Domain service methods must use snake_case names, except standard dunder methods"
+    severity: WARNING
+    paths:
+      include:
+        - '**/src/pr_auto_reviewer/domain/services/**/*.py'
+    patterns:
+      - pattern: |
+          def $METHOD(...):
+            ...
+      - metavariable-regex:
+          metavariable: $METHOD
+          regex: '^(?!(?:_?[a-z][a-z0-9_]*|__[A-Za-z0-9_]+__)$).+$'
+    metadata:
+      category: conventions
+      technology:
+        - python
+      confidence: HIGH
+      scope: domain
+      policy: expressive-domain-method-names
+      rationale: "Domain behavior methods follow the repository's Python snake_case naming convention; semantic expressiveness itself cannot be proven by static syntax."
+      references:
+        - docs/architecture/architecture.md
+        - https://peps.python.org/pep-0008/#function-and-variable-names
+
+  - id: python-inbound-dto-fields-use-primitives
+    languages:
+      - python
+    message: "Inbound request and response DTO fields must use primitive wrappers"
+    severity: ERROR
+    paths:
+      include:
+        - '**/src/pr_auto_reviewer/application/dtos/requests/**/*.py'
+        - '**/src/pr_auto_reviewer/application/dtos/responses/**/*.py'
+    patterns:
+      - pattern-inside: |
+          class $DTO:
+            ...
+      - pattern: |
+          $FIELD: $TYPE
+      - metavariable-regex:
+          metavariable: $TYPE
+          regex: '^(?!(?:(?:str|int|float|bool|bytes|None|JsonPrimitive|JsonValue|JsonObject)(?:\s*\|\s*(?:str|int|float|bool|bytes|None|JsonPrimitive|JsonValue|JsonObject))*|(?:list|set)\[(?:str|int|float|bool|bytes|JsonPrimitive|JsonValue|JsonObject)\](?:\s*\|\s*None)?|tuple\[(?:str|int|float|bool|bytes|JsonPrimitive|JsonValue|JsonObject),\s*\.\.\.\](?:\s*\|\s*None)?|dict\[str,\s*(?:str|int|float|bool|bytes|JsonPrimitive|JsonValue|JsonObject)\](?:\s*\|\s*None)?)$).+'
+    metadata:
+      category: architecture
+      technology:
+        - python
+      confidence: MEDIUM
+      scope: application-dtos
+      policy: primitive-dto-boundary
+      rationale: "Inbound DTO fields use built-in primitive types, the existing JSON primitive aliases, or containers of those values; dynamically constructed and imported aliases require review."
+      references:
+        - docs/architecture/architecture.md
+        - src/pr_auto_reviewer/application/dtos/primitive_json.py
+        - https://semgrep.dev/docs/writing-rules/pattern-syntax
+
+
+  - id: python-application-service-must-implement-inbound-port
+    languages:
+      - python
+    message: "Application services must implement an inbound port contract"
+    severity: ERROR
+    paths:
+      include:
+        - '**/src/pr_auto_reviewer/application/services/**/*.py'
+    patterns:
+      - pattern: |
+          class $SERVICE:
+            ...
+            def execute(...):
+              ...
+    metadata:
+      category: architecture
+      technology:
+        - python
+      confidence: HIGH
+      scope: application
+      policy: inbound-port-implementation
+      rationale: "This structural check rejects service classes with no base class; Semgrep cannot soundly resolve whether an arbitrary base imported from another module is an inbound port."
+      references:
+        - docs/architecture/architecture.md
+        - https://semgrep.dev/docs/writing-rules/pattern-syntax
+
+  - id: python-application-service-must-declare-execute
+    languages:
+      - python
+    message: "Application services must declare exactly one public execute operation"
     severity: ERROR
     paths:
       include:
@@ -196,30 +436,11 @@ rules:
               ...
               class $SERVICE($PORT, ...):
                 ...
-      - pattern: |
-          def $METHOD(...):
-            ...
-      - pattern-not-inside: |
-          class _Options(...):
-            ...
-      - pattern-not-inside: |
-          class _CollectionNormalizer(...):
-            ...
-      - pattern-not-inside: |
-          class _MetadataParser(...):
-            ...
-      - pattern-not-inside: |
-          class _JsonResponseParser(...):
-            ...
-      - pattern-not-inside: |
-          class _ContentParser(...):
-            ...
-      - metavariable-regex:
-          metavariable: $METHOD
-          regex: '^[^_].*$'
       - pattern-not: |
-          def execute(...):
+          class $SERVICE(...):
             ...
+            def execute(...):
+              ...
     metadata:
       category: architecture
       technology:
@@ -227,10 +448,11 @@ rules:
       confidence: HIGH
       scope: application
       policy: single-use-case-operation
-      rationale: "Inbound service implementations expose execute as their only public operation; collaborators use separate ports or private methods."
+      rationale: "Every application service must expose one public execute operation."
       references:
-        - docs/architecture.md
+        - docs/architecture/architecture.md
         - https://semgrep.dev/docs/writing-rules/pattern-syntax
+
   - id: python-application-inbound-port-must-declare-execute
     languages:
       - python
@@ -265,47 +487,7 @@ rules:
       confidence: HIGH
       scope: application-inbound-ports
       policy: single-use-case-operation
-      rationale: "Every inbound port must expose one execute contract."
+      rationale: "Every inbound port contract must expose one public execute operation."
       references:
-        - docs/architecture.md
-        - https://semgrep.dev/docs/writing-rules/pattern-syntax
-
-  - id: python-application-service-must-declare-execute
-    languages:
-      - python
-    message: "Application services must declare exactly one public execute operation"
-    severity: ERROR
-    paths:
-      include:
-        - '**/src/pr_auto_reviewer/application/services/**/*.py'
-    patterns:
-      - pattern-either:
-          - pattern-inside: |
-              from pr_auto_reviewer.application.ports.inbound.$MODULE import $PORT
-              ...
-          - pattern-inside: |
-              from ..ports.inbound.$MODULE import $PORT
-              ...
-      - pattern-either:
-          - pattern: |
-              class $SERVICE($PORT):
-                ...
-          - pattern: |
-              class $SERVICE($PORT, ...):
-                ...
-      - pattern-not: |
-          class $SERVICE(...):
-            ...
-            def execute(...):
-              ...
-    metadata:
-      category: architecture
-      technology:
-        - python
-      confidence: HIGH
-      scope: application
-      policy: single-use-case-operation
-      rationale: "Every inbound service implementation must declare execute."
-      references:
-        - docs/architecture.md
+        - docs/architecture/architecture.md
         - https://semgrep.dev/docs/writing-rules/pattern-syntax
