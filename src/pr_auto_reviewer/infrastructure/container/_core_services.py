@@ -42,8 +42,13 @@ from pr_auto_reviewer.application.ports.outbound.repository_context_port import 
 from pr_auto_reviewer.application.ports.outbound.review_context_factory_port import (
     ReviewContextFactoryPort,
 )
-from pr_auto_reviewer.application.services.agent_conversation_service import (
+from pr_auto_reviewer.application.services.agent_conversation_command_runner import (
+    AgentConversationCommandRunner,
+)
+from pr_auto_reviewer.application.services.agent_conversation_dependencies import (
     AgentConversationDependencies,
+)
+from pr_auto_reviewer.application.services.agent_conversation_service import (
     AgentConversationService,
 )
 from pr_auto_reviewer.application.services.finding_aggregator_service import (
@@ -52,8 +57,10 @@ from pr_auto_reviewer.application.services.finding_aggregator_service import (
 from pr_auto_reviewer.application.services.finding_deduplicator_service import (
     FindingDeduplicatorService,
 )
-from pr_auto_reviewer.application.services.finding_verifier_service import (
+from pr_auto_reviewer.application.services.finding_verifier_dependencies import (
     FindingVerifierDependencies,
+)
+from pr_auto_reviewer.application.services.finding_verifier_service import (
     FindingVerifierService,
 )
 from pr_auto_reviewer.application.services.identifier_grounding_filter_service import (
@@ -68,16 +75,28 @@ from pr_auto_reviewer.application.services.multi_phase_review_orchestrator_servi
 from pr_auto_reviewer.application.services.multi_phase_review_runner import (
     MultiPhaseReviewRunner,
 )
-from pr_auto_reviewer.application.services.phase_advisor_service import (
-    PhaseAdvisorService,
+from pr_auto_reviewer.application.services.phase_assessment_service import (
+    PhaseAssessmentService,
 )
-from pr_auto_reviewer.application.services.phase_manager_service import (
-    PhaseManagerService,
+from pr_auto_reviewer.application.services.phase_turn_observer_service import (
+    PhaseTurnObserverService,
+)
+from pr_auto_reviewer.application.services.next_phase_briefing_service import (
+    NextPhaseBriefingService,
 )
 from pr_auto_reviewer.application.services.remediation_audit_service import (
     RemediationAuditService,
 )
 from pr_auto_reviewer.application.services.turn_parser_service import TurnParserService
+from pr_auto_reviewer.application.services.verification_audit_transcript_runner import (
+    VerificationAuditTranscriptRunner,
+)
+from pr_auto_reviewer.application.services.verification_conversation import (
+    VerificationConversation,
+)
+from pr_auto_reviewer.application.services.verification_response_parser import (
+    VerificationResponseParser,
+)
 from pr_auto_reviewer.infrastructure.dto_mappers import (
     RunAgentConversationDtoMapper,
     RunMultiPhaseReviewDtoMapper,
@@ -318,59 +337,72 @@ def wire_core_services(
     )
     logger_port = PythonLoggerAdapter()
     renderer = ConversationPromptRendererAdapter()
-    advisor = PhaseAdvisorService(
+    phase_assessment = PhaseAssessmentService(
         chat_port=chat_client,
         command_bus=command_bus,
         logger=logger_port,
         prompt_renderer=renderer,
     )
-    turn_observer = (
-        advisor if config.advisor_granularity is AdvisorGranularity.TURN else None
-    )
     agent_dto_mapper = RunAgentConversationDtoMapper()
     review_dto_mapper = RunMultiPhaseReviewDtoMapper()
-    conversation_service = AgentConversationService(
-        AgentConversationDependencies(
+    turn_observer = (
+        PhaseTurnObserverService(
             chat_port=chat_client,
             command_bus=command_bus,
             logger=logger_port,
-            conversation_logger=conversation_logger,
-            max_turns=config.llm_max_turns,
-            turn_observer=turn_observer,
-            max_advisor_blocks=config.advisor_max_blocks,
             prompt_renderer=renderer,
-            tool_execution_factory=ExplorationToolExecutionFactory(),
-        ),
+        )
+        if config.advisor_granularity is AdvisorGranularity.TURN
+        else None
+    )
+    conversation_tool_factory = ExplorationToolExecutionFactory()
+    conversation_dependencies = AgentConversationDependencies(
+        chat_port=chat_client,
+        command_bus=command_bus,
+        logger=logger_port,
+        conversation_logger=conversation_logger,
+        max_turns=config.llm_max_turns,
+        turn_observer=turn_observer,
+        max_advisor_blocks=config.advisor_max_blocks,
+        prompt_renderer=renderer,
+        tool_execution_factory=conversation_tool_factory,
+    )
+    conversation_runner = AgentConversationCommandRunner(conversation_dependencies)
+    conversation_service = AgentConversationService(
+        runner=conversation_runner,
+        tool_execution_factory=conversation_tool_factory,
         dto_mapper=agent_dto_mapper,
     )
     verify_prompt_path = _PHASE_PROMPT_DIR / "verify-findings.md"
     verify_prompt = ReviewResponseParser.strip_frontmatter(
         verify_prompt_path.read_text()
     )
-    verifier = FindingVerifierService(
-        FindingVerifierDependencies(
-            chat_port=chat_client,
-            verify_prompt=verify_prompt,
-            tool_factory=lambda repo_path, changed_files, base_sha: (
-                ExplorationToolService(
-                    repo_path, changed_files=changed_files, base_sha=base_sha
-                )
-            ),
-            command_bus=command_bus,
-            max_turns=config.llm_max_turns,
-            prompt_renderer=renderer,
-            logger=logger_port,
-        )
+    verifier_dependencies = FindingVerifierDependencies(
+        chat_port=chat_client,
+        verify_prompt=verify_prompt,
+        tool_factory=lambda repo_path, changed_files, base_sha: (
+            ExplorationToolService(
+                repo_path, changed_files=changed_files, base_sha=base_sha
+            )
+        ),
+        command_bus=command_bus,
+        max_turns=config.llm_max_turns,
+        prompt_renderer=renderer,
+        logger=logger_port,
     )
+    verifier_conversation = VerificationConversation(
+        verifier_dependencies, VerificationResponseParser()
+    )
+    verifier = FindingVerifierService(verifier_dependencies, verifier_conversation)
     audit_prompt_path = _PHASE_PROMPT_DIR / "remediation-audit.md"
     audit_prompt = ReviewResponseParser.strip_frontmatter(audit_prompt_path.read_text())
     auditor: AuditRemediationPort = RemediationAuditService(
-        transcript_runner=verifier,
+        transcript_runner=VerificationAuditTranscriptRunner(verifier_conversation),
         audit_prompt=audit_prompt,
         command_bus=command_bus,
     )
     aggregator = FindingAggregatorService(ReasonFactory(), FindingDeduplicatorService())
-    phase_manager = PhaseManagerService(
+    phase_briefing = NextPhaseBriefingService(
         chat_port=chat_client,
         command_bus=command_bus,
         prompt_renderer=renderer,
@@ -382,8 +414,8 @@ def wire_core_services(
             repo_path, changed_files=changed_files, base_sha=base_sha
         ),
         logger=logger_port,
-        advisor=advisor,
-        manager=phase_manager,
+        advisor=phase_assessment,
+        manager=phase_briefing,
         chat_client=chat_client,
         prompt_renderer=renderer,
         max_conversations=config.review_max_conversations,
@@ -399,7 +431,7 @@ def wire_core_services(
     )
     command_bus.register(
         RunAgentConversationCommand,
-        RunAgentConversationCommandAdapter(conversation_service).execute,
+        RunAgentConversationCommandAdapter(conversation_runner).execute,
     )
     command_bus.register(
         RunMultiPhaseReviewCommand,
