@@ -6,13 +6,13 @@ from pr_auto_reviewer.application.dtos.requests.aggregate_review_findings_reques
 from pr_auto_reviewer.application.ports.inbound.aggregate_review_findings_port import (
     AggregateReviewFindingsPort,
 )
-from pr_auto_reviewer.application.services.code_review_payload_codec import (
+from pr_auto_reviewer.application.dtos.code_review_payload_codec import (
     CodeReviewPayloadCodec,
 )
-from pr_auto_reviewer.application.services.phase_result_payload_codec import (
+from pr_auto_reviewer.application.dtos.phase_result_payload_codec import (
     PhaseResultPayloadCodec,
 )
-from pr_auto_reviewer.application.services.review_item_payload_codec import (
+from pr_auto_reviewer.application.dtos.review_item_payload_codec import (
     ReviewItemPayloadCodec,
 )
 from pr_auto_reviewer.domain.messages.commands.aggregate_review_findings_command import (

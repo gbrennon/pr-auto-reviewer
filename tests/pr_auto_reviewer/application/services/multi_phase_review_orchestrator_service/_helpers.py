@@ -16,6 +16,7 @@ from pr_auto_reviewer.application.services.multi_phase_review_runner import (
     MultiPhaseReviewRunner,
 )
 from pr_auto_reviewer.application.services.turn_parser_service import TurnParserService
+from pr_auto_reviewer.infrastructure.dto_mappers import RunMultiPhaseReviewDtoMapper
 from pr_auto_reviewer.domain.entities.engineer_agent import EngineerAgent
 from pr_auto_reviewer.domain.entities.review_item import ReviewItem
 from pr_auto_reviewer.domain.exceptions.advisor_blocked_error import (
@@ -88,7 +89,10 @@ def _build_runner(**kwargs):
 
 def _build_orchestrator(**kwargs):
     """Build the primitive inbound facade through its dependency bundle."""
-    return MultiPhaseReviewOrchestratorService(_build_dependencies(**kwargs))
+    return MultiPhaseReviewOrchestratorService(
+        _build_dependencies(**kwargs),
+        dto_mapper=RunMultiPhaseReviewDtoMapper(),
+    )
 
 
 def _plan():

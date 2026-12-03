@@ -10,9 +10,15 @@ from pr_auto_reviewer.application.dtos.requests.assess_phase_request import (
     AssessPhaseRequest,
 )
 from pr_auto_reviewer.application.services.phase_advisor_service import (
-    PhaseAdvisorService,
+    PhaseAdvisorService as PhaseAdvisorFacade,
 )
-from pr_auto_reviewer.application.services.phase_result_payload_codec import (
+from pr_auto_reviewer.application.services.phase_assessment_service import (
+    PhaseAssessmentService,
+)
+from pr_auto_reviewer.application.services.phase_turn_observer_service import (
+    PhaseTurnObserverService,
+)
+from pr_auto_reviewer.application.dtos.phase_result_payload_codec import (
     PhaseResultPayloadCodec,
 )
 from pr_auto_reviewer.domain.entities.engineer_agent import EngineerAgent
@@ -33,6 +39,9 @@ from pr_auto_reviewer.domain.value_objects.conversation_purpose import (
 )
 from pr_auto_reviewer.domain.value_objects.phase_result import PhaseResult
 from pr_auto_reviewer.domain.value_objects.review_phase import ReviewPhase
+from pr_auto_reviewer.domain.value_objects.review_interaction_context import (
+    ReviewInteractionContext,
+)
 from pr_auto_reviewer.domain.value_objects.sub_agent_grade import (
     SubAgentGrade,
 )
@@ -74,21 +83,15 @@ def _assess(
     review_session: str,
     pr_identifier_service: str = "",
 ) -> AdvisorDirective:
-    """Assess through the primitive inbound DTO contract."""
-    response = advisor.execute(AssessPhaseRequest(
-        phase_id=phase.phase_id,
-        phase_name=phase.phase_name,
-        system_prompt=phase.system_prompt,
-        role=phase.role.role if phase.role is not None else "",
-        assignment=assignment,
-        phase_result=PhaseResultPayloadCodec.to_payload(phase_result),
-        review_session=review_session,
-        pr_identifier_service=pr_identifier_service,
-    ))
-    return AdvisorDirective(
-        grade=SubAgentGrade.from_phrase(response.grade),
-        feedback=response.feedback,
-        improved_prompt=response.improved_prompt,
+    """Assess through the domain-rich outbound port contract."""
+    return advisor.assess(
+        phase,
+        assignment,
+        phase_result,
+        ReviewInteractionContext(
+            review_session=review_session,
+            pr_identifier_service=pr_identifier_service,
+        ),
     )
 
 
@@ -101,7 +104,7 @@ class TestPhaseAdvisor:
             '{"grade": "okok", "feedback": "stayed on task", '
             '"improved_prompt": ""}'
         )
-        advisor = PhaseAdvisorService(chat_port=chat, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
+        advisor = PhaseAssessmentService(chat_port=chat, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
 
         directive = _assess(advisor, _phase(),
         "find bugs in the diff",
@@ -123,7 +126,7 @@ class TestPhaseAdvisor:
             '{"grade": "amazing", "feedback": "grounded progress"}'
         )
         bus = MagicMock()
-        advisor = PhaseAdvisorService(chat_port=chat, command_bus=bus, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
+        advisor = PhaseAssessmentService(chat_port=chat, command_bus=bus, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
 
         _assess(advisor, _phase(), "assignment",
         _phase_result(run_snippet_calls=1),
@@ -138,7 +141,7 @@ class TestPhaseAdvisor:
         chat = MagicMock()
         chat.send.return_value = '{"grade": "whatever", "feedback": "drifted"}'
         bus = MagicMock()
-        advisor = PhaseAdvisorService(chat_port=chat, command_bus=bus, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
+        advisor = PhaseTurnObserverService(chat_port=chat, command_bus=bus, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
 
         advisor.observe(
             AdvisorTurnEvidence(
@@ -157,7 +160,7 @@ class TestPhaseAdvisor:
     def test_observe_passes_changed_files_in_user_prompt(self) -> None:
         chat = MagicMock()
         chat.send.return_value = '{"grade": "okok", "feedback": ""}'
-        advisor = PhaseAdvisorService(chat_port=chat, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
+        advisor = PhaseTurnObserverService(chat_port=chat, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
 
         advisor.observe(
             AdvisorTurnEvidence(
@@ -181,7 +184,7 @@ class TestPhaseAdvisor:
             '```json\n{"grade": "don\'t do this!", "feedback": "off task", '
             '"improved_prompt": "re-explain the task"}\n```'
         )
-        advisor = PhaseAdvisorService(chat_port=chat, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
+        advisor = PhaseAssessmentService(chat_port=chat, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
 
         directive = _assess(advisor, _phase(), "assignment", _phase_result(),
         
@@ -195,7 +198,7 @@ class TestPhaseAdvisor:
     def test_assess_unparseable_reply_raises_malformed_error(self) -> None:
         chat = MagicMock()
         chat.send.return_value = "the phase was great"
-        advisor = PhaseAdvisorService(chat_port=chat, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
+        advisor = PhaseAssessmentService(chat_port=chat, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
 
         with pytest.raises(LlmResponseMalformedError):
             _assess(advisor, _phase(), "assignment", _phase_result(),
@@ -204,7 +207,7 @@ class TestPhaseAdvisor:
     def test_assess_chat_failure_is_not_silently_accepted(self) -> None:
         chat = MagicMock()
         chat.send.side_effect = RuntimeError("ollama down")
-        advisor = PhaseAdvisorService(chat_port=chat, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
+        advisor = PhaseAssessmentService(chat_port=chat, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
 
         with pytest.raises(RuntimeError, match="ollama down"):
             _assess(advisor, _phase(), "assignment", _phase_result(),
@@ -214,7 +217,7 @@ class TestPhaseAdvisor:
     def test_assess_raises_llm_unavailable_error(self) -> None:
         chat = MagicMock()
         chat.send.side_effect = LlmUnavailableError("host unreachable")
-        advisor = PhaseAdvisorService(chat_port=chat, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
+        advisor = PhaseAssessmentService(chat_port=chat, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
 
         with pytest.raises(LlmUnavailableError, match="host unreachable"):
             _assess(advisor, _phase(), "assignment", _phase_result(),
@@ -223,7 +226,7 @@ class TestPhaseAdvisor:
     def test_observe_raises_llm_unavailable_error(self) -> None:
         chat = MagicMock()
         chat.send.side_effect = LlmUnavailableError("host unreachable")
-        advisor = PhaseAdvisorService(chat_port=chat, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
+        advisor = PhaseTurnObserverService(chat_port=chat, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
 
         with pytest.raises(LlmUnavailableError, match="host unreachable"):
             advisor.observe(
@@ -237,7 +240,7 @@ class TestPhaseAdvisor:
     def test_assess_prompt_includes_peer_role_contract(self) -> None:
         chat = MagicMock()
         chat.send.return_value = '{"grade": "whatever"}'
-        advisor = PhaseAdvisorService(chat_port=chat, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
+        advisor = PhaseAssessmentService(chat_port=chat, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
 
         _assess(advisor, _phase(), "find bugs", _phase_result(),
         
@@ -254,7 +257,7 @@ class TestPhaseAdvisor:
         chat.send.return_value = (
             '{"grade": "whatever", "feedback": "drifted"}'
         )
-        advisor = PhaseAdvisorService(chat_port=chat, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
+        advisor = PhaseAssessmentService(chat_port=chat, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
 
         directive = _assess(advisor, _phase(), "assignment", _phase_result(),
         review_session="test-session",)
@@ -267,7 +270,7 @@ class TestPhaseAdvisor:
         chat.send.return_value = (
             '{"verdict": "changes_requested", "reason": "found bugs"}'
         )
-        advisor = PhaseAdvisorService(chat_port=chat, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
+        advisor = PhaseAssessmentService(chat_port=chat, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
 
         with pytest.raises(LlmResponseMalformedError):
             _assess(advisor, _phase(), "assignment", _phase_result(),
@@ -276,7 +279,7 @@ class TestPhaseAdvisor:
     def test_observe_rejects_a_verdict_key_as_a_grade(self) -> None:
         chat = MagicMock()
         chat.send.return_value = '{"verdict": "approved"}'
-        advisor = PhaseAdvisorService(chat_port=chat, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
+        advisor = PhaseTurnObserverService(chat_port=chat, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
 
         with pytest.raises(LlmResponseMalformedError):
             advisor.observe(
@@ -290,7 +293,7 @@ class TestPhaseAdvisor:
     def test_grade_prompt_carries_tool_evidence_counts(self) -> None:
         chat = MagicMock()
         chat.send.return_value = '{"grade": "okok"}'
-        advisor = PhaseAdvisorService(chat_port=chat, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
+        advisor = PhaseAssessmentService(chat_port=chat, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
         result = _phase_result(
             turn_count=6, read_file_calls=3, run_snippet_calls=1,
         )
@@ -311,7 +314,7 @@ class TestPhaseAdvisor:
         chat = MagicMock()
         chat.send.return_value = '{"grade": "impressive"}'
         bus = MagicMock()
-        advisor = PhaseAdvisorService(chat_port=chat, command_bus=bus, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
+        advisor = PhaseAssessmentService(chat_port=chat, command_bus=bus, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
         result = _phase_result(turn_count=4)
 
         directive = _assess(advisor, _phase(), "find bugs", result,
@@ -324,7 +327,7 @@ class TestPhaseAdvisor:
     def test_impressive_survives_when_a_snippet_ran(self) -> None:
         chat = MagicMock()
         chat.send.return_value = '{"grade": "impressive"}'
-        advisor = PhaseAdvisorService(chat_port=chat, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
+        advisor = PhaseAssessmentService(chat_port=chat, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
         result = _phase_result(turn_count=6, run_snippet_calls=2)
 
         directive = _assess(advisor, _phase(), "find bugs", result,
@@ -335,7 +338,7 @@ class TestPhaseAdvisor:
     def test_non_top_grades_pass_through_uncapped(self) -> None:
         chat = MagicMock()
         chat.send.return_value = '{"grade": "whatever"}'
-        advisor = PhaseAdvisorService(chat_port=chat, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
+        advisor = PhaseAssessmentService(chat_port=chat, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
         result = _phase_result()
 
         directive = _assess(advisor, _phase(), "find bugs", result,
@@ -349,11 +352,12 @@ class TestPhaseAdvisor:
             '{"grade": "amazing", "feedback": "grounded", '
             '"improved_prompt": "recheck"}'
         )
-        advisor = PhaseAdvisorService(
+        assessment = PhaseAssessmentService(
             chat_port=chat,
             prompt_renderer=FakeContextPromptRenderer(),
             logger=FakeLoggerPort(),
         )
+        advisor = PhaseAdvisorFacade(assessment_port=assessment)
         phase = _phase()
 
         response = advisor.execute(AssessPhaseRequest(
@@ -375,7 +379,7 @@ class TestPhaseAdvisor:
     def test_assess_accepts_domain_phase_values(self) -> None:
         chat = MagicMock()
         chat.send.return_value = '{"grade": "okok", "feedback": "grounded"}'
-        advisor = PhaseAdvisorService(
+        advisor = PhaseAssessmentService(
             chat_port=chat,
             prompt_renderer=FakeContextPromptRenderer(),
             logger=FakeLoggerPort(),
@@ -399,7 +403,7 @@ class TestPhaseAdvisor:
         chat = MagicMock()
         chat.send.side_effect = RuntimeError("ollama down")
         logger = FakeLoggerPort()
-        advisor = PhaseAdvisorService(
+        advisor = PhaseAssessmentService(
             chat_port=chat,
             prompt_renderer=FakeContextPromptRenderer(),
             logger=logger,
@@ -412,3 +416,27 @@ class TestPhaseAdvisor:
         assert logger.calls == [
             ("warning", "Advisor grading failed for phase Bug Hunt: ollama down")
         ]
+    def test_execute_delegates_to_assessment_port(self) -> None:
+        assessment = MagicMock()
+        assessment.assess.return_value = AdvisorDirective(
+            grade=SubAgentGrade.OKOK,
+            feedback="grounded",
+        )
+        advisor = PhaseAdvisorFacade(assessment_port=assessment)
+        phase = _phase()
+
+        response = advisor.execute(AssessPhaseRequest(
+            phase_id=phase.phase_id,
+            phase_name=phase.phase_name,
+            system_prompt=phase.system_prompt,
+            role=phase.role.role if phase.role else "",
+            assignment="find bugs",
+            phase_result=PhaseResultPayloadCodec.to_payload(_phase_result()),
+            review_session="test-session",
+        ))
+
+        assert response.grade == "okok"
+        assert response.feedback == "grounded"
+        assessment.assess.assert_called_once()
+        assert not hasattr(advisor, "assess")
+        assert not hasattr(advisor, "observe")

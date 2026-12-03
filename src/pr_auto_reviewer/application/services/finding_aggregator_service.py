@@ -16,16 +16,16 @@ from pr_auto_reviewer.application.ports.inbound.aggregate_review_findings_port i
 from pr_auto_reviewer.application.ports.outbound.reason_factory_port import (
     ReasonFactoryPort,
 )
-from pr_auto_reviewer.application.services.code_review_payload_codec import (
+from pr_auto_reviewer.application.dtos.code_review_payload_codec import (
     CodeReviewPayloadCodec,
 )
 from pr_auto_reviewer.application.services.finding_deduplicator_service import (
     FindingDeduplicatorService,
 )
-from pr_auto_reviewer.application.services.phase_result_payload_codec import (
+from pr_auto_reviewer.application.dtos.phase_result_payload_codec import (
     PhaseResultPayloadCodec,
 )
-from pr_auto_reviewer.application.services.review_item_payload_codec import (
+from pr_auto_reviewer.application.dtos.review_item_payload_codec import (
     ReviewItemPayloadCodec,
 )
 from pr_auto_reviewer.domain.entities.review_item import ReviewItem

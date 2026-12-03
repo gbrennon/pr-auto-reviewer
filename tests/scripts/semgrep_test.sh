@@ -88,11 +88,13 @@ extract_rules \
     "$root/.semgrep/architecture.yml" \
     "$tmp_dir/application.yml" \
     python-application-no-presentation-dependencies \
-    python-application-no-infrastructure-dependencies
+    python-application-no-infrastructure-dependencies \
+    python-application-service-public-api-execute-only
 extract_rules \
     "$root/.semgrep/architecture.yml" \
     "$tmp_dir/ports.yml" \
-    python-application-ports-must-use-protocol
+    python-application-ports-must-use-protocol \
+    python-application-inbound-port-public-api-execute-only
 
 run_fixtures "$tmp_dir/domain.yml" \
     "$fixture_root/domain/entities/architecture.py"

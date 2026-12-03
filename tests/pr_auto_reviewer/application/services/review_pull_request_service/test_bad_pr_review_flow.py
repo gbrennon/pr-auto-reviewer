@@ -20,6 +20,12 @@ from pr_auto_reviewer.application.services.finding_verifier_service import (
     FindingVerifierDependencies,
     FindingVerifierService,
 )
+from pr_auto_reviewer.application.services.verification_conversation import (
+    VerificationConversation,
+)
+from pr_auto_reviewer.application.services.verification_response_parser import (
+    VerificationResponseParser,
+)
 from pr_auto_reviewer.domain.messages.commands.aggregate_review_findings_command import (
     AggregateReviewFindingsCommand,
 )
@@ -55,6 +61,12 @@ class _StubToolService:
 
 class TestBadPrReviewFlow:
     """Validate review pipeline accuracy and gating on bad pull requests."""
+    @staticmethod
+    def _verifier(dependencies: FindingVerifierDependencies) -> FindingVerifierService:
+        return FindingVerifierService(
+            dependencies,
+            VerificationConversation(dependencies, VerificationResponseParser()),
+        )
 
     @classmethod
     def _create_bad_repo(cls, tmp_path: Path) -> Path:
@@ -139,7 +151,7 @@ class TestBadPrReviewFlow:
             }),
         ]
 
-        verifier = FindingVerifierService(FindingVerifierDependencies(
+        verifier = self._verifier(FindingVerifierDependencies(
             chat_port=mock_chat,
             verify_prompt="Verify these findings against {findings}",
             tool_factory=lambda _repo, _files, _sid: _StubToolService(),
@@ -222,7 +234,7 @@ class TestBadPrReviewFlow:
             }),
         ]
 
-        verifier = FindingVerifierService(FindingVerifierDependencies(
+        verifier = self._verifier(FindingVerifierDependencies(
             chat_port=mock_chat,
             verify_prompt="Verify: {findings}",
             tool_factory=lambda _repo, _files, _sid: _StubToolService(),
@@ -301,7 +313,7 @@ class TestBadPrReviewFlow:
             }),
         ]
 
-        verifier = FindingVerifierService(FindingVerifierDependencies(
+        verifier = self._verifier(FindingVerifierDependencies(
             chat_port=mock_chat,
             verify_prompt="Verify: {findings}",
             tool_factory=lambda _repo, _files, _sid: _StubToolService(),
@@ -380,7 +392,7 @@ class TestBadPrReviewFlow:
             }),
         ]
 
-        verifier = FindingVerifierService(FindingVerifierDependencies(
+        verifier = self._verifier(FindingVerifierDependencies(
             chat_port=mock_chat,
             verify_prompt="Verify: {findings}",
             tool_factory=lambda _repo, _files, _sid: _StubToolService(),
@@ -496,7 +508,7 @@ class TestBadPrReviewFlow:
             }),
         ]
 
-        verifier = FindingVerifierService(FindingVerifierDependencies(
+        verifier = self._verifier(FindingVerifierDependencies(
             chat_port=mock_chat,
             verify_prompt="Verify: {findings}",
             tool_factory=lambda _repo, _files, _sid: _StubToolService(),
