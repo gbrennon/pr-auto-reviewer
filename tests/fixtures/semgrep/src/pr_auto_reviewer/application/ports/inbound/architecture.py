@@ -11,3 +11,12 @@ class ValidPort(Protocol):
 
 class TranscriptMetadata:
     """A DTO with a non-port name."""
+
+
+class InvalidInboundPort(Protocol):
+    def execute(self, request: object) -> object:
+        ...
+
+    # ruleid: python-application-inbound-port-public-api-execute-only
+    def inspect(self) -> None:
+        ...
