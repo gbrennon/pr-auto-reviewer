@@ -19,7 +19,7 @@ class TestAdvisorGranularityWiring:
             self._config(AdvisorGranularity.PHASE), repo_context, _config_dir=None
         )
 
-        assert result.conversation_service._dependencies.turn_observer is None
+        assert getattr(result.conversation_service._runner, "_dependencies").turn_observer is None
 
     def test_turn_granularity_enables_advisor_as_turn_observer(
         self, repo_context
@@ -27,13 +27,12 @@ class TestAdvisorGranularityWiring:
         result = wire_core_services(
             self._config(AdvisorGranularity.TURN), repo_context, _config_dir=None
         )
-
-        from pr_auto_reviewer.application.services.phase_advisor_service import (
-            PhaseAdvisorService,
+        from pr_auto_reviewer.application.services.phase_turn_observer_service import (
+            PhaseTurnObserverService,
         )
 
         assert isinstance(
-            result.conversation_service._dependencies.turn_observer,
-            PhaseAdvisorService,
+            getattr(result.conversation_service._runner, "_dependencies").turn_observer,
+            PhaseTurnObserverService,
         )
 
