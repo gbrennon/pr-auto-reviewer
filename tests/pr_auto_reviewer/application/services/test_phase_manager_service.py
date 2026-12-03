@@ -10,7 +10,10 @@ from pr_auto_reviewer.application.dtos.requests.brief_next_phase_request import 
     BriefNextPhaseRequest,
 )
 from pr_auto_reviewer.application.services.phase_manager_service import (
-    PhaseManagerService,
+    PhaseManagerService as PhaseManagerFacade,
+)
+from pr_auto_reviewer.application.services.next_phase_briefing_service import (
+    NextPhaseBriefingService,
 )
 from pr_auto_reviewer.domain.entities.architect_agent import ArchitectAgent
 from pr_auto_reviewer.domain.exceptions.llm_response_malformed_error import (
@@ -20,6 +23,9 @@ from pr_auto_reviewer.domain.exceptions.llm_unavailable_error import (
     LlmUnavailableError,
 )
 from pr_auto_reviewer.domain.value_objects.review_phase import ReviewPhase
+from pr_auto_reviewer.domain.value_objects.review_interaction_context import (
+    ReviewInteractionContext,
+)
 from tests.fakes import (
     FakeContextPromptRenderer,
 )
@@ -33,17 +39,15 @@ def _brief(
     review_session: str,
     pr_identifier_service: str = "",
 ) -> str:
-    """Brief through the primitive inbound DTO contract."""
-    response = manager.execute(BriefNextPhaseRequest(
-        phase_id=next_phase.phase_id,
-        phase_name=next_phase.phase_name,
-        system_prompt=next_phase.system_prompt,
-        role=next_phase.role.role if next_phase.role is not None else "",
-        findings_summary=findings_summary,
-        review_session=review_session,
-        pr_identifier_service=pr_identifier_service,
-    ))
-    return response.assignment
+    """Brief through the domain-rich outbound port contract."""
+    return manager.brief(
+        next_phase,
+        findings_summary,
+        ReviewInteractionContext(
+            review_session=review_session,
+            pr_identifier_service=pr_identifier_service,
+        ),
+    )
 
 
 class TestPhaseManager:
@@ -52,7 +56,7 @@ class TestPhaseManager:
     def test_brief_returns_manager_reply(self) -> None:
         chat = MagicMock()
         chat.send.return_value = "assign the architecture review to the architect"
-        manager = PhaseManagerService(chat_port=chat, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
+        manager = NextPhaseBriefingService(chat_port=chat, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
 
         brief = _brief(manager, ReviewPhase(
             phase_id="architect",
@@ -73,7 +77,7 @@ class TestPhaseManager:
     def test_brief_empty_reply_raises_malformed_error(self) -> None:
         chat = MagicMock()
         chat.send.return_value = "   "
-        manager = PhaseManagerService(chat_port=chat, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
+        manager = NextPhaseBriefingService(chat_port=chat, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
 
         with pytest.raises(LlmResponseMalformedError):
             _brief(manager, ReviewPhase(phase_id="x", phase_name="X", system_prompt=""),
@@ -83,7 +87,7 @@ class TestPhaseManager:
     def test_brief_chat_failure_is_not_silently_accepted(self) -> None:
         chat = MagicMock()
         chat.send.side_effect = RuntimeError("parse error")
-        manager = PhaseManagerService(chat_port=chat, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
+        manager = NextPhaseBriefingService(chat_port=chat, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
 
         with pytest.raises(RuntimeError, match="parse error"):
             _brief(manager, ReviewPhase(phase_id="x", phase_name="X", system_prompt=""),
@@ -93,7 +97,7 @@ class TestPhaseManager:
     def test_brief_raises_llm_unavailable_error(self) -> None:
         chat = MagicMock()
         chat.send.side_effect = LlmUnavailableError("host unreachable")
-        manager = PhaseManagerService(chat_port=chat, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
+        manager = NextPhaseBriefingService(chat_port=chat, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
 
         with pytest.raises(LlmUnavailableError, match="host unreachable"):
             _brief(manager, ReviewPhase(phase_id="x", phase_name="X", system_prompt=""),
@@ -103,7 +107,7 @@ class TestPhaseManager:
     def test_brief_prompt_grounds_in_prior_findings(self) -> None:
         chat = MagicMock()
         chat.send.return_value = "task"
-        manager = PhaseManagerService(chat_port=chat, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
+        manager = NextPhaseBriefingService(chat_port=chat, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
 
         _brief(manager, ReviewPhase(
             phase_id="architect", phase_name="Architecture Review",
@@ -122,7 +126,7 @@ class TestPhaseManager:
     def test_brief_passes_untruncated_phase_instructions(self) -> None:
         chat = MagicMock()
         chat.send.return_value = "focused task"
-        manager = PhaseManagerService(chat_port=chat, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
+        manager = NextPhaseBriefingService(chat_port=chat, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
         long_instructions = "Scope details " * 40 + "END_OF_INSTRUCTIONS"
 
         _brief(manager, ReviewPhase(
@@ -141,11 +145,12 @@ class TestPhaseManager:
     def test_execute_maps_primitive_request_to_response(self) -> None:
         chat = MagicMock()
         chat.send.return_value = "assign the architecture review"
-        manager = PhaseManagerService(
+        briefing = NextPhaseBriefingService(
             chat_port=chat,
             prompt_renderer=FakeContextPromptRenderer(),
             logger=FakeLoggerPort(),
         )
+        manager = PhaseManagerFacade(briefing_port=briefing)
         response = manager.execute(BriefNextPhaseRequest(
             phase_id="architect",
             phase_name="Architecture Review",
@@ -160,7 +165,7 @@ class TestPhaseManager:
     def test_brief_accepts_domain_phase_values(self) -> None:
         chat = MagicMock()
         chat.send.return_value = "assign the architecture review"
-        manager = PhaseManagerService(
+        manager = NextPhaseBriefingService(
             chat_port=chat,
             prompt_renderer=FakeContextPromptRenderer(),
             logger=FakeLoggerPort(),
@@ -190,7 +195,7 @@ class TestPhaseManager:
         chat = MagicMock()
         chat.send.return_value = "Use InventedClass for this phase."
         logger = FakeLoggerPort()
-        manager = PhaseManagerService(
+        manager = NextPhaseBriefingService(
             chat_port=chat,
             prompt_renderer=FakeContextPromptRenderer(),
             logger=logger,
@@ -217,3 +222,20 @@ class TestPhaseManager:
             "info",
             "Manager briefed phase Architecture Review between phases",
         ) in logger.calls
+    def test_execute_delegates_to_briefing_port(self) -> None:
+        briefing = MagicMock()
+        briefing.brief.return_value = "focused assignment"
+        manager = PhaseManagerFacade(briefing_port=briefing)
+
+        response = manager.execute(BriefNextPhaseRequest(
+            phase_id="architect",
+            phase_name="Architecture Review",
+            system_prompt="inspect architecture",
+            role="architect",
+            findings_summary="found a coupling issue",
+            review_session="test-session",
+        ))
+
+        assert response.assignment == "focused assignment"
+        briefing.brief.assert_called_once()
+        assert not hasattr(manager, "brief")
