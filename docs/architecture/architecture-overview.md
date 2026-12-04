@@ -13,7 +13,7 @@ layers:
 ```
 ┌─────────────────────────────────────────────────────────────────┐
 │                    PRESENTATION LAYER                           │
-│  cli.py (argparse)                                              │
+│  command_line_interface.py (argparse)                                              │
 │  └─ CliRunner (subcommand dispatch)                             │
 │  └─ CompositionRoot (bootstrap, DI wiring)                      │
 │  └─ PollingDaemon (watch-prs loop)                              │
