@@ -15,8 +15,8 @@ from ..composition_root import (
     show_status,
     status_snapshot,
 )
-from ..navigation import NavigationMode
-from ..status_dashboard import StatusDashboard
+from ..tui.navigation import NavigationMode
+from ..tui.status_dashboard import StatusDashboard
 
 SERVICE_NAME = "pr-auto-reviewer.service"
 

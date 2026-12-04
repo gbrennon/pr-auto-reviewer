@@ -1,7 +1,7 @@
 import pytest
 from textual.app import App, ComposeResult
 
-from pr_auto_reviewer.presentation.navigation import (
+from pr_auto_reviewer.presentation.tui.navigation import (
     NavigationInput,
     NavigationMode,
     NavigationSelect,

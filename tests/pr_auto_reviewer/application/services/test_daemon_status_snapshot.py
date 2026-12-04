@@ -12,7 +12,7 @@ from pr_auto_reviewer.domain.value_objects.daemon_runtime_status import (
     DaemonRuntimeStatus,
 )
 from pr_auto_reviewer.domain.value_objects.daemon_state import DaemonState
-from pr_auto_reviewer.presentation.status_snapshot_mapper import StatusSnapshotMapper
+from pr_auto_reviewer.presentation.tui.status_snapshot_mapper import StatusSnapshotMapper
 
 
 class FakeProcessLiveness:
