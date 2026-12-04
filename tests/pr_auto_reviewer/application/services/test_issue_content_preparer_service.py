@@ -9,16 +9,13 @@ import pytest
 from pr_auto_reviewer.application.dtos.requests.prepare_issue_content_request import (
     PrepareIssueContentRequest,
 )
-from pr_auto_reviewer.application.serializers.issue_body_builder import (
-    IssueBodyBuilder,
-)
 from pr_auto_reviewer.application.services.issue_content_preparation_service import (
     IssueContentPreparationService,
 )
 from pr_auto_reviewer.application.services.issue_content_preparer_service import (
     IssueContentPreparerService,
 )
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.value_objects.issue_category import IssueCategory
 from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
 from pr_auto_reviewer.domain.value_objects.issue_content import IssueContent
@@ -29,19 +26,17 @@ from tests.fakes.fake_logger import FakeLogger
 
 class TestIssueContentPreparerService:
 
-    @staticmethod
-    def _build_preparation(
+    def _build_preparation(self,
         mock_chat_port: MagicMock, logger: FakeLogger | None = None
     ) -> IssueContentPreparationService:
         return IssueContentPreparationService(
             chat_port=mock_chat_port,
-            issue_body_builder=IssueBodyBuilder(),
             prompt_renderer=FakeConversationPromptRenderer(),
             logger=logger if logger is not None else FakeLogger(),
         )
 
     def test_prepares_content_from_valid_json_response(
-        self, _pr_id: PullRequestId, _item: ReviewItem
+        self, _pr_id: PullRequestId, _item: ReviewFinding
     ) -> None:
         mock_chat_port = MagicMock()
         mock_chat_port.send.return_value = (
@@ -70,7 +65,7 @@ class TestIssueContentPreparerService:
         mock_chat_port.send.assert_called_once()
 
     def test_prepares_content_from_markdown_fenced_json(
-        self, _pr_id: PullRequestId, _item: ReviewItem
+        self, _pr_id: PullRequestId, _item: ReviewFinding
     ) -> None:
         mock_chat_port = MagicMock()
         mock_chat_port.send.return_value = (
@@ -99,7 +94,7 @@ class TestIssueContentPreparerService:
         assert content.body == "## Problem\nFenced Body"
 
     def test_falls_back_on_empty_response(
-        self, _pr_id: PullRequestId, _item: ReviewItem
+        self, _pr_id: PullRequestId, _item: ReviewFinding
     ) -> None:
         mock_chat_port = MagicMock()
         mock_chat_port.send.return_value = ""
@@ -124,7 +119,7 @@ class TestIssueContentPreparerService:
         assert "Null check missing" in content.body
 
     def test_falls_back_on_unparseable_prose(
-        self, _pr_id: PullRequestId, _item: ReviewItem
+        self, _pr_id: PullRequestId, _item: ReviewFinding
     ) -> None:
         mock_chat_port = MagicMock()
         mock_chat_port.send.return_value = "Sorry, I cannot format this as JSON."
@@ -149,7 +144,7 @@ class TestIssueContentPreparerService:
         assert "Null check missing" in content.body
 
     def test_falls_back_on_chat_port_exception(
-        self, _pr_id: PullRequestId, _item: ReviewItem
+        self, _pr_id: PullRequestId, _item: ReviewFinding
     ) -> None:
         mock_chat_port = MagicMock()
         mock_chat_port.send.side_effect = RuntimeError("LLM connection timeout")
@@ -174,7 +169,7 @@ class TestIssueContentPreparerService:
         assert "Null check missing" in content.body
 
     def test_falls_back_on_empty_title_or_body(
-        self, _pr_id: PullRequestId, _item: ReviewItem
+        self, _pr_id: PullRequestId, _item: ReviewFinding
     ) -> None:
         mock_chat_port = MagicMock()
         mock_chat_port.send.return_value = '{"title": "", "body": "   "}'
@@ -199,7 +194,7 @@ class TestIssueContentPreparerService:
         assert "Null check missing" in content.body
 
     def test_falls_back_on_non_dict_json(
-        self, _pr_id: PullRequestId, _item: ReviewItem
+        self, _pr_id: PullRequestId, _item: ReviewFinding
     ) -> None:
         mock_chat_port = MagicMock()
         mock_chat_port.send.return_value = '["title", "body"]'
@@ -223,7 +218,7 @@ class TestIssueContentPreparerService:
         assert content.title.startswith("[MAJOR] bug:")
 
     def test_handles_escaped_quotes_and_nested_braces_in_strings(
-        self, _pr_id: PullRequestId, _item: ReviewItem
+        self, _pr_id: PullRequestId, _item: ReviewFinding
     ) -> None:
         mock_chat_port = MagicMock()
         mock_chat_port.send.return_value = (
@@ -256,8 +251,8 @@ class TestIssueContentPreparerService:
         return PullRequestId(repository="owner/repo", number=42)
 
     @pytest.fixture
-    def _item(self) -> ReviewItem:
-        return ReviewItem(
+    def _item(self) -> ReviewFinding:
+        return ReviewFinding(
             id="item-1",
             severity=ItemSeverity.MAJOR,
             category=IssueCategory.BUG,
@@ -266,7 +261,7 @@ class TestIssueContentPreparerService:
         )
 
     def test_execute_delegates_to_domain_content_preparation(
-        self, _pr_id: PullRequestId, _item: ReviewItem
+        self, _pr_id: PullRequestId, _item: ReviewFinding
     ) -> None:
         preparation = MagicMock()
         preparation.prepare.return_value = IssueContent(

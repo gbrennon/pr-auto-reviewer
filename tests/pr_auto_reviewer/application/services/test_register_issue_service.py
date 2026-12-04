@@ -17,10 +17,10 @@ from pr_auto_reviewer.application.services.register_issue_service import (
 )
 from pr_auto_reviewer.domain.entities.issue import Issue
 from pr_auto_reviewer.domain.entities.pull_request import PullRequest
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.exceptions import (
     PullRequestNotFoundError,
-    ReviewItemNotFoundError,
+    ReviewFindingNotFoundError,
 )
 from pr_auto_reviewer.domain.value_objects.code_review import CodeReview
 from pr_auto_reviewer.domain.value_objects.commit_sha import CommitSha
@@ -38,7 +38,7 @@ class TestRegisterIssueService:
         self,
         _pr_id: PullRequestId,
         _sha: CommitSha,
-        _item: ReviewItem,
+        _item: ReviewFinding,
         _review: CodeReview,
     ) -> None:
         pr = PullRequest(id=_pr_id, title="Test PR", head_sha=_sha).add_review(
@@ -146,7 +146,7 @@ class TestRegisterIssueService:
             logger=FakeLogger(),
         )
 
-        with pytest.raises(ReviewItemNotFoundError):
+        with pytest.raises(ReviewFindingNotFoundError):
             service.execute(
                 RegisterIssueRequest(
                     repository=_pr_id.repository,
@@ -155,13 +155,25 @@ class TestRegisterIssueService:
                 )
             )
 
-    def test_find_item_by_id_directly(self, _item: ReviewItem) -> None:
-        result = RegisterIssueService._find_item([_item], _item.id)
+    def test_find_item_by_id_directly(self, _item: ReviewFinding) -> None:
+        service = RegisterIssueService(
+            pr_repository=MagicMock(),
+            issue_content_preparer=MagicMock(),
+            issue_tracker=MagicMock(),
+            logger=FakeLogger(),
+        )
+        result = service._find_item([_item], _item.id)
         assert result is _item
 
-    def test_find_item_raises_when_absent(self, _item: ReviewItem) -> None:
-        with pytest.raises(ReviewItemNotFoundError):
-            RegisterIssueService._find_item([_item], "absent-id")
+    def test_find_item_raises_when_absent(self, _item: ReviewFinding) -> None:
+        service = RegisterIssueService(
+            pr_repository=MagicMock(),
+            issue_content_preparer=MagicMock(),
+            issue_tracker=MagicMock(),
+            logger=FakeLogger(),
+        )
+        with pytest.raises(ReviewFindingNotFoundError):
+            service._find_item([_item], "absent-id")
 
     @pytest.fixture
     def _pr_id(self) -> PullRequestId:
@@ -172,8 +184,8 @@ class TestRegisterIssueService:
         return CommitSha(value="abc1234")
 
     @pytest.fixture
-    def _item(self) -> ReviewItem:
-        return ReviewItem(
+    def _item(self) -> ReviewFinding:
+        return ReviewFinding(
             id="item-1",
             severity=ItemSeverity.MAJOR,
             category=IssueCategory.BUG,
@@ -182,7 +194,7 @@ class TestRegisterIssueService:
         )
 
     @pytest.fixture
-    def _review(self, _item: ReviewItem) -> CodeReview:
+    def _review(self, _item: ReviewFinding) -> CodeReview:
         return CodeReview(
             verdict=ReviewVerdict.CHANGES_REQUESTED,
             reason="Found bugs",
@@ -194,7 +206,7 @@ class TestRegisterIssueService:
         self,
         _pr_id: PullRequestId,
         _sha: CommitSha,
-        _item: ReviewItem,
+        _item: ReviewFinding,
         _review: CodeReview,
     ) -> None:
         pr = PullRequest(id=_pr_id, title="Test PR", head_sha=_sha).add_review(

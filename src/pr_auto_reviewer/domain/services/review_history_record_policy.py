@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..entities.pull_request import PullRequest
-from ..entities.review_item import ReviewItem
+from ..entities.review_finding import ReviewFinding
 from ..value_objects.review_audit_result import ReviewAuditResult
 
 
@@ -13,7 +13,7 @@ class ReviewHistoryRecordPolicy:
     def historical_ids(self, pr: PullRequest) -> frozenset[str]:
         """Return every ID reserved by persisted evidence and lifecycles."""
         ids = self._record_ids(
-            (*pr.historical_items(), *pr.historical_suggestions())
+            (*pr.historical_findings(), *pr.historical_suggestions())
         )
         ids.update(self._review_ids(pr))
         ids.update(
@@ -27,7 +27,7 @@ class ReviewHistoryRecordPolicy:
         self, pr: PullRequest, audit: ReviewAuditResult
     ) -> bool:
         """Return whether an audit result includes every identified record."""
-        records = (*pr.historical_items(), *pr.historical_suggestions())
+        records = (*pr.historical_findings(), *pr.historical_suggestions())
         if any(not record.id for record in records):
             return False
         actual = self._record_ids((*audit.items, *audit.suggestions))
@@ -51,7 +51,7 @@ class ReviewHistoryRecordPolicy:
         pending = "\n".join(lines)
         return f"{description}\n{pending}" if description else pending
 
-    def _record_ids(self, records: tuple[ReviewItem, ...]) -> set[str]:
+    def _record_ids(self, records: tuple[ReviewFinding, ...]) -> set[str]:
         return {record.id for record in records if record.id}
 
     def _review_ids(self, pr: PullRequest) -> set[str]:
@@ -62,7 +62,7 @@ class ReviewHistoryRecordPolicy:
         )
         return self._record_ids(records)
 
-    def _blocking_items(self, pr: PullRequest) -> list[ReviewItem]:
+    def _blocking_items(self, pr: PullRequest) -> list[ReviewFinding]:
         return [
             item
             for review in pr.reviews

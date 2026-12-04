@@ -26,20 +26,22 @@ from pr_auto_reviewer.application.services.review_pull_request_service import (
     ReviewPullRequestDependencies,
     ReviewPullRequestService,
 )
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.pull_request import PullRequest
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.fragments.entities.composed_prompt import ComposedPrompt
-from pr_auto_reviewer.domain.services.review_item_parser import ReviewItemParser
+from pr_auto_reviewer.domain.services.review_finding_parser import ReviewFindingParser
 from pr_auto_reviewer.domain.value_objects.code_review import CodeReview
+from pr_auto_reviewer.domain.value_objects.comment_id import CommentId
 from pr_auto_reviewer.domain.value_objects.commit_sha import CommitSha
 from pr_auto_reviewer.domain.value_objects.issue_category import IssueCategory
 from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
 from pr_auto_reviewer.domain.value_objects.pull_request_diff import PullRequestDiff
 from pr_auto_reviewer.domain.value_objects.pull_request_id import PullRequestId
 from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
-from pr_auto_reviewer.infrastructure.review_publishers.terminal_publisher import (
+from pr_auto_reviewer.infrastructure.review_publishers.terminal_review_publisher_adapter import (
     TerminalReviewPublisherAdapter,
 )
-from pr_auto_reviewer.presentation.cli.runner import CliRunner
+from pr_auto_reviewer.presentation.cli.cli_runner import CliRunner
 from pr_auto_reviewer.presentation.ports import OpenPullRequest, PrListerPort
 from tests.fakes.fake_logger import FakeLogger
 from tests.fakes.fake_review_body_renderer_factory import FakeReviewBodyRendererFactory
@@ -95,6 +97,16 @@ class FakePullRequestRepository(PullRequestRepositoryPort):
 
     def find(self, pr_id: PullRequestId) -> None:
         return None
+    def claim_comment(
+        self, pr_id: PullRequestId, comment_id: CommentId
+    ) -> PullRequest | None:
+        current = self.find(pr_id)
+        if current is None or current.is_comment_processed(comment_id):
+            return None
+        claimed = current.mark_comment_processed(comment_id)
+        self.save(claimed)
+        return claimed
+
 
     def save(self, pr) -> None:
         self.saved.append(pr)
@@ -202,15 +214,14 @@ class TestReviewCliJsonOutput:
             for entry in value:
                 cls._assert_no_defaults(entry)
 
-    @staticmethod
-    def _build_full_review() -> CodeReview:
+    def _build_full_review(self, ) -> CodeReview:
         """Return the CodeReview a healthy LLM reply would produce."""
         return CodeReview(
             verdict=ReviewVerdict.CHANGES_REQUESTED,
             reason="Missing error handling and timeouts around network calls.",
             summary="Found 1 minor issue and 1 suggestion in the diff.",
             items=[
-                ReviewItem(
+                ReviewFinding(
                     severity=ItemSeverity.MINOR,
                     category=IssueCategory.MAINTAINABILITY,
                     file_path="src/network.py",
@@ -224,7 +235,7 @@ class TestReviewCliJsonOutput:
                 ),
             ],
             suggestions=[
-                ReviewItem(
+                ReviewFinding(
                     severity=ItemSeverity.INFO,
                     category=IssueCategory.GENERAL,
                     file_path="src/network.py",
@@ -235,7 +246,7 @@ class TestReviewCliJsonOutput:
                     suggested_fix="response = requests.get(url, timeout=10)",
                 ),
             ],
-            praise=[ReviewItem(
+            praise=[ReviewFinding(
                 severity=ItemSeverity.INFO,
                 category=IssueCategory.GENERAL,
                 file_path="src/network.py",
@@ -248,8 +259,7 @@ class TestReviewCliJsonOutput:
             model_used="code-review:latest",
         )
 
-    @staticmethod
-    def _build_runner(open_pr: OpenPullRequest, review: CodeReview) -> CliRunner:
+    def _build_runner(self, open_pr: OpenPullRequest, review: CodeReview) -> CliRunner:
         """Wire the real CLI runner against fake outbound adapters."""
         pr_id = open_pr.pr_id
         diff = PullRequestDiff(
@@ -277,11 +287,10 @@ class TestReviewCliJsonOutput:
             process_commands_service=MagicMock(),
             review_reader=MagicMock(),
             pr_lister=FakePrLister(open_pr),
-            review_item_parser=ReviewItemParser(),
+            review_finding_parser=ReviewFindingParser(),
         )
 
-    @staticmethod
-    def _extract_json(output: str) -> dict:
+    def _extract_json(self, output: str) -> dict:
         """Parse the JSON block printed after the ``--- JSON ---`` marker."""
         json_section = output.split("--- JSON ---", 1)[1]
         json_text = json_section.split("\n" + "=" * 60, 1)[0]
@@ -342,8 +351,7 @@ class TestReviewCliJsonOutput:
 
         self._assert_no_defaults(payload)
 
-    @staticmethod
-    def _extract_human_body(output: str) -> str:
+    def _extract_human_body(self, output: str) -> str:
         """Parse the human-readable block printed before the JSON marker."""
         human_section = output.split("--- HUMAN-READABLE ---", 1)[1]
         return human_section.split("--- JSON ---", 1)[0].strip()
@@ -368,7 +376,7 @@ class TestReviewCliJsonOutput:
             reason="Missing error handling.",
             summary="One issue found.",
             items=[
-                ReviewItem(
+                ReviewFinding(
                     severity=ItemSeverity.MINOR,
                     category=IssueCategory.MAINTAINABILITY,
                     file_path="src/network.py",
@@ -420,9 +428,15 @@ class TestReviewCliJsonOutput:
             verdict=ReviewVerdict.CHANGES_REQUESTED,
             reason="Missing error handling.",
             summary="One suggestion found.",
-            items=[],
+            items=[ReviewFinding(
+                severity=ItemSeverity.MINOR,
+                category=IssueCategory.QUALITY,
+                file_path="src/network.py",
+                description="Grounded timeout finding.",
+                id="finding",
+            )],
             suggestions=[
-                ReviewItem(
+                ReviewFinding(
                     severity=ItemSeverity.INFO,
                     category=IssueCategory.GENERAL,
                     file_path="src/network.py",

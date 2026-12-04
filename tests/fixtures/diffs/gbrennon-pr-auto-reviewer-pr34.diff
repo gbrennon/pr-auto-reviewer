@@ -367,10 +367,10 @@ index 0000000..6f5b75c
 +{diff}"""
 +
 +print(prompt)
-diff --git a/scripts/lib/extract-review-items.py b/scripts/lib/extract_review_items.py
+diff --git a/scripts/lib/extract-review-items.py b/scripts/lib/extract_review_findings.py
 similarity index 100%
 rename from scripts/lib/extract-review-items.py
-rename to scripts/lib/extract_review_items.py
+rename to scripts/lib/extract_review_findings.py
 diff --git a/scripts/lib/forgejo-api.sh b/scripts/lib/forgejo-api.sh
 index 0f53106..533eeb7 100644
 --- a/scripts/lib/forgejo-api.sh
@@ -476,7 +476,7 @@ index 0bb6922..3d1350e 100755
  }
  
  get_latest_review() {
-@@ -294,13 +294,13 @@ list_review_items() {
+@@ -294,13 +294,13 @@ list_review_findings() {
  parse_issue_command() {
    local comment="$1"
    
@@ -484,11 +484,11 @@ index 0bb6922..3d1350e 100755
 +  echo "$comment" | python3 "${SCRIPT_DIR}/lib/parse_issue_command.py" 2>/dev/null || true
  }
  
- extract_review_items() {
+ extract_review_findings() {
    local review_body="$1"
    
 -  echo "$review_body" | DEBUG=1 python3 "${SCRIPT_DIR}/lib/extract-review-items.py" 2>/dev/null || true
-+  echo "$review_body" | DEBUG=1 python3 "${SCRIPT_DIR}/lib/extract_review_items.py" 2>/dev/null || true
++  echo "$review_body" | DEBUG=1 python3 "${SCRIPT_DIR}/lib/extract_review_findings.py" 2>/dev/null || true
  }
  
  create_issue() {
@@ -567,63 +567,63 @@ index d8ee3b1..1f9d1b4 100644
 -LIB_DIR="${PROJECT_DIR}/scripts/lib"
 +LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../scripts/lib" && pwd)"
  
- function test_extract_review_items_extracts_three_items() {
+ function test_extract_review_findings_extracts_three_items() {
      local review_body='## AI Code Review
-@@ -20,7 +18,7 @@ function test_extract_review_items_extracts_three_items() {
+@@ -20,7 +18,7 @@ function test_extract_review_findings_extracts_three_items() {
  **Summary:** Fix the security issue.'
  
      local result
 -    result=$(echo "$review_body" | python3 "${LIB_DIR}/extract-review-items.py")
-+    result=$(echo "$review_body" | python3 "${LIB_DIR}/extract_review_items.py")
++    result=$(echo "$review_body" | python3 "${LIB_DIR}/extract_review_findings.py")
  
      local count
      count=$(echo "$result" | wc -l)
-@@ -36,7 +34,7 @@ function test_extract_review_items_extracts_high_severity() {
+@@ -36,7 +34,7 @@ function test_extract_review_findings_extracts_high_severity() {
  '
  
      local result
 -    result=$(echo "$review_body" | python3 "${LIB_DIR}/extract-review-items.py")
-+    result=$(echo "$review_body" | python3 "${LIB_DIR}/extract_review_items.py")
++    result=$(echo "$review_body" | python3 "${LIB_DIR}/extract_review_findings.py")
  
      local contains
      contains=$(echo "$result" | grep -c '^1|HIGH|security|' || true)
-@@ -51,7 +49,7 @@ function test_extract_review_items_extracts_medium_and_architecture() {
+@@ -51,7 +49,7 @@ function test_extract_review_findings_extracts_medium_and_architecture() {
  '
  
      local result
 -    result=$(echo "$review_body" | python3 "${LIB_DIR}/extract-review-items.py")
-+    result=$(echo "$review_body" | python3 "${LIB_DIR}/extract_review_items.py")
++    result=$(echo "$review_body" | python3 "${LIB_DIR}/extract_review_findings.py")
  
      local contains
      contains=$(echo "$result" | grep -c '^2|MEDIUM|architecture|' || true)
-@@ -62,14 +60,14 @@ function test_extract_review_items_location_format() {
+@@ -62,14 +60,14 @@ function test_extract_review_findings_location_format() {
      local review_body='## AI Code Review
  
  ### Issues
 -1. [LOW] [quality] scripts/lib/extract-review-items.py:85: Magic number
-+1. [LOW] [quality] scripts/lib/extract_review_items.py:85: Magic number
++1. [LOW] [quality] scripts/lib/extract_review_findings.py:85: Magic number
  '
  
      local result
 -    result=$(echo "$review_body" | python3 "${LIB_DIR}/extract-review-items.py")
-+    result=$(echo "$review_body" | python3 "${LIB_DIR}/extract_review_items.py")
++    result=$(echo "$review_body" | python3 "${LIB_DIR}/extract_review_findings.py")
  
      local has_location
 -    has_location=$(echo "$result" | grep -c 'scripts/lib/extract-review-items.py:85' || true)
-+    has_location=$(echo "$result" | grep -c 'scripts/lib/extract_review_items.py:85' || true)
++    has_location=$(echo "$result" | grep -c 'scripts/lib/extract_review_findings.py:85' || true)
      assert_equals 1 "$has_location"
  }
  
-@@ -81,7 +79,7 @@ function test_extract_review_items_severity_not_in_location() {
+@@ -81,7 +79,7 @@ function test_extract_review_findings_severity_not_in_location() {
  '
  
      local result
 -    result=$(echo "$review_body" | python3 "${LIB_DIR}/extract-review-items.py")
-+    result=$(echo "$review_body" | python3 "${LIB_DIR}/extract_review_items.py")
++    result=$(echo "$review_body" | python3 "${LIB_DIR}/extract_review_findings.py")
  
      local has_low_in_location
      has_low_in_location=$(echo "$result" | grep -c '^1|LOW|quality|LOW|' || true)
-@@ -90,28 +88,28 @@ function test_extract_review_items_severity_not_in_location() {
+@@ -90,28 +88,28 @@ function test_extract_review_findings_severity_not_in_location() {
  
  function test_parse_issue_command_create_issue_for() {
      local result
@@ -703,7 +703,7 @@ index d8ee3b1..1f9d1b4 100644
 +}
 +
 +function test_python_files_use_snake_case() {
-+    local expected_files="build_comment.py build_prompt.py extract_review_items.py get_pr_comments.py get_pr_reviews.py json_escape.py parse_issue_command.py"
++    local expected_files="build_comment.py build_prompt.py extract_review_findings.py get_pr_comments.py get_pr_reviews.py json_escape.py parse_issue_command.py"
 +    local all_found=1
 +    
 +    for file in $expected_files; do

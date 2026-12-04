@@ -5,11 +5,11 @@ review body: items, suggestions, and praise must render their real values
 and items must be identified by ``id``, never ``number``.
 """
 
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.value_objects.code_review import CodeReview
 from pr_auto_reviewer.domain.value_objects.issue_category import IssueCategory
 from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
-from pr_auto_reviewer.domain.value_objects.review_item_status import ReviewItemStatus
+from pr_auto_reviewer.domain.value_objects.review_finding_status import ReviewFindingStatus
 from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
 from tests.fakes.fake_review_body_renderer_factory import FakeReviewBodyRendererFactory
 
@@ -22,7 +22,7 @@ def _full_review() -> CodeReview:
         reason="Custom reason",
         summary="Custom summary",
         items=[
-            ReviewItem(
+            ReviewFinding(
                 id="i1",
                 category=IssueCategory.BUG,
                 severity=ItemSeverity.CRITICAL,
@@ -34,7 +34,7 @@ def _full_review() -> CodeReview:
             ),
         ],
         suggestions=[
-                ReviewItem(
+                ReviewFinding(
                     severity="info",
                     category="general",
                     file_path="c.py",
@@ -45,7 +45,7 @@ def _full_review() -> CodeReview:
                     id="s1",
                 ),
             ],
-            praise=[ReviewItem(
+            praise=[ReviewFinding(
                     severity="info",
                     category="general",
                     file_path="d.py",
@@ -65,7 +65,7 @@ def _multi_item_review() -> CodeReview:
         reason="Custom reason",
         summary="Custom summary",
         items=[
-            ReviewItem(
+            ReviewFinding(
                 id="i1",
                 category=IssueCategory.BUG,
                 severity=ItemSeverity.MAJOR,
@@ -75,7 +75,7 @@ def _multi_item_review() -> CodeReview:
                 current_code="a",
                 suggested_fix="b",
             ),
-            ReviewItem(
+            ReviewFinding(
                 id="i2",
                 category=IssueCategory.STYLE,
                 severity=ItemSeverity.MINOR,
@@ -131,7 +131,7 @@ class TestReviewBodyRendererFields:
             reason="Review reason",
             summary="Review summary",
             suggestions=[
-                ReviewItem(
+                ReviewFinding(
                     id="329301",
                     severity=ItemSeverity.INFO,
                     category=IssueCategory.GENERAL,
@@ -176,7 +176,7 @@ class TestReviewBodyRendererFields:
             reason="Review reason",
             summary="Review summary",
             items=[
-                ReviewItem(
+                ReviewFinding(
                     id="i1",
                     severity=ItemSeverity.MINOR,
                     category=IssueCategory.BUG,
@@ -186,7 +186,7 @@ class TestReviewBodyRendererFields:
                 ),
             ],
             suggestions=[
-                ReviewItem(
+                ReviewFinding(
                     id="s1",
                     severity=ItemSeverity.INFO,
                     category=IssueCategory.GENERAL,
@@ -195,7 +195,7 @@ class TestReviewBodyRendererFields:
                 ),
             ],
             praise=[
-                ReviewItem(
+                ReviewFinding(
                     id="p1",
                     severity=ItemSeverity.INFO,
                     category=IssueCategory.GENERAL,
@@ -212,53 +212,53 @@ class TestReviewBodyRendererFields:
         assert "/cache/clones/repo/" not in body
         assert "/src/main.py" not in body
 
-    def test_marks_each_review_item_with_its_status(self) -> None:
+    def test_marks_each_review_finding_with_its_status(self) -> None:
         review = CodeReview(
             verdict=ReviewVerdict.CHANGES_REQUESTED,
             reason="Review reason",
             summary="Review summary",
             items=[
-                ReviewItem(
+                ReviewFinding(
                     id="created-1",
                     severity=ItemSeverity.MAJOR,
                     category=IssueCategory.BUG,
                     file_path="src/created.py",
                     description="Created finding",
-                    status=ReviewItemStatus.CREATED,
+                    status=ReviewFindingStatus.CREATED,
                     status_explanation="First seen in this revision.",
                 ),
-                ReviewItem(
+                ReviewFinding(
                     id="open-1",
                     severity=ItemSeverity.MAJOR,
                     category=IssueCategory.BUG,
                     file_path="src/open.py",
                     description="Open finding",
                 ),
-                ReviewItem(
+                ReviewFinding(
                     id="resolved-1",
                     severity=ItemSeverity.MAJOR,
                     category=IssueCategory.BUG,
                     file_path="src/resolved.py",
                     description="Resolved finding",
-                    status=ReviewItemStatus.RESOLVED,
+                    status=ReviewFindingStatus.RESOLVED,
                 ),
-                ReviewItem(
+                ReviewFinding(
                     id="dismissed-1",
                     severity=ItemSeverity.MAJOR,
                     category=IssueCategory.BUG,
                     file_path="src/dismissed.py",
                     description="Dismissed finding",
-                    status=ReviewItemStatus.DISMISSED,
+                    status=ReviewFindingStatus.DISMISSED,
                 ),
             ],
             suggestions=[
-                ReviewItem(
+                ReviewFinding(
                     id="created-suggestion",
                     severity=ItemSeverity.INFO,
                     category=IssueCategory.GENERAL,
                     file_path="src/suggestion.py",
                     description="Created suggestion",
-                    status=ReviewItemStatus.CREATED,
+                    status=ReviewFindingStatus.CREATED,
                     status_explanation="Suggestion first appeared in this revision.",
                 ),
             ],
@@ -279,24 +279,24 @@ class TestReviewBodyRendererFields:
             reason="Review reason",
             summary="Review summary",
             items=[
-                ReviewItem(
+                ReviewFinding(
                     id="transition-1",
                     severity=ItemSeverity.MINOR,
                     category=IssueCategory.BUG,
                     file_path="src/example.py",
                     description="Audited finding",
-                    status=ReviewItemStatus.OPEN,
+                    status=ReviewFindingStatus.OPEN,
                     status_explanation="Audit found the defect still present.",
                 ),
             ],
             suggestions=[
-                ReviewItem(
+                ReviewFinding(
                     id="transition-suggestion",
                     severity=ItemSeverity.INFO,
                     category=IssueCategory.GENERAL,
                     file_path="src/design.py",
                     description="Audited suggestion",
-                    status=ReviewItemStatus.RESOLVED,
+                    status=ReviewFindingStatus.RESOLVED,
                     status_explanation="The suggested design change is now present.",
                 ),
             ],

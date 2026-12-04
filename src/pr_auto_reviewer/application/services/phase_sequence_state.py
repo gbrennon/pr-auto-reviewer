@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.value_objects.phase_result import PhaseResult
 from pr_auto_reviewer.domain.value_objects.review_execution_context import (
     ReviewExecutionContext,
@@ -25,7 +25,7 @@ class PhaseSequenceState:
         self.plan = plan
         self.context = context
         self.initial_feedback = initial_feedback
-        self.items: list[ReviewItem] = []
+        self.items: list[ReviewFinding] = []
         self.phase_results: dict[str, PhaseResult] = {}
         self.last_phase_result: PhaseResult | None = None
         self.suggestions_phase_result: PhaseResult | None = None

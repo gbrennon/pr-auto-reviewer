@@ -26,7 +26,7 @@ from pr_auto_reviewer.domain import (
     PullRequestId,
     ReviewVerdict,
 )
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.fragments.entities.composed_prompt import ComposedPrompt
 from pr_auto_reviewer.domain.messages.commands.review_pull_request_command import (
     ReviewPullRequestCommand,
@@ -89,4 +89,4 @@ def _pr(pr_id, sha):
     return PullRequest(id=pr_id, title="Add feature X", head_sha=sha)
 
 
-__all__ = ['FIXTURES', 'CodeReview', 'CommitSha', 'ComposedPrompt', 'EmptyDiffError', 'IssueCategory', 'ItemSeverity', 'MagicMock', 'Path', 'PullRequest', 'PullRequestDiff', 'PullRequestId', 'ReviewItem', 'ReviewPullRequestCommand', 'ReviewPullRequestDependencies', 'ReviewPullRequestRequest', 'ReviewPullRequestService', 'ReviewVerdict', '_cmd', '_diff_fixture', '_pr', '_pr_id', '_request', '_review', '_sha', 'annotations', 'logging', 'pytest']
+__all__ = ['FIXTURES', 'CodeReview', 'CommitSha', 'ComposedPrompt', 'EmptyDiffError', 'IssueCategory', 'ItemSeverity', 'MagicMock', 'Path', 'PullRequest', 'PullRequestDiff', 'PullRequestId', 'ReviewFinding', 'ReviewPullRequestCommand', 'ReviewPullRequestDependencies', 'ReviewPullRequestRequest', 'ReviewPullRequestService', 'ReviewVerdict', '_cmd', '_diff_fixture', '_pr', '_pr_id', '_request', '_review', '_sha', 'annotations', 'logging', 'pytest']

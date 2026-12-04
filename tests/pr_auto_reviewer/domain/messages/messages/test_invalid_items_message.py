@@ -6,20 +6,20 @@ class TestInvalidItemsMessage:
 
     def test_formats_invalid_numbers(self) -> None:
         invalid = [1, 3, 5]
-        available: list[ReviewItem] = []
+        available: list[ReviewFinding] = []
         result = invalid_items_message(invalid, available)
         assert "#1, #3, #5" in result
 
     def test_formats_available_items(self) -> None:
         invalid: list[int] = []
         available = [
-            ReviewItem(id="id-1",
+            ReviewFinding(id="id-1",
                 severity=ItemSeverity.CRITICAL,
                 category="security",
                 file_path="src/main.py",
                 description="SQL injection risk",
             ),
-            ReviewItem(id="id-2",
+            ReviewFinding(id="id-2",
                 severity=ItemSeverity.MAJOR,
                 category="bug",
                 file_path=None,
@@ -34,7 +34,7 @@ class TestInvalidItemsMessage:
     def test_full_message_with_both_invalid_and_available(self) -> None:
         invalid = [4, 5]
         available = [
-            ReviewItem(id="id-1",
+            ReviewFinding(id="id-1",
                 severity=ItemSeverity.INFO,
                 category="style",
                 file_path=None,
@@ -50,7 +50,7 @@ class TestInvalidItemsMessage:
         invalid: list[int] = []
         long_desc = "X" * 100
         available = [
-            ReviewItem(id="id-1",
+            ReviewFinding(id="id-1",
                 severity=ItemSeverity.INFO,
                 category="general",
                 file_path=None,

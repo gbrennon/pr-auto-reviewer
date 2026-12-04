@@ -34,9 +34,9 @@ MultiPhaseReviewOrchestrator.execute()
        │              └─▶ VerifyFindingsCommand
        │                   └─▶ FindingVerifier → validate against source
        │
-       └─▶ If zero findings: _run_feedback_loop() (max_feedback_rounds)
-            Re-runs with feedback context from prior attempt
-```
+       └─▶ If no findings survive: bounded re-examination runs when
+            rejection evidence exists; otherwise fail closed.
+            No review is published without at least one finding.
 
 ### 7.2. Agent System
 
@@ -137,7 +137,7 @@ The `LocalChangesetFetcher` uses local git clones instead of API calls:
 |-----------|------|
 | CLI entry | `src/pr_auto_reviewer/cli.py` |
 | Bootstrap | `src/pr_auto_reviewer/presentation/composition_root.py` |
-| DI Container | `src/pr_auto_reviewer/infrastructure/container/_container.py` |
+| DI Container | `src/pr_auto_reviewer/infrastructure/container/container.py` |
 | Review Service | `src/pr_auto_reviewer/application/services/review_pull_request_service.py` |
 | Changeset Fetcher | `src/pr_auto_reviewer/infrastructure/local_repository/local_changeset_fetcher.py` |
 | Local Git Repo | `src/pr_auto_reviewer/infrastructure/local_repository/local_git_repository.py` |

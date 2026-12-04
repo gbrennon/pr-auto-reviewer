@@ -484,14 +484,14 @@ class TestConversationLoopGuardrails:
             max_turns=10,
             prompt_renderer=FakeContextPromptRenderer(),
         )
-        # Mock ReviewItemFactory.create
-        original_create = ReviewItemFactory.create
-        ReviewItemFactory.create = lambda *a, **kw: ([], [])
+        # Mock ReviewFindingFactory.create
+        original_create = ReviewFindingFactory.create
+        ReviewFindingFactory.create = lambda *a, **kw: ([], [])
         try:
             result = service._build_phase_result(parsed, Path("/tmp"), ["src/a.py"])
             assert result.items == []
         finally:
-            ReviewItemFactory.create = original_create
+            ReviewFindingFactory.create = original_create
     def test_build_phase_result_rejects_incomplete_review_metadata(
         self, mock_chat_port, mock_command_bus,
     ) -> None:
@@ -531,8 +531,8 @@ class TestConversationLoopGuardrails:
             max_turns=10,
             prompt_renderer=FakeContextPromptRenderer(),
         )
-        original_create = ReviewItemFactory.create
-        ReviewItemFactory.create = lambda *a, **kw: ([], [])
+        original_create = ReviewFindingFactory.create
+        ReviewFindingFactory.create = lambda *a, **kw: ([], [])
         try:
             result = service._build_phase_result(
                 parsed, Path("/tmp"), ["src/a.py"]
@@ -541,7 +541,7 @@ class TestConversationLoopGuardrails:
                 "real suggestion"
             ]
         finally:
-            ReviewItemFactory.create = original_create
+            ReviewFindingFactory.create = original_create
 
     def test_publish_dispatches_event(
         self, mock_chat_port, mock_command_bus,

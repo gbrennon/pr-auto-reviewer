@@ -45,9 +45,9 @@ layers:
 │  └─────────────────────────────────────────────────────────┘    │
 │  ┌─────────────────────────────────────────────────────────┐    │
 │  │   Domain Services                                       │    │
-│  │   ReviewItemParser                                      │    │
+│  │   ReviewFindingParser                                      │    │
 │  │   IssueCommandParser                                    │    │
-│  │   ReviewItemFactory                                     │    │
+│  │   ReviewFindingFactory                                     │    │
 │  │   LoggerPort (domain-owned diagnostic port)          │    │
 │  └─────────────────────────────────────────────────────────┘    │
 └────────────────────────────┬────────────────────────────────────┘
@@ -122,7 +122,7 @@ layers:
 │  └─────────────────────────────────────────────────────────┘    │
 │  ┌─────────────────────────────────────────────────────────┐    │
 │  │   Value Objects (frozen=True)                           │    │
-│  │   CodeReview, ReviewVerdict, ReviewItem                 │    │
+│  │   CodeReview, ReviewVerdict, ReviewFinding                 │    │
 │  │   ReviewSuggestion, ReviewPraise                        │    │
 │  │   ItemSeverity, IssueCategory                           │    │
 │  │   PullRequestId, CommitSha, PullRequestDiff             │    │

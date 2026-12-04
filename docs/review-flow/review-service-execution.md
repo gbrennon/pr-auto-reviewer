@@ -168,7 +168,7 @@
 │ │  │     verdict=APPROVED|CHANGES_REQUESTED,  # COMMENTED now raises  │   │   │
 │ │  │     reason="...",                                  │   │   │
 │ │  │     summary="...",                                 │   │   │
-│ │  │     items=[ReviewItem(number, severity,            │   │   │
+│ │  │     items=[ReviewFinding(number, severity,            │   │   │
 │ │  │            category, file_path, line,              │   │   │
 │ │  │            description, current_code,              │   │   │
 │ │  │            suggested_fix)],                        │   │   │
