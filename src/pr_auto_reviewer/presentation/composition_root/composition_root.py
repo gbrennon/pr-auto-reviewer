@@ -13,8 +13,8 @@ from pr_auto_reviewer.application.ports.outbound.git_credential_provider_port im
 from pr_auto_reviewer.application.services.daemon_runtime_state_event_handler import (
     DaemonRuntimeStateEventHandler,
 )
-from pr_auto_reviewer.application.services.issue_content_preparer_service import (
-    IssueContentPreparerService,
+from pr_auto_reviewer.application.services.issue_content_preparation_service import (
+    IssueContentPreparationService,
 )
 from pr_auto_reviewer.application.services.list_allowed_repositories_service import (
     ListAllowedRepositoriesService,
@@ -238,7 +238,7 @@ class CompositionRoot:
 
     def _wire_issue_services(self) -> ProcessIssueCommandsService:
         c = self._container
-        preparer = IssueContentPreparerService(
+        issue_content_preparation = IssueContentPreparationService(
             chat_port=c.chat_client,
             issue_body_builder=IssueBodyBuilder(),
             prompt_renderer=ConversationPromptRendererAdapter(),
@@ -246,7 +246,7 @@ class CompositionRoot:
         )
         register_svc = RegisterIssueService(
             pr_repository=c.pr_repository,
-            issue_content_preparer=preparer,
+            issue_content_preparer=issue_content_preparation,
             issue_tracker=c.issue_tracker,
             logger=c.logger_port,
         )

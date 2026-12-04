@@ -10,6 +10,12 @@ from pr_auto_reviewer.application.services.finding_verifier_service import (
     FindingVerifierDependencies,
     FindingVerifierService,
 )
+from pr_auto_reviewer.application.services.verification_audit_transcript_runner import (
+    VerificationAuditTranscriptRunner,
+)
+from pr_auto_reviewer.application.services.verification_conversation import (
+    VerificationConversation,
+)
 from pr_auto_reviewer.application.services.verification_response_parser import (
     VerificationResponseParser,
 )
@@ -50,21 +56,41 @@ def _item(
     )
 
 
-def _verifier(
+def _dependencies(
     mock_chat_port, mock_tool_factory, responses: list[str] | None = None,
-) -> FindingVerifierService:
+) -> FindingVerifierDependencies:
     if responses is not None:
         mock_chat_port.send.side_effect = responses
-    return FindingVerifierService(FindingVerifierDependencies(
+    return FindingVerifierDependencies(
         chat_port=mock_chat_port,
         verify_prompt="verify {findings}",
         tool_factory=mock_tool_factory,
         prompt_renderer=FakeContextPromptRenderer(),
         logger=FakeLogger(),
-    ))
+    )
+
+
+def _verifier(
+    mock_chat_port, mock_tool_factory, responses: list[str] | None = None,
+) -> FindingVerifierService:
+    dependencies = _dependencies(mock_chat_port, mock_tool_factory, responses)
+    return FindingVerifierService(
+        dependencies,
+        VerificationConversation(dependencies, VerificationResponseParser()),
+    )
+
+
+def _transcript_runner(
+    mock_chat_port, mock_tool_factory, responses: list[str] | None = None,
+) -> VerificationAuditTranscriptRunner:
+    dependencies = _dependencies(mock_chat_port, mock_tool_factory, responses)
+    conversation = VerificationConversation(
+        dependencies, VerificationResponseParser(),
+    )
+    return VerificationAuditTranscriptRunner(conversation)
 
 def _execute(verifier, command):
     return VerifyFindingsCommandAdapter(verifier).execute(command)
 
 
-__all__ = ['FakeContextPromptRenderer', 'FakeConversationPromptRenderer', 'FakeLogger', 'FindingSourceContext', 'FindingVerifierDependencies', 'FindingVerifierService', 'IssueCategory', 'ItemSeverity', 'Path', 'ReviewItem', 'VerificationResponseParser', 'VerifyFindingsCommand', '_execute', '_item', '_verifier', 'json']
+__all__ = ['FakeContextPromptRenderer', 'FakeConversationPromptRenderer', 'FakeLogger', 'FindingSourceContext', 'FindingVerifierDependencies', 'FindingVerifierService', 'IssueCategory', 'ItemSeverity', 'Path', 'ReviewItem', 'VerificationAuditTranscriptRunner', 'VerificationConversation', 'VerificationResponseParser', 'VerifyFindingsCommand', '_dependencies', '_execute', '_item', '_transcript_runner', '_verifier', 'json']

@@ -11,7 +11,7 @@ from pr_auto_reviewer.domain.value_objects.phase_result import PhaseResult
 
 from ._helpers import (
     FakeConversationPromptRenderer,
-    _agent_service,
+    _agent_facade,
 )
 
 
@@ -27,7 +27,7 @@ class TestAgentConversationDtoPort:
         tool = MagicMock()
         factory = MagicMock()
         factory.create.return_value = tool
-        service = _agent_service(
+        service = _agent_facade(
             chat_port=mock_chat_port,
             command_bus=mock_command_bus,
             prompt_renderer=FakeConversationPromptRenderer(),
@@ -35,7 +35,7 @@ class TestAgentConversationDtoPort:
             max_turns=4,
         )
         with patch.object(
-            service,
+            service._runner,
             "run",
             return_value=PhaseResult(
                 llm_verdict="approved",

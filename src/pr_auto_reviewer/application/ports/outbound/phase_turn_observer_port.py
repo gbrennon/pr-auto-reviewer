@@ -7,6 +7,9 @@ from typing import Protocol
 from pr_auto_reviewer.domain.value_objects.advisor_directive import (
     AdvisorDirective,
 )
+from pr_auto_reviewer.domain.value_objects.advisor_turn_evidence import (
+    AdvisorTurnEvidence,
+)
 
 
 class PhaseTurnObserverPort(Protocol):
@@ -20,11 +23,11 @@ class PhaseTurnObserverPort(Protocol):
 
     def observe(
         self,
-        peer_content: str,
-        phase_name: str,
-        review_session: str,
+        peer_content: str | AdvisorTurnEvidence,
+        phase_name: str = "",
+        review_session: str = "",
         pr_identifier_service: str = "",
         changed_files: list[str] | None = None,
     ) -> AdvisorDirective:
-        """Grade one peer turn and return the directive for it."""
+        """Grade one structured peer turn and return its directive."""
         ...
