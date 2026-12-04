@@ -135,7 +135,7 @@ The `LocalChangesetFetcher` uses local git clones instead of API calls:
 
 | Component | File |
 |-----------|------|
-| CLI entry | `src/pr_auto_reviewer/cli.py` |
+| CLI entry | `src/pr_auto_reviewer/presentation/cli/command_line_interface.py` |
 | Bootstrap | `src/pr_auto_reviewer/presentation/composition_root.py` |
 | DI Container | `src/pr_auto_reviewer/infrastructure/container/container.py` |
 | Review Service | `src/pr_auto_reviewer/application/services/review_pull_request_service.py` |

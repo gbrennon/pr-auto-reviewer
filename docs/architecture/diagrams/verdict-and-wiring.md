@@ -77,7 +77,7 @@
 
 | Diagram Element | Source File |
 |---|---|
-| CLI Entry | `src/pr_auto_reviewer/cli.py` |
+| CLI Entry | `src/pr_auto_reviewer/presentation/cli/command_line_interface.py` |
 | CompositionRoot | `src/pr_auto_reviewer/presentation/composition_root/composition_root.py` |
 | PollingDaemon | `src/pr_auto_reviewer/presentation/polling_daemon/polling_daemon.py` |
 | ReviewPullRequestService | `src/pr_auto_reviewer/application/services/review_pull_request_service.py` |

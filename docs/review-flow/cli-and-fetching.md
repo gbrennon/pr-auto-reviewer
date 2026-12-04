@@ -5,10 +5,10 @@
 ```
   Shell: uv run prar review -r gbrennon/prar -p 71 -v --force
          │
-         │  pyproject.toml entry point → pr_auto_reviewer.cli:main()
+         │  pyproject.toml entry point → pr_auto_reviewer.presentation.cli.command_line_interface:main()
          ▼
   ┌───────────────────────────────────────────────────────────────┐
-  │  cli.py:main()                                                │
+  │  command_line_interface.py:main()                                                │
   │                                                               │
   │  argparse parses:                                             │
   │    command  = "review"                                        │
