@@ -7,24 +7,24 @@ from pr_auto_reviewer.application.dtos.responses.daemon_status_snapshot import (
     DaemonStatusSnapshot,
 )
 from pr_auto_reviewer.presentation.cli.settings_cli import SettingsSnapshot
-from pr_auto_reviewer.presentation.general_settings_screen import GeneralSettingsScreen
-from pr_auto_reviewer.presentation.global_credentials_screen import (
+from pr_auto_reviewer.presentation.tui.general_settings_screen import GeneralSettingsScreen
+from pr_auto_reviewer.presentation.tui.global_credentials_screen import (
     GlobalCredentialsScreen,
 )
-from pr_auto_reviewer.presentation.navigation import NavigationInput, NavigationMode
-from pr_auto_reviewer.presentation.repository_credentials_screen import (
+from pr_auto_reviewer.presentation.tui.navigation import NavigationInput, NavigationMode
+from pr_auto_reviewer.presentation.tui.repository_credentials_screen import (
     RepositoryCredentialsScreen,
 )
-from pr_auto_reviewer.presentation.repository_management_screen import (
+from pr_auto_reviewer.presentation.tui.repository_management_screen import (
     RepositoryManagementScreen,
 )
-from pr_auto_reviewer.presentation.repository_removal_screen import (
+from pr_auto_reviewer.presentation.tui.repository_removal_screen import (
     RepositoryRemovalScreen,
 )
-from pr_auto_reviewer.presentation.settings_models import RepositoryCredentialStatus
-from pr_auto_reviewer.presentation.settings_screen import SettingsScreen
-from pr_auto_reviewer.presentation.status_dashboard import StatusDashboard
-from tests.pr_auto_reviewer.presentation.test_status_dashboard import FakeSettings
+from pr_auto_reviewer.presentation.tui.settings_models import RepositoryCredentialStatus
+from pr_auto_reviewer.presentation.tui.settings_screen import SettingsScreen
+from pr_auto_reviewer.presentation.tui.status_dashboard import StatusDashboard
+from tests.pr_auto_reviewer.presentation.tui.test_status_dashboard import FakeSettings
 
 
 class TestSettingsScreen:

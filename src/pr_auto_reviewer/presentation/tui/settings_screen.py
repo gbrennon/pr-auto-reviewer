@@ -6,12 +6,12 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.widgets import Button, Static
 
-from pr_auto_reviewer.presentation.settings_services_port import SettingsServicesPort
-from pr_auto_reviewer.presentation.general_settings_screen import GeneralSettingsScreen
-from pr_auto_reviewer.presentation.global_credentials_screen import GlobalCredentialsScreen
-from pr_auto_reviewer.presentation.navigation import NavigationMode, NavigationScreen
-from pr_auto_reviewer.presentation.repository_credentials_screen import RepositoryCredentialsScreen
-from pr_auto_reviewer.presentation.repository_management_screen import RepositoryManagementScreen
+from pr_auto_reviewer.presentation.tui.settings_services_port import SettingsServicesPort
+from pr_auto_reviewer.presentation.tui.general_settings_screen import GeneralSettingsScreen
+from pr_auto_reviewer.presentation.tui.global_credentials_screen import GlobalCredentialsScreen
+from pr_auto_reviewer.presentation.tui.navigation import NavigationMode, NavigationScreen
+from pr_auto_reviewer.presentation.tui.repository_credentials_screen import RepositoryCredentialsScreen
+from pr_auto_reviewer.presentation.tui.repository_management_screen import RepositoryManagementScreen
 
 
 class SettingsScreen(NavigationScreen):

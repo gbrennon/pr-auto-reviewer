@@ -10,7 +10,7 @@ from textual.widgets import Input, Static
 from pr_auto_reviewer.application.dtos.responses.daemon_status_snapshot import (
     DaemonStatusSnapshot,
 )
-from pr_auto_reviewer.presentation.navigation import (
+from pr_auto_reviewer.presentation.tui.navigation import (
     NavigationInput,
     NavigationMode,
     NavigationScreen,

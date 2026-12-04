@@ -4,8 +4,8 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.widgets import Button, Input, Select, Static
 
-from pr_auto_reviewer.presentation.global_credential_port import GlobalCredentialPort
-from pr_auto_reviewer.presentation.navigation import (
+from pr_auto_reviewer.presentation.tui.global_credential_port import GlobalCredentialPort
+from pr_auto_reviewer.presentation.tui.navigation import (
     NavigationInput,
     NavigationMode,
     NavigationScreen,
