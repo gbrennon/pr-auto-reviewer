@@ -5,7 +5,7 @@ from unittest.mock import call, patch
 
 import pytest
 
-from pr_auto_reviewer.cli import SERVICE_NAME, main
+from pr_auto_reviewer.presentation.cli.command_line_interface import SERVICE_NAME, main
 from pr_auto_reviewer.presentation.cli.settings_cli import SettingsCli
 
 
@@ -49,10 +49,18 @@ class TestCliServiceCommands:
     ) -> None:
         with (
             patch("sys.argv", ["pr-auto-reviewer", "status"]),
-            patch("pr_auto_reviewer.cli.show_status", return_value="Status output") as mock_status,
-            patch("pr_auto_reviewer.cli.sys.stdout.isatty", return_value=is_tty),
+            patch(
+                "pr_auto_reviewer.presentation.cli.command_line_interface.show_status",
+                return_value="Status output",
+            ) as mock_status,
+            patch(
+                "pr_auto_reviewer.presentation.cli.command_line_interface.sys.stdout.isatty",
+                return_value=is_tty,
+            ),
             patch("builtins.print") as mock_print,
-            patch("pr_auto_reviewer.cli.StatusDashboard") as dashboard,
+            patch(
+                "pr_auto_reviewer.presentation.cli.command_line_interface.StatusDashboard"
+            ) as dashboard,
         ):
             main()
 
@@ -63,8 +71,13 @@ class TestCliServiceCommands:
     def test_dashboard_command_runs_dashboard(self) -> None:
         with (
             patch("sys.argv", ["pr-auto-reviewer", "dashboard"]),
-            patch("pr_auto_reviewer.cli.status_snapshot", return_value=object()) as snapshot,
-            patch("pr_auto_reviewer.cli.StatusDashboard") as dashboard,
+            patch(
+                "pr_auto_reviewer.presentation.cli.command_line_interface.status_snapshot",
+                return_value=object(),
+            ) as snapshot,
+            patch(
+                "pr_auto_reviewer.presentation.cli.command_line_interface.StatusDashboard"
+            ) as dashboard,
         ):
             main()
 
@@ -92,8 +105,13 @@ class TestCliServiceCommands:
     def test_watch_mode_clears_stale_once_flag(self) -> None:
         with (
             patch.dict(os.environ, {}, clear=True),
-            patch("pr_auto_reviewer.cli.bootstrap", return_value=object()),
-            patch("pr_auto_reviewer.cli.run_daemon") as run_daemon,
+            patch(
+                "pr_auto_reviewer.presentation.cli.command_line_interface.bootstrap",
+                return_value=object(),
+            ),
+            patch(
+                "pr_auto_reviewer.presentation.cli.command_line_interface.run_daemon"
+            ) as run_daemon,
             patch("sys.argv", ["pr-auto-reviewer", "watch-prs", "--once"]),
         ):
             main()

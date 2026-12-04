@@ -8,15 +8,15 @@ import subprocess
 import sys
 from typing import Any
 
-from .presentation.cli.settings_cli import SettingsCli
-from .presentation.composition_root import (
+from .settings_cli import SettingsCli
+from ..composition_root import (
     bootstrap,
     run_daemon,
     show_status,
     status_snapshot,
 )
-from .presentation.navigation import NavigationMode
-from .presentation.status_dashboard import StatusDashboard
+from ..navigation import NavigationMode
+from ..status_dashboard import StatusDashboard
 
 SERVICE_NAME = "pr-auto-reviewer.service"
 

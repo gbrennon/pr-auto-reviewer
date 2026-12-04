@@ -5,13 +5,17 @@
 src/pr_auto_reviewer/
 ├── __init__.py
 ├── __main__.py
-├── cli.py                          # CLI entry point (argparse, systemd)
 ├── presentation/
 │   ├── __init__.py
-│   ├── composition_root.py         # DI wiring, bootstrap()
+│   ├── composition_root/
+│   │   ├── __init__.py
+│   │   ├── application_components.py
+│   │   └── composition_root.py
 │   ├── cli/
 │   │   ├── __init__.py
-│   │   └── runner.py               # CliRunner with subcommands
+│   │   ├── cli_runner.py
+│   │   ├── command_line_interface.py
+│   │   └── settings_cli.py
 │   ├── polling_daemon/
 │   │   ├── __init__.py
 │   │   ├── polling_daemon.py       # Polling daemon

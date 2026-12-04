@@ -5,7 +5,7 @@
 │                        PRESENTATION                             │
 │  ┌──────────────┐  ┌──────────────────────┐  ┌───────────────┐  │
 │  │   CLI Runner │  │  Polling Daemon      │  │ Composition   │  │
-│  │   (cli.py)   │  │  (polling_daemon.py) │  │ Root          │  │
+│  │   (command_line_interface.py)   │  │  (polling_daemon.py) │  │ Root          │  │
 │  └──────┬───────┘  └──────────┬───────────┘  └───────┬───────┘  │
 └─────────┼─────────────────────┼──────────────────────┼──────────┘
           │                     │                      │
