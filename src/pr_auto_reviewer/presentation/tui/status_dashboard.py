@@ -12,14 +12,14 @@ from pr_auto_reviewer.application.dtos.responses.daemon_status_snapshot import (
     DaemonStatusSnapshot,
 )
 from pr_auto_reviewer.domain.value_objects.daemon_state import DaemonState
-from pr_auto_reviewer.presentation.navigation import (
+from pr_auto_reviewer.presentation.tui.navigation import (
     NavigationInput,
     NavigationMode,
     NavigationScreen,
 )
-from pr_auto_reviewer.presentation.settings_screen import SettingsScreen
-from pr_auto_reviewer.presentation.settings_services_port import SettingsServicesPort
-from pr_auto_reviewer.presentation.status_screens import (
+from pr_auto_reviewer.presentation.tui.settings_screen import SettingsScreen
+from pr_auto_reviewer.presentation.tui.settings_services_port import SettingsServicesPort
+from pr_auto_reviewer.presentation.tui.status_screens import (
     ActiveReviewScreen,
     CapabilitiesScreen,
     RepositoriesScreen,

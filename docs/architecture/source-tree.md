@@ -16,6 +16,12 @@ src/pr_auto_reviewer/
 │   │   ├── cli_runner.py
 │   │   ├── command_line_interface.py
 │   │   └── settings_cli.py
+│   ├── tui/
+│   │   ├── __init__.py
+│   │   ├── navigation.py
+│   │   ├── settings_screen.py
+│   │   ├── status_dashboard.py
+│   │   └── ...                       # Textual screens and TUI ports
 │   ├── polling_daemon/
 │   │   ├── __init__.py
 │   │   ├── polling_daemon.py       # Polling daemon

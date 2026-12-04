@@ -4,12 +4,12 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.widgets import Button, Select, Static
 
-from pr_auto_reviewer.presentation.navigation import (
+from pr_auto_reviewer.presentation.tui.navigation import (
     NavigationMode,
     NavigationScreen,
     NavigationSelect,
 )
-from pr_auto_reviewer.presentation.repository_management_port import (
+from pr_auto_reviewer.presentation.tui.repository_management_port import (
     RepositoryManagementPort,
 )
 

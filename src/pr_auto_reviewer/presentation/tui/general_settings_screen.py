@@ -6,8 +6,8 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.widgets import Button, Input, Select, Static
 
-from pr_auto_reviewer.presentation.general_settings_port import GeneralSettingsPort
-from pr_auto_reviewer.presentation.navigation import (
+from pr_auto_reviewer.presentation.tui.general_settings_port import GeneralSettingsPort
+from pr_auto_reviewer.presentation.tui.navigation import (
     NavigationInput,
     NavigationMode,
     NavigationScreen,

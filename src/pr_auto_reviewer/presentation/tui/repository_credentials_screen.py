@@ -4,13 +4,13 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.widgets import Button, Input, Select, Static
 
-from pr_auto_reviewer.presentation.navigation import (
+from pr_auto_reviewer.presentation.tui.navigation import (
     NavigationInput,
     NavigationMode,
     NavigationScreen,
     NavigationSelect,
 )
-from pr_auto_reviewer.presentation.repository_credential_port import RepositoryCredentialPort
+from pr_auto_reviewer.presentation.tui.repository_credential_port import RepositoryCredentialPort
 
 class RepositoryCredentialsScreen(NavigationScreen):
     """Set or clear optional full-repository role credentials."""

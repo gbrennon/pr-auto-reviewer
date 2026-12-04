@@ -13,7 +13,7 @@ from typing import Sequence, cast
 
 from dotenv import dotenv_values
 from pr_auto_reviewer.infrastructure.config.app_paths import AppPaths
-from pr_auto_reviewer.presentation.settings_models import RepositoryCredentialStatus
+from pr_auto_reviewer.presentation.tui.settings_models import RepositoryCredentialStatus
 
 from pr_auto_reviewer.infrastructure.config.org_token_overrides import (
     encode_repository_key,
