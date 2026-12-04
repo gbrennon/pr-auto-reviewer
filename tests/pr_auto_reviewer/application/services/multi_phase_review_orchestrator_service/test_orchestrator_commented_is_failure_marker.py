@@ -6,16 +6,14 @@ from ._helpers import *
 class TestOrchestratorCommentedIsFailureMarker:
     """A commented LLM verdict is a pipeline failure, never an outcome."""
 
-    @staticmethod
-    def _runner(bus, **kwargs):
+    def _runner(self, bus, **kwargs):
         return _build_runner(
             command_bus=bus,
             tool_factory=lambda *args: object(),
             **kwargs,
         )
 
-    @staticmethod
-    def _command(plan):
+    def _command(self, plan):
         return RunMultiPhaseReviewCommand(
             plan=plan,
             repo_path=Path("."),
@@ -24,14 +22,13 @@ class TestOrchestratorCommentedIsFailureMarker:
             review_session="test-session",
         )
 
-    @staticmethod
-    def _plan(*phases):
+    def _plan(self, *phases):
         return ReviewPlan(
             methodology="review",
             phases=phases,
         )
 
-    def test_legit_llm_verdict_survives_no_items_path(self) -> None:
+    def test_approved_review_without_findings_is_rejected(self) -> None:
         bus = InMemoryCommandBus()
         bus.register(
             RunAgentConversationCommand,
@@ -49,13 +46,8 @@ class TestOrchestratorCommentedIsFailureMarker:
             system_prompt="x",
         ))
 
-        review = runner.run(self._command(plan))
-
-        assert review.verdict is ReviewVerdict.APPROVED
-        assert review.reason
-        assert review.summary
-        assert review.suggestions
-
+        with _pytest.raises(ReviewVerdictError, match="findings"):
+            runner.run(self._command(plan))
     def test_commented_verdict_raises_instead_of_defaulting(self) -> None:
         bus = InMemoryCommandBus()
         bus.register(
@@ -92,7 +84,8 @@ class TestOrchestratorCommentedIsFailureMarker:
             system_prompt="EEP",
         ))
 
-        runner.run(self._command(plan))
+        with _pytest.raises(ReviewVerdictError, match="findings"):
+            runner.run(self._command(plan))
 
         assert "Focus exclusively on install scripts." in prompts[0]
 
@@ -114,10 +107,8 @@ class TestOrchestratorCommentedIsFailureMarker:
             system_prompt="EEP",
         ))
 
-        review = runner.run(self._command(plan))
-
-        assert review.verdict is ReviewVerdict.APPROVED
-        assert review.model_used == "test-model"
+        with _pytest.raises(ReviewVerdictError, match="findings"):
+            runner.run(self._command(plan))
 
     def test_advisor_blocked_grade_restarts_with_grounded_feedback(self) -> None:
         class Advisor:
@@ -143,12 +134,13 @@ class TestOrchestratorCommentedIsFailureMarker:
             system_prompt="EEP",
         ))
 
-        runner.run(self._command(plan))
+        with _pytest.raises(ReviewVerdictError, match="findings"):
+            runner.run(self._command(plan))
 
         assert any("drifted off task" in prompt for prompt in prompts)
 
     def test_blocking_finding_from_earlier_phase_controls_final_verdict(self) -> None:
-        blocking_item = ReviewItem(
+        blocking_item = ReviewFinding(
             severity=ItemSeverity.CRITICAL,
             category=IssueCategory.BUG,
             file_path="src/main.py",

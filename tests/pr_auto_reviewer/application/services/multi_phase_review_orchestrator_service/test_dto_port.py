@@ -13,7 +13,7 @@ from pr_auto_reviewer.application.services.multi_phase_review_orchestrator_servi
     MultiPhaseReviewOrchestratorService,
 )
 from pr_auto_reviewer.infrastructure.dto_mappers import RunMultiPhaseReviewDtoMapper
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.value_objects.code_review import CodeReview
 from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
 from tests.pr_auto_reviewer.application.services.fake_logger import FakeLoggerPort
@@ -23,7 +23,7 @@ class TestMultiPhaseReviewDtoPort:
     """Verify DTO requests are mapped through the orchestration runner."""
 
     def test_execute_maps_primitive_request_to_primitive_response(self) -> None:
-        item = ReviewItem(
+        item = ReviewFinding(
             severity="major",
             category="bug",
             file_path="src/main.py",

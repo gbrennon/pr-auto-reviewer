@@ -39,7 +39,7 @@ class TestCliRunnerE2E:
             process_commands_service=mock_process_service,
             review_reader=mock_review_reader,
             pr_lister=pr_lister,
-            review_item_parser=mock_item_parser,
+            review_finding_parser=mock_item_parser,
         )
 
         result = runner._run_review(["--repo", "test/repo", "--pr", "1"])
@@ -62,7 +62,7 @@ class TestCliRunnerE2E:
             process_commands_service=mock_process_service,
             review_reader=mock_review_reader,
             pr_lister=pr_lister,
-            review_item_parser=mock_item_parser,
+            review_finding_parser=mock_item_parser,
         )
 
         result = runner._run_review(["--repo", "test/repo", "--pr", "999"])
@@ -78,12 +78,12 @@ class TestCliRunnerE2E:
         mock_item_parser,
     ) -> None:
         """CLI list-items command works."""
-        from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+        from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
         from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
 
         mock_review_reader.get_latest_review.return_value = "1. [security] [MAJOR] src/auth.py\n\nissue"
         mock_item_parser.parse.return_value = [
-            ReviewItem(id="id-1",
+            ReviewFinding(id="id-1",
                 severity=ItemSeverity.MAJOR,
                 category="security",
                 file_path="src/auth.py",
@@ -97,7 +97,7 @@ class TestCliRunnerE2E:
             process_commands_service=mock_process_service,
             review_reader=mock_review_reader,
             pr_lister=pr_lister,
-            review_item_parser=mock_item_parser,
+            review_finding_parser=mock_item_parser,
         )
 
         result = runner._run_list_items(["--repo", "test/repo", "--pr", "1"])
@@ -125,7 +125,7 @@ class TestCliRunnerE2E:
             process_commands_service=mock_process_service,
             review_reader=mock_review_reader,
             pr_lister=pr_lister,
-            review_item_parser=mock_item_parser,
+            review_finding_parser=mock_item_parser,
         )
 
         result = runner._run_process_commands(["--repo", "test/repo", "--pr", "1"])
@@ -154,7 +154,7 @@ class TestCliRunnerE2E:
             process_commands_service=mock_process_service,
             review_reader=mock_review_reader,
             pr_lister=pr_lister,
-            review_item_parser=mock_item_parser,
+            review_finding_parser=mock_item_parser,
         )
 
         result_review = runner._run_review(["--repo", "test/repo", "--pr", "1"])
@@ -184,19 +184,19 @@ class TestCliRunnerE2E:
         # The stub_review_service records the command; we verify the artifacts via the parser
 
         # Get the expected review items from fixture data
-        review_flow_fixtures.get("review_items", [])
+        review_flow_fixtures.get("review_findings", [])
 
-        # Create a fake parser that returns ReviewItems from fixture data
-        # This avoids using MagicMock and uses real ReviewItem objects
+        # Create a fake parser that returns ReviewFindings from fixture data
+        # This avoids using MagicMock and uses real ReviewFinding objects
 
 
-        # Parse the PR diff using the actual parser to get real ReviewItems
-        from pr_auto_reviewer.domain.services.review_item_parser import ReviewItemParser
-        parser = ReviewItemParser()
+        # Parse the PR diff using the actual parser to get real ReviewFindings
+        from pr_auto_reviewer.domain.services.review_finding_parser import ReviewFindingParser
+        parser = ReviewFindingParser()
         # Use a review body format that the parser can handle,
         # not the git diff format (the pr18_diff fixture is git diff).
         # The expected_items_data from fixtures provides the test data.
-        # Parse a review body format to get real ReviewItems for field validation.
+        # Parse a review body format to get real ReviewFindings for field validation.
         review_body = """1. [security] [CRITICAL] src/auth.py:42
 
 Missing password hashing implementation
@@ -215,9 +215,9 @@ Fix typo in usage section
         # Verify each item has all required fields populated
         for item in parsed_items:
             # Assert id is present and not empty
-            assert item.id, f"ReviewItem id is empty for item: {item.description}"
+            assert item.id, f"ReviewFinding id is empty for item: {item.description}"
             assert re.match(r"^[0-9a-f]+$", item.id), (
-                f"ReviewItem id must be a hex marker, got {item.id} for item: {item.description}"
+                f"ReviewFinding id must be a hex marker, got {item.id} for item: {item.description}"
             )
 
             # Assert severity is not default (INFO)

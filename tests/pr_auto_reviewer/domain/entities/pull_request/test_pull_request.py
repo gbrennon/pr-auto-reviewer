@@ -163,7 +163,7 @@ class TestPullRequest:
             verdict=ReviewVerdict.CHANGES_REQUESTED,
             summary="Fix security issue",
             items=[
-                ReviewItem(id="id-1",
+                ReviewFinding(id="id-1",
                     severity=ItemSeverity.CRITICAL,
                     category="security",
                     file_path="src/main.py",
@@ -334,23 +334,23 @@ class TestPullRequest:
         result = pr.with_resolved_blocking()
         assert result is pr
 
-    def test_latest_review_items_empty_when_no_reviews(self) -> None:
+    def test_latest_review_findings_empty_when_no_reviews(self) -> None:
         pr = PullRequest(
             id=PullRequestId(repository="r", number=1),
             title="Test",
             head_sha=CommitSha(value="abc"),
         )
-        assert pr.latest_review_items() == ()
+        assert pr.latest_review_findings() == ()
 
-    def test_latest_review_items_combines_items_and_suggestions(self) -> None:
-        item = ReviewItem(
+    def test_latest_review_findings_combines_items_and_suggestions(self) -> None:
+        item = ReviewFinding(
             id="item-1",
             severity=ItemSeverity.CRITICAL,
             category="bug",
             file_path="src/a.py",
             description="Bug description",
         )
-        suggestion = ReviewItem(
+        suggestion = ReviewFinding(
             id="sugg-1",
             severity=ItemSeverity.INFO,
             category="design",
@@ -370,21 +370,21 @@ class TestPullRequest:
             title="Test",
             head_sha=CommitSha(value="abc"),
         ).add_review(review, CommitSha(value="abc"))
-        items = pr.latest_review_items()
+        items = pr.latest_review_findings()
         assert len(items) == 2
         assert items[0] == item
         assert items[1] == suggestion
 
-    def test_dismiss_review_items_preserves_history_and_categories(self) -> None:
+    def test_dismiss_review_findings_preserves_history_and_categories(self) -> None:
         """Dismissals derive copies without mutating the stored review."""
-        item = ReviewItem(
+        item = ReviewFinding(
             id="item-1",
             severity=ItemSeverity.MINOR,
             category="bug",
             file_path="src/a.py",
             description="Finding",
         )
-        suggestion = ReviewItem(
+        suggestion = ReviewFinding(
             id="suggestion-1",
             severity=ItemSeverity.INFO,
             category="style",
@@ -405,18 +405,18 @@ class TestPullRequest:
             head_sha=CommitSha(value="abc"),
         ).add_review(review, CommitSha(value="abc"))
 
-        dismissed = pr.dismiss_review_items("suggestion-1")
+        dismissed = pr.dismiss_findings("suggestion-1")
 
         assert pr.dismissed_item_ids == frozenset()
         assert dismissed.dismissed_item_ids == frozenset({"suggestion-1"})
         assert dismissed.reviews[-1] == review
-        latest = dismissed.latest_review_items()
+        latest = dismissed.latest_review_findings()
         assert latest[0] == item
-        assert latest[1].status is ReviewItemStatus.DISMISSED
+        assert latest[1].status is ReviewFindingStatus.DISMISSED
         assert latest[1].category == suggestion.category
         assert latest[1].description == suggestion.description
 
-    def test_dismiss_review_items_is_idempotent(self) -> None:
+    def test_dismiss_review_findings_is_idempotent(self) -> None:
         """Repeated dismissal IDs do not change aggregate state."""
         pr = PullRequest(
             id=PullRequestId(repository="r", number=1),
@@ -424,8 +424,8 @@ class TestPullRequest:
             head_sha=CommitSha(value="abc"),
         )
 
-        once = pr.dismiss_review_items("item-1")
-        twice = once.dismiss_review_items("item-1")
+        once = pr.dismiss_findings("item-1")
+        twice = once.dismiss_findings("item-1")
 
         assert twice.dismissed_item_ids == frozenset({"item-1"})
 
@@ -433,7 +433,7 @@ class TestPullRequest:
         self,
     ) -> None:
         """A persisted terminal status cannot be reopened by a raw snapshot."""
-        old = ReviewItem(
+        old = ReviewFinding(
             id="item-1",
             severity=ItemSeverity.INFO,
             category="style",
@@ -454,7 +454,7 @@ class TestPullRequest:
                 suggestions=[old],
             ),
             CommitSha(value="abc"),
-        ).dismiss_review_items("item-1")
+        ).dismiss_findings("item-1")
 
         updated = pr.add_review(
             CodeReview(
@@ -469,4 +469,4 @@ class TestPullRequest:
         )
 
         assert updated.dismissed_item_ids == frozenset()
-        assert updated.latest_review_items()[0].status is ReviewItemStatus.DISMISSED
+        assert updated.latest_review_findings()[0].status is ReviewFindingStatus.DISMISSED

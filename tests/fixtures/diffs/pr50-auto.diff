@@ -552,7 +552,7 @@ index 1f9d1b4..85f5ff0 100644
 +++ b/tests/lib_test.sh
 @@ -180,13 +180,13 @@ function test_json_escape_escapes_quotes() {
  function test_python_files_use_snake_case() {
-     local expected_files="build_comment.py build_prompt.py extract_review_items.py get_pr_comments.py get_pr_reviews.py json_escape.py parse_issue_command.py"
+     local expected_files="build_comment.py build_prompt.py extract_review_findings.py get_pr_comments.py get_pr_reviews.py json_escape.py parse_issue_command.py"
      local all_found=1
 -    
 +

@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Any
 
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.exceptions.review_verdict_error import ReviewVerdictError
 from pr_auto_reviewer.domain.messages.commands.aggregate_review_findings_command import (
     AggregateReviewFindingsCommand,
@@ -16,9 +16,9 @@ from pr_auto_reviewer.domain.messages.commands.verify_findings_command import (
 from pr_auto_reviewer.domain.messages.events.findings_aggregated_event import (
     FindingsAggregatedEvent,
 )
-from pr_auto_reviewer.domain.services.review_item_factory import ReviewItemFactory
-from pr_auto_reviewer.domain.services.review_item_sufficiency_policy import (
-    ReviewItemSufficiencyPolicy,
+from pr_auto_reviewer.domain.services.review_finding_factory import ReviewFindingFactory
+from pr_auto_reviewer.domain.services.review_finding_sufficiency_policy import (
+    ReviewFindingSufficiencyPolicy,
 )
 from pr_auto_reviewer.domain.value_objects.code_review import CodeReview
 from pr_auto_reviewer.domain.value_objects.issue_category import IssueCategory
@@ -26,8 +26,8 @@ from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
 from pr_auto_reviewer.domain.value_objects.review_execution_context import (
     ReviewExecutionContext,
 )
-from pr_auto_reviewer.domain.value_objects.review_item_rejection import (
-    ReviewItemRejection,
+from pr_auto_reviewer.domain.value_objects.review_finding_rejection import (
+    ReviewFindingRejection,
 )
 from pr_auto_reviewer.domain.value_objects.review_plan import ReviewPlan
 from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
@@ -58,7 +58,7 @@ class ReviewOutcomeAssembler:
         """Assemble and verify the current phase sequence."""
         if not data.items:
             current = self._assemble_no_items(data, context, plan)
-            sufficiency = ReviewItemSufficiencyPolicy.assess(
+            sufficiency = ReviewFindingSufficiencyPolicy.assess(
                 current,
                 rejections=self._rejections(data),
                 coverage_gaps=self._coverage_gaps(data),
@@ -73,7 +73,7 @@ class ReviewOutcomeAssembler:
             *self._rejections(data),
             *self._verifier_rejections(aggregate, review),
         )
-        sufficiency = ReviewItemSufficiencyPolicy.assess(
+        sufficiency = ReviewFindingSufficiencyPolicy.assess(
             review,
             rejections=rejections,
             coverage_gaps=self._coverage_gaps(data),
@@ -84,39 +84,41 @@ class ReviewOutcomeAssembler:
             and any(item.is_open_blocking for item in review.items)
         ):
             review = replace(review, verdict=ReviewVerdict.CHANGES_REQUESTED)
+        if not review.items:
+            raise ReviewVerdictError(
+                "Review completed without findings; no publishable review exists."
+            )
         self._publish(FindingsAggregatedEvent(code_review=review))
         return _PhaseRunOutcome(review=review, sufficiency=sufficiency)
 
-    @staticmethod
-    def _reported_count(data: PhaseRunData) -> int:
+    def _reported_count(self, data: PhaseRunData) -> int:
         return len(data.items) + sum(
             len(result.rejections) for _, result in data.phase_results
         )
 
-    @staticmethod
-    def _rejections(data: PhaseRunData) -> tuple[ReviewItemRejection, ...]:
+    def _rejections(
+        self, data: PhaseRunData
+    ) -> tuple[ReviewFindingRejection, ...]:
         return tuple(
             rejection
             for _, result in data.phase_results
             for rejection in result.rejections
         )
 
-    @staticmethod
-    def _coverage_gaps(data: PhaseRunData) -> tuple[str, ...]:
+    def _coverage_gaps(self, data: PhaseRunData) -> tuple[str, ...]:
         return tuple(
             path
             for _, result in data.phase_results
             for path in result.coverage_gaps
         )
 
-    @staticmethod
-    def _verifier_rejections(
+    def _verifier_rejections(self,
         before: CodeReview,
         after: CodeReview,
-    ) -> tuple[ReviewItemRejection, ...]:
+    ) -> tuple[ReviewFindingRejection, ...]:
         retained = {item.id for item in after.items}
         return tuple(
-            ReviewItemRejection.verifier_refuted(item.id)
+            ReviewFindingRejection.verifier_refuted(item.id)
             for item in before.items
             if item.id not in retained
         )
@@ -151,14 +153,12 @@ class ReviewOutcomeAssembler:
             model_used=context.model,
         )
 
-    @staticmethod
-    def _validated_phase(data: PhaseRunData) -> Any:
+    def _validated_phase(self, data: PhaseRunData) -> Any:
         if data.last_phase_result is None:
             raise ReviewVerdictError("No phase produced a validated review result.")
         return data.last_phase_result
 
-    @staticmethod
-    def _no_item_verdict(value: str) -> ReviewVerdict:
+    def _no_item_verdict(self, value: str) -> ReviewVerdict:
         verdict = ReviewVerdict.coerce(value)
         if verdict is ReviewVerdict.APPROVED:
             return ReviewVerdict.APPROVED
@@ -166,8 +166,7 @@ class ReviewOutcomeAssembler:
             return ReviewVerdict.CHANGES_REQUESTED
         raise ReviewVerdictError("No review phase produced a supported verdict.")
 
-    @staticmethod
-    def _no_item_text(
+    def _no_item_text(self,
         phase: Any,
         rejected: int,
         context: ReviewExecutionContext,
@@ -220,20 +219,19 @@ class ReviewOutcomeAssembler:
             return review
         return self._rebuild_after_verification(list(verified), review, context.model)
 
-    @staticmethod
     def _rebuild_after_verification(
-        verified_items: list[Any], previous: CodeReview, model: str
+        self, verified_items: list[Any], previous: CodeReview, model: str
     ) -> CodeReview:
         """Retain only verified items while preserving explanatory metadata."""
-        items = [item for item in verified_items if isinstance(item, ReviewItem)]
+        items = [item for item in verified_items if isinstance(item, ReviewFinding)]
         dropped = len(previous.items) - len(items)
-        reason, summary = ReviewOutcomeAssembler._verification_metadata(
+        reason, summary = self._verification_metadata(
             previous, items, dropped
         )
         if not reason.strip() or not summary.strip():
             raise ReviewVerdictError("Verified review reason and summary are required.")
         return CodeReview(
-            verdict=ReviewOutcomeAssembler._verification_verdict(
+            verdict=self._verification_verdict(
                 previous, items, dropped
             ),
             reason=reason,
@@ -244,9 +242,8 @@ class ReviewOutcomeAssembler:
             model_used=model,
         )
 
-    @staticmethod
     def _verification_metadata(
-        previous: CodeReview, items: list[ReviewItem], dropped: int
+        self, previous: CodeReview, items: list[ReviewFinding], dropped: int
     ) -> tuple[str, str]:
         if dropped and not items:
             descriptions = "; ".join(
@@ -268,9 +265,8 @@ class ReviewOutcomeAssembler:
             )
         return previous.reason, previous.summary
 
-    @staticmethod
     def _verification_verdict(
-        previous: CodeReview, items: list[ReviewItem], dropped: int
+        self, previous: CodeReview, items: list[ReviewFinding], dropped: int
     ) -> ReviewVerdict:
         if dropped and not items:
             return ReviewVerdict.CHANGES_REQUESTED
@@ -278,7 +274,7 @@ class ReviewOutcomeAssembler:
 
     def _suggestions(
         self, data: PhaseRunData, context: ReviewExecutionContext
-    ) -> list[ReviewItem]:
+    ) -> list[ReviewFinding]:
         suggestion_entries: list[dict[str, str]] = []
         seen_suggestion_keys: set[tuple[str, str]] = set()
         for _, phase_result in data.phase_results:
@@ -297,20 +293,19 @@ class ReviewOutcomeAssembler:
 
     def _praise(
         self, data: PhaseRunData, context: ReviewExecutionContext
-    ) -> list[ReviewItem]:
+    ) -> list[ReviewFinding]:
         entries: list[dict[str, str]] = []
         for _, result in data.phase_results:
             entries.extend(item for item in result.llm_praise if item not in entries)
         return [self._metadata_item(entry, context) for entry in entries]
 
-    @staticmethod
-    def _metadata_item(
+    def _metadata_item(self,
         entry: dict[str, str], context: ReviewExecutionContext
-    ) -> ReviewItem:
-        path = ReviewItemFactory._normalize_file_path(
+    ) -> ReviewFinding:
+        path = ReviewFindingFactory._normalize_file_path(
             entry.get("file", ""), context.repo_path, list(context.changed_files),
         ) or ""
-        return ReviewItem(
+        return ReviewFinding(
             severity=ItemSeverity.INFO,
             category=IssueCategory.GENERAL,
             file_path=path,

@@ -9,7 +9,7 @@ class ProcessedReview:
     injected ``VerdictEventMapperPort`` (e.g. GitHub ``APPROVE``, Forgejo
     ``APPROVED``). No post-processing is applied by the caller.
     """
-    blocking_items: list[ReviewItem]
+    blocking_items: list[ReviewFinding]
     body: str
     comment_body: str | None = None
     is_comment_only: bool

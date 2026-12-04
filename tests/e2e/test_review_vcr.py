@@ -157,6 +157,10 @@ class TestReviewFlowVCR:
             "--force",
         ]
         exit_code = components.cli_runner.run(review_argv)
+        if scenario["expected_items"] == 0:
+            assert exit_code == 1
+            assert notifier.successes == []
+            return
         assert exit_code == 0
         assert notifier.errors == []
         assert len(notifier.successes) == 1
@@ -177,7 +181,7 @@ class TestReviewFlowVCR:
         payload = _review_json(raw_body)
         assert len(payload["items"]) == scenario["expected_items"]
 
-        items = components.review_item_parser.parse(raw_body)
+        items = components.review_finding_parser.parse(raw_body)
         assert len(items) == scenario["expected_items"]
 
         item_ids = _all_review_ids(payload)
@@ -216,6 +220,9 @@ class TestReviewFlowVCR:
 
         daemon.start()
 
+        if scenario["expected_items"] == 0:
+            assert notifier.successes == []
+            return
         assert notifier.errors == []
         assert len(notifier.successes) == 1
         notification_context, notification_detail = notifier.successes[0]

@@ -31,7 +31,7 @@ from pr_auto_reviewer.domain.messages.commands.parse_review_turn_command import 
 from pr_auto_reviewer.domain.messages.commands.run_agent_conversation_command import (
     RunAgentConversationCommand,
 )
-from pr_auto_reviewer.domain.services.review_item_factory import ReviewItemFactory
+from pr_auto_reviewer.domain.services.review_finding_factory import ReviewFindingFactory
 from pr_auto_reviewer.domain.value_objects.advisor_directive import (
     AdvisorDirective,
 )
@@ -122,7 +122,7 @@ def _agent_facade(**values: Any) -> AgentConversationService:
     )
 
 
-__all__ = ['EXPLORATION_DEMAND', 'AdvisorDirective', 'AdvisorTurnEvidence', 'AgentConversationCommandRunner', 'AgentConversationService', 'Any', 'ConversationMessage', 'FakeContextPromptRenderer', 'FakeConversationPromptRenderer', 'FakeLogger', 'InMemoryCommandBus', 'LlmUnavailableError', 'MagicMock', 'MaxTurnsExceededError', 'ParseReviewTurnCommand', 'Path', 'PhaseResult', 'ReviewItemFactory', 'ReviewResponseParser', 'RunAgentConversationCommand', 'SimpleNamespace', 'SubAgentGrade', 'ToolCall', 'ToolResult', 'TurnKind', 'TurnParseResult', 'TurnParserService', '_StubToolExecution', '_agent_facade', '_agent_service', '_command', '_tool_parse', '_verdict_parse', 'annotations']
+__all__ = ['EXPLORATION_DEMAND', 'AdvisorDirective', 'AdvisorTurnEvidence', 'AgentConversationCommandRunner', 'AgentConversationService', 'Any', 'ConversationMessage', 'FakeContextPromptRenderer', 'FakeConversationPromptRenderer', 'FakeLogger', 'InMemoryCommandBus', 'LlmUnavailableError', 'MagicMock', 'MaxTurnsExceededError', 'ParseReviewTurnCommand', 'Path', 'PhaseResult', 'ReviewFindingFactory', 'ReviewResponseParser', 'RunAgentConversationCommand', 'SimpleNamespace', 'SubAgentGrade', 'ToolCall', 'ToolResult', 'TurnKind', 'TurnParseResult', 'TurnParserService', '_StubToolExecution', '_agent_facade', '_agent_service', '_command', '_tool_parse', '_verdict_parse', 'annotations']
 
 
 class _StubToolExecution:

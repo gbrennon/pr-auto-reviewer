@@ -5,19 +5,19 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from .review_item_lifecycle import ReviewItemLifecycle
+from .review_finding_lifecycle import ReviewFindingLifecycle
 
 if TYPE_CHECKING:
-    from ..entities.review_item import ReviewItem
+    from ..entities.review_finding import ReviewFinding
 
 
 @dataclass(frozen=True)
 class ReviewAuditResult:
     """Audited item projections and their immutable lifecycle histories."""
 
-    items: tuple[ReviewItem, ...] = ()
-    suggestions: tuple[ReviewItem, ...] = ()
-    lifecycles: tuple[ReviewItemLifecycle, ...] = ()
+    items: tuple[ReviewFinding, ...] = ()
+    suggestions: tuple[ReviewFinding, ...] = ()
+    lifecycles: tuple[ReviewFindingLifecycle, ...] = ()
 
     def __post_init__(self) -> None:
         """Normalize result collections to immutable tuples."""

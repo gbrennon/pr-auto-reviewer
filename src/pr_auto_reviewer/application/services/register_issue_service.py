@@ -24,12 +24,12 @@ from pr_auto_reviewer.application.ports.outbound.pull_request_repository_port im
 )
 from pr_auto_reviewer.domain.entities.issue import Issue
 from pr_auto_reviewer.domain.entities.pull_request import PullRequest
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.exceptions.pull_request_not_found_error import (
     PullRequestNotFoundError,
 )
-from pr_auto_reviewer.domain.exceptions.review_item_not_found_error import (
-    ReviewItemNotFoundError,
+from pr_auto_reviewer.domain.exceptions.review_finding_not_found_error import (
+    ReviewFindingNotFoundError,
 )
 from pr_auto_reviewer.domain.ports.logger_port import LoggerPort
 from pr_auto_reviewer.domain.value_objects.issue_content import IssueContent
@@ -67,7 +67,7 @@ class RegisterIssueService(RegisterIssuePort):
         if pr is None:
             raise PullRequestNotFoundError(f"PullRequest {pr_id} not found")
 
-        item = self._find_item(pr.latest_review_items(), request.issue_id)
+        item = self._find_item(pr.latest_review_findings(), request.issue_id)
         content = self._prepare_content(pr, item)
 
         created_issue = self._issue_tracker.create(
@@ -85,13 +85,12 @@ class RegisterIssueService(RegisterIssuePort):
         return self._to_response(created_issue)
 
     def _prepare_content(
-        self, pr: PullRequest, item: ReviewItem,
+        self, pr: PullRequest, item: ReviewFinding,
     ) -> IssueContent:
         return self._issue_content_preparer.prepare(pr.id, item)
 
 
-    @staticmethod
-    def _to_response(issue: Issue) -> RegisterIssueResponse:
+    def _to_response(self, issue: Issue) -> RegisterIssueResponse:
         return RegisterIssueResponse(
             issue_id=issue.id,
             repository=issue.repository,
@@ -103,12 +102,11 @@ class RegisterIssueService(RegisterIssuePort):
             is_closed=issue.is_closed(),
         )
 
-    @staticmethod
-    def _find_item(items: Sequence[ReviewItem], issue_id: str) -> ReviewItem:
+    def _find_item(self, items: Sequence[ReviewFinding], issue_id: str) -> ReviewFinding:
         for item in items:
             if item.id == issue_id:
                 return item
 
-        raise ReviewItemNotFoundError(
+        raise ReviewFindingNotFoundError(
             f"review item '{issue_id}' not found in the latest review"
         )

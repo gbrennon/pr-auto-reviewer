@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 import requests
 
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.exceptions.review_publish_error import ReviewPublishError
 from pr_auto_reviewer.domain.value_objects.code_review import CodeReview
 from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
@@ -14,7 +14,7 @@ from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
 from pr_auto_reviewer.infrastructure.github.github_review_publisher import (
     GithubReviewPublisher,
 )
-from pr_auto_reviewer.infrastructure.review_publishers.body_formatter import (
+from pr_auto_reviewer.infrastructure.review_publishers.review_body_renderer import (
     ReviewBodyRenderer,
 )
 
@@ -82,7 +82,7 @@ index def456..ghi789 100644
         """_format_body handles None file_path."""
         review = CodeReview(
             verdict=ReviewVerdict.APPROVED, summary="s",
-            items=[ReviewItem(id="1,", category="c", severity=ItemSeverity.INFO,
+            items=[ReviewFinding(id="1,", category="c", severity=ItemSeverity.INFO,
                               description="d", file_path=None)],
             model_used="m",
             reason="test reason",
@@ -213,7 +213,7 @@ index def456..ghi789 100644
         adapter = GitReviewPublisherAdapter(_BODY, patched_private_client, patched_private_client)
         review = CodeReview(
             verdict=ReviewVerdict.CHANGES_REQUESTED, summary="s",
-            items=[ReviewItem(id="1,", severity=ItemSeverity.MAJOR, category="bug",
+            items=[ReviewFinding(id="1,", severity=ItemSeverity.MAJOR, category="bug",
                               description="Use return True", file_path="src/main.py",
                               current_code="return True", suggested_fix="x")],
             model_used="m",
@@ -343,7 +343,7 @@ index def456..ghi789 100644
             "+return True\n"
         )
         items = [
-            ReviewItem(id="id-1", severity=ItemSeverity.MAJOR, category="bug",
+            ReviewFinding(id="id-1", severity=ItemSeverity.MAJOR, category="bug",
                 description="Blocking", file_path="src/main.py",
                 current_code="return True",
             ),
@@ -372,7 +372,7 @@ index def456..ghi789 100644
             "+return True\n"
         )
         suggestions = [
-            ReviewItem(
+            ReviewFinding(
                 severity="info",
                 category="general",
                 file_path="src/main.py",
@@ -406,14 +406,14 @@ index def456..ghi789 100644
         review = CodeReview(
             verdict=ReviewVerdict.CHANGES_REQUESTED, summary="s",
             items=[
-                ReviewItem(id="1,", severity=ItemSeverity.MAJOR, category="bug",
+                ReviewFinding(id="1,", severity=ItemSeverity.MAJOR, category="bug",
                            description="Blocking", file_path="f.py",
                            current_code="x"),
-                ReviewItem(id="2,", severity=ItemSeverity.MINOR, category="style",
+                ReviewFinding(id="2,", severity=ItemSeverity.MINOR, category="style",
                            description="Nit", file_path="f.py",
                            current_code="x"),
             ],
-            praise=[ReviewItem(
+            praise=[ReviewFinding(
                     severity="info",
                     category="general",
                     file_path="",
@@ -450,7 +450,7 @@ index def456..ghi789 100644
             "+x\n"
         )
         suggestions = [
-            ReviewItem(
+            ReviewFinding(
                 severity="info",
                 category="general",
                 file_path="",
@@ -460,7 +460,7 @@ index def456..ghi789 100644
                 current_code="x",
                 suggested_fix="no file",
             ),
-            ReviewItem(
+            ReviewFinding(
                 severity="info",
                 category="general",
                 file_path="f.py",
@@ -490,7 +490,7 @@ index def456..ghi789 100644
             "+return True\n"
         )
         suggestions = [
-            ReviewItem(
+            ReviewFinding(
                 severity="info",
                 category="general",
                 file_path="src/main.py",

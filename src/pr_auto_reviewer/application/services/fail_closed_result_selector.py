@@ -7,7 +7,7 @@ from typing import Any
 from pr_auto_reviewer.application.services.fail_closed_projection import (
     FailClosedProjection,
 )
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.ports.logger_port import LoggerPort
 
 
@@ -19,9 +19,9 @@ class FailClosedResultSelector:
         self._logger = logger
     def select(
         self,
-        survivors: list[ReviewItem],
+        survivors: list[ReviewFinding],
         results: list[dict[str, Any]] | None,
-    ) -> list[ReviewItem]:
+    ) -> list[ReviewFinding]:
         """Return open confirmed findings or non-blocking survivors on abort."""
         if results is None:
             self._logger.warning("Verification aborted; dropping blocking findings")
@@ -58,8 +58,8 @@ class FailClosedResultSelector:
 
     def _log_dropped(
         self,
-        survivors: list[ReviewItem],
-        kept: list[ReviewItem],
+        survivors: list[ReviewFinding],
+        kept: list[ReviewFinding],
     ) -> None:
         """Log how many findings verification dropped."""
         dropped = len(survivors) - len(kept)

@@ -9,9 +9,9 @@ from ..value_objects.comment_id import CommentId
 from ..value_objects.commit_sha import CommitSha
 from ..value_objects.pull_request_id import PullRequestId
 from ..value_objects.review_audit_result import ReviewAuditResult
-from ..value_objects.review_item_lifecycle import ReviewItemLifecycle
-from ..value_objects.review_item_status import ReviewItemStatus
-from .review_item import ReviewItem
+from ..value_objects.review_finding_lifecycle import ReviewFindingLifecycle
+from ..value_objects.review_finding_status import ReviewFindingStatus
+from .review_finding import ReviewFinding
 
 
 @dataclass(frozen=True)
@@ -37,7 +37,7 @@ class PullRequest:
     last_platform_review_dismissed: bool = False
     last_inconclusive_sha: CommitSha | None = None
     last_command_checked_at: str | None = None
-    lifecycles: tuple[ReviewItemLifecycle, ...] = ()
+    lifecycles: tuple[ReviewFindingLifecycle, ...] = ()
 
 
     def with_derived_lifecycles(self) -> PullRequest:
@@ -47,7 +47,7 @@ class PullRequest:
         return replace(self, lifecycles=self._derive_lifecycles())
 
     @property
-    def lifecycle_projection(self) -> tuple[ReviewItemLifecycle, ...]:
+    def lifecycle_projection(self) -> tuple[ReviewFindingLifecycle, ...]:
         """Return the immutable lifecycle projection for all known IDs."""
         return self.lifecycles
 
@@ -91,7 +91,7 @@ class PullRequest:
         for item in (*review.items, *review.suggestions):
             if item.id and item.id not in known:
                 lifecycles.append(
-                    ReviewItemLifecycle.first_appearance(
+                    ReviewFindingLifecycle.first_appearance(
                         item.id,
                         str(sha),
                         item.status_explanation,
@@ -128,7 +128,7 @@ class PullRequest:
         dismissed = self.dismissed_item_ids | frozenset(
             lifecycle.item_id
             for lifecycle in lifecycles
-            if lifecycle.status is ReviewItemStatus.DISMISSED
+            if lifecycle.status is ReviewFindingStatus.DISMISSED
         )
         return replace(self, lifecycles=lifecycles, dismissed_item_ids=dismissed)
 
@@ -158,7 +158,7 @@ class PullRequest:
             ),
         )
 
-    def dismiss_review_items(self, *item_ids: str) -> PullRequest:
+    def dismiss_findings(self, *item_ids: str) -> PullRequest:
         """Dismiss active review items and update their terminal lifecycles."""
         if not item_ids:
             return self
@@ -194,7 +194,7 @@ class PullRequest:
             unresolved_blocking_ids=self.unresolved_blocking_ids - frozenset(item_ids),
         )
 
-    def latest_review_items(self) -> tuple[ReviewItem, ...]:
+    def latest_review_findings(self) -> tuple[ReviewFinding, ...]:
         """Return latest items and suggestions with lifecycle projections."""
         if not self.reviews:
             return ()
@@ -204,26 +204,26 @@ class PullRequest:
             for item in (*latest.items, *latest.suggestions)
         )
 
-    def historical_items(self) -> tuple[ReviewItem, ...]:
+    def historical_findings(self) -> tuple[ReviewFinding, ...]:
         """Return deduplicated item evidence from every review snapshot."""
-        return self._historical(self._review_items())
+        return self._historical(self._review_findings())
 
-    def historical_suggestions(self) -> tuple[ReviewItem, ...]:
+    def historical_suggestions(self) -> tuple[ReviewFinding, ...]:
         """Return deduplicated suggestion evidence from every review snapshot."""
         return self._historical(self._review_suggestions())
 
-    def _review_items(self) -> tuple[ReviewItem, ...]:
+    def _review_findings(self) -> tuple[ReviewFinding, ...]:
         return tuple(item for review in self.reviews for item in review.items)
 
-    def _review_suggestions(self) -> tuple[ReviewItem, ...]:
+    def _review_suggestions(self) -> tuple[ReviewFinding, ...]:
         return tuple(
             suggestion for review in self.reviews for suggestion in review.suggestions
         )
 
-    def _historical(self, records: tuple[ReviewItem, ...]) -> tuple[ReviewItem, ...]:
+    def _historical(self, records: tuple[ReviewFinding, ...]) -> tuple[ReviewFinding, ...]:
         seen: set[str] = set()
         terminal_keys: set[tuple[str | None, str]] = set()
-        result: list[ReviewItem] = []
+        result: list[ReviewFinding] = []
         for item in records:
             projected = self._project_item(item)
             semantic_key = (
@@ -241,7 +241,7 @@ class PullRequest:
                 terminal_keys.add(semantic_key)
         return tuple(result)
 
-    def _project_item(self, item: ReviewItem) -> ReviewItem:
+    def _project_item(self, item: ReviewFinding) -> ReviewFinding:
         lifecycle = next(
             (entry for entry in self.lifecycles if entry.item_id == item.id),
             None,
@@ -251,7 +251,7 @@ class PullRequest:
         ):
             return replace(
                 item,
-                status=ReviewItemStatus.DISMISSED,
+                status=ReviewFindingStatus.DISMISSED,
                 status_explanation="Dismissed by command",
             )
         if lifecycle is not None:
@@ -262,26 +262,26 @@ class PullRequest:
             )
         return item
 
-    def _derive_lifecycles(self) -> tuple[ReviewItemLifecycle, ...]:
-        lifecycles: list[ReviewItemLifecycle] = []
+    def _derive_lifecycles(self) -> tuple[ReviewFindingLifecycle, ...]:
+        lifecycles: list[ReviewFindingLifecycle] = []
         seen: set[str] = set()
-        for item in (*self._review_items(), *self._review_suggestions()):
+        for item in (*self._review_findings(), *self._review_suggestions()):
             if not item.id or item.id in seen:
                 continue
             seen.add(item.id)
-            lifecycle = ReviewItemLifecycle.first_appearance(
+            lifecycle = ReviewFindingLifecycle.first_appearance(
                 item.id,
                 str(self.head_sha),
                 item.status_explanation,
             )
-            if item.status is ReviewItemStatus.DISMISSED:
+            if item.status is ReviewFindingStatus.DISMISSED:
                 lifecycle = lifecycle.dismiss(str(self.head_sha))
-            elif item.status is ReviewItemStatus.RESOLVED:
+            elif item.status is ReviewFindingStatus.RESOLVED:
                 lifecycle = lifecycle.audit(
                     str(self.head_sha), proof=True,
                     explanation=item.status_explanation,
                 )
-            elif item.status is ReviewItemStatus.OPEN:
+            elif item.status is ReviewFindingStatus.OPEN:
                 lifecycle = lifecycle.audit(
                     str(self.head_sha), proof=False,
                     explanation=item.status_explanation,
@@ -289,7 +289,7 @@ class PullRequest:
             lifecycles.append(lifecycle)
         for item_id in self.dismissed_item_ids - seen:
             lifecycles.append(
-                ReviewItemLifecycle.first_appearance(
+                ReviewFindingLifecycle.first_appearance(
                     item_id, str(self.head_sha), "Dismissed by command"
                 ).dismiss(str(self.head_sha))
             )

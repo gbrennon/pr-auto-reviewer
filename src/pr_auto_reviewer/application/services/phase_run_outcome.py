@@ -5,8 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from pr_auto_reviewer.domain.value_objects.code_review import CodeReview
-from pr_auto_reviewer.domain.value_objects.review_item_sufficiency import (
-    ReviewItemSufficiency,
+from pr_auto_reviewer.domain.value_objects.review_finding_sufficiency import (
+    ReviewFindingSufficiency,
 )
 
 
@@ -15,8 +15,8 @@ class _PhaseRunOutcome:
     """Result of one full phase sequence plus sufficiency evidence."""
 
     review: CodeReview
-    sufficiency: ReviewItemSufficiency = field(
-        default_factory=lambda: ReviewItemSufficiency(
+    sufficiency: ReviewFindingSufficiency = field(
+        default_factory=lambda: ReviewFindingSufficiency(
             accepted_count=0,
             invalid_count=0,
             refuted_count=0,

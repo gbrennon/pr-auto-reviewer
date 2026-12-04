@@ -109,11 +109,11 @@ index 0000000..97ff162
 +"""Pure domain functions to build human-readable comment messages."""
 +
 +from ...domain.entities.issue import Issue
-+from ...domain.entities.review_item import ReviewItem
++from ...domain.entities.review_finding import ReviewFinding
 +
 +
 +def invalid_items_message(
-+    invalid: list[int], available: list[ReviewItem]
++    invalid: list[int], available: list[ReviewFinding]
 +) -> str:
 +    invalid_list = ", ".join(f"#{n}" for n in invalid)
 +    available_list = "\n".join(
@@ -426,15 +426,15 @@ index 0000000..6e1d0bc
 +"""IssueBodyBuilder — pure domain service to build issue title and body."""
 +
 +from ...domain.value_objects.pull_request_id import PullRequestId
-+from ...domain.entities.review_item import ReviewItem
++from ...domain.entities.review_finding import ReviewFinding
 +
 +
 +class IssueBodyBuilder:
-+    """Produces (title, body) for a tracker issue from a ReviewItem.
++    """Produces (title, body) for a tracker issue from a ReviewFinding.
 +    The template is a domain rule — no platform formatting leaks in."""
 +
 +    def build(
-+        self, pr_id: PullRequestId, item: ReviewItem
++        self, pr_id: PullRequestId, item: ReviewFinding
 +    ) -> tuple[str, str]:
 +        title = f"[{item.severity.upper()}] {item.category}: {item.description[:80]}"
 +
@@ -474,7 +474,7 @@ index 0000000..f500798
 +from ..commands.process_issue_commands_command import ProcessIssueCommandsCommand
 +from ...domain.entities.pull_request import PullRequest
 +from ...domain.entities.issue import Issue
-+from ...domain.entities.review_item import ReviewItem
++from ...domain.entities.review_finding import ReviewFinding
 +from ...domain.exceptions import (
 +    PullRequestNotFoundError,
 +    IssueCreationError,
@@ -485,7 +485,7 @@ index 0000000..f500798
 +from ..ports.outbound.comment_publisher_port import CommentPublisherPort
 +from ..ports.outbound.issue_tracker_port import IssueTrackerPort
 +from ..ports.inbound.process_issue_commands_use_case import ProcessIssueCommandsUseCase
-+from ...domain.services.review_item_parser import ReviewItemParser
++from ...domain.services.review_finding_parser import ReviewFindingParser
 +from ...domain.services.issue_command_parser import IssueCommandParser
 +from ..serializers.issue_body_builder import IssueBodyBuilder
 +from ..messages.messages import invalid_items_message, issues_created_message
@@ -503,7 +503,7 @@ index 0000000..f500798
 +        comment_reader: CommentReaderPort,
 +        comment_publisher: CommentPublisherPort,
 +        issue_tracker: IssueTrackerPort,
-+        review_item_parser: ReviewItemParser,
++        review_finding_parser: ReviewFindingParser,
 +        issue_command_parser: IssueCommandParser,
 +        issue_body_builder: IssueBodyBuilder,
 +    ) -> None:
@@ -512,7 +512,7 @@ index 0000000..f500798
 +        self._comment_reader = comment_reader
 +        self._comment_publisher = comment_publisher
 +        self._issue_tracker = issue_tracker
-+        self._review_item_parser = review_item_parser
++        self._review_finding_parser = review_finding_parser
 +        self._issue_command_parser = issue_command_parser
 +        self._issue_body_builder = issue_body_builder
 +
@@ -533,8 +533,8 @@ index 0000000..f500798
 +            return
 +
 +        # 3. Parse review items
-+        review_items = self._review_item_parser.parse(raw_body)
-+        if not review_items:
++        review_findings = self._review_finding_parser.parse(raw_body)
++        if not review_findings:
 +            return
 +
 +        # 4. Fetch comments
@@ -556,19 +556,19 @@ index 0000000..f500798
 +            pr = pr.mark_comment_processed(comment.id)
 +
 +            valid, invalid = _partition_numbers(
-+                cmd.item_numbers, review_items
++                cmd.item_numbers, review_findings
 +            )
 +
 +            if invalid:
 +                self._comment_publisher.post(
 +                    pr.id,
-+                    invalid_items_message(invalid, review_items),
++                    invalid_items_message(invalid, review_findings),
 +                )
 +                continue
 +
 +            created: list[Issue] = []
 +            for item_number in valid:
-+                item = review_items[item_number - 1]
++                item = review_findings[item_number - 1]
 +                title, body = self._issue_body_builder.build(pr.id, item)
 +                try:
 +                    issue = self._issue_tracker.create(
@@ -590,7 +590,7 @@ index 0000000..f500798
 +
 +
 +def _partition_numbers(
-+    requested: list[int], items: list[ReviewItem],
++    requested: list[int], items: list[ReviewFinding],
 +) -> tuple[list[int], list[int]]:
 +    valid_numbers = {item.number for item in items}
 +    valid: list[int] = []
@@ -791,7 +791,7 @@ index 0000000..f54b7fd
 +
 +        return items
 +
-+    def extract_review_items(self, text: str) -> List[Dict[str, str]]:
++    def extract_review_findings(self, text: str) -> List[Dict[str, str]]:
 +        """Extract review items from text.
 +
 +        Args:
@@ -808,7 +808,7 @@ index 0000000..fbb46a2
 --- /dev/null
 +++ b/src/pr_auto_reviewer/domain/__init__.py
 @@ -0,0 +1,54 @@
-+from .entities import Issue, PullRequest, ReviewItem
++from .entities import Issue, PullRequest, ReviewFinding
 +from .value_objects import (
 +    CodeReview,
 +    CommentId,
@@ -833,12 +833,12 @@ index 0000000..fbb46a2
 +    PullRequestNotFoundError,
 +    ReviewPublishError,
 +)
-+from .services import IssueCommandParser, ReviewItemParser
++from .services import IssueCommandParser, ReviewFindingParser
 +
 +__all__ = [
 +    "Issue",
 +    "PullRequest",
-+    "ReviewItem",
++    "ReviewFinding",
 +    "CodeReview",
 +    "CommentId",
 +    "CommitSha",
@@ -860,7 +860,7 @@ index 0000000..fbb46a2
 +    "PullRequestNotFoundError",
 +    "ReviewPublishError",
 +    "IssueCommandParser",
-+    "ReviewItemParser",
++    "ReviewFindingParser",
 +]
 diff --git a/src/pr_auto_reviewer/domain/entities/__init__.py b/src/pr_auto_reviewer/domain/entities/__init__.py
 new file mode 100644
@@ -870,9 +870,9 @@ index 0000000..4ad6724
 @@ -0,0 +1,5 @@
 +from .pull_request import PullRequest
 +from .issue import Issue
-+from .review_item import ReviewItem
++from .review_finding import ReviewFinding
 +
-+__all__ = ["PullRequest", "Issue", "ReviewItem"]
++__all__ = ["PullRequest", "Issue", "ReviewFinding"]
 diff --git a/src/pr_auto_reviewer/domain/entities/issue.py b/src/pr_auto_reviewer/domain/entities/issue.py
 new file mode 100644
 index 0000000..3744e8d
@@ -989,13 +989,13 @@ index 0000000..e8b23d1
 +    def is_comment_processed(self, comment_id: CommentId) -> bool:
 +        """Idempotency guard for command processing."""
 +        return comment_id in self.processed_comment_ids
-diff --git a/src/pr_auto_reviewer/domain/entities/review_item.py b/src/pr_auto_reviewer/domain/entities/review_item.py
+diff --git a/src/pr_auto_reviewer/domain/entities/review_finding.py b/src/pr_auto_reviewer/domain/entities/review_finding.py
 new file mode 100644
 index 0000000..c813d68
 --- /dev/null
-+++ b/src/pr_auto_reviewer/domain/entities/review_item.py
++++ b/src/pr_auto_reviewer/domain/entities/review_finding.py
 @@ -0,0 +1,20 @@
-+"""ReviewItem — a single actionable finding produced by the AI review."""
++"""ReviewFinding — a single actionable finding produced by the AI review."""
 +
 +from dataclasses import dataclass
 +
@@ -1003,7 +1003,7 @@ index 0000000..c813d68
 +
 +
 +@dataclass(frozen=True)
-+class ReviewItem:
++class ReviewFinding:
 +    """A single actionable finding produced by the AI review.
 +
 +    Immutable. Two items with the same fields are identical.
@@ -1220,10 +1220,10 @@ index 0000000..ffb6a2b
 --- /dev/null
 +++ b/src/pr_auto_reviewer/domain/services/__init__.py
 @@ -0,0 +1,4 @@
-+from .review_item_parser import ReviewItemParser
++from .review_finding_parser import ReviewFindingParser
 +from .issue_command_parser import IssueCommandParser
 +
-+__all__ = ["ReviewItemParser", "IssueCommandParser"]
++__all__ = ["ReviewFindingParser", "IssueCommandParser"]
 diff --git a/src/pr_auto_reviewer/domain/services/issue_command_parser.py b/src/pr_auto_reviewer/domain/services/issue_command_parser.py
 new file mode 100644
 index 0000000..f279f2d
@@ -1268,25 +1268,25 @@ index 0000000..f279f2d
 +            item_numbers=numbers,
 +        )
 +
-diff --git a/src/pr_auto_reviewer/domain/services/review_item_parser.py b/src/pr_auto_reviewer/domain/services/review_item_parser.py
+diff --git a/src/pr_auto_reviewer/domain/services/review_finding_parser.py b/src/pr_auto_reviewer/domain/services/review_finding_parser.py
 new file mode 100644
 index 0000000..0875077
 --- /dev/null
-+++ b/src/pr_auto_reviewer/domain/services/review_item_parser.py
++++ b/src/pr_auto_reviewer/domain/services/review_finding_parser.py
 @@ -0,0 +1,39 @@
-+"""ReviewItemParser — pure domain service to parse a review body into ReviewItems."""
++"""ReviewFindingParser — pure domain service to parse a review body into ReviewFindings."""
 +
 +from __future__ import annotations
 +
 +import re
 +
-+from ..entities.review_item import ReviewItem
++from ..entities.review_finding import ReviewFinding
 +from ..value_objects.item_severity import ItemSeverity
 +
 +
-+class ReviewItemParser:
++class ReviewFindingParser:
 +    """Pure domain service. Receives the markdown body of a posted review
-+    and returns a structured list of ReviewItem. Contains all parsing rules
++    and returns a structured list of ReviewFinding. Contains all parsing rules
 +    — no I/O, no ports."""
 +
 +    _ITEM_PATTERN = re.compile(
@@ -1294,8 +1294,8 @@ index 0000000..0875077
 +        re.MULTILINE,
 +    )
 +
-+    def parse(self, raw_body: str) -> list[ReviewItem]:
-+        items: list[ReviewItem] = []
++    def parse(self, raw_body: str) -> list[ReviewFinding]:
++        items: list[ReviewFinding] = []
 +        for n, match in enumerate(self._ITEM_PATTERN.finditer(raw_body), start=1):
 +            severity_str = match.group("severity")
 +            try:
@@ -1305,7 +1305,7 @@ index 0000000..0875077
 +
 +            file_path = match.group("file") or None
 +
-+            items.append(ReviewItem(
++            items.append(ReviewFinding(
 +                number=n,
 +                severity=severity,
 +                category=match.group("category"),
@@ -1353,7 +1353,7 @@ index 0000000..da75645
 +from dataclasses import dataclass, field
 +
 +from .review_verdict import ReviewVerdict
-+from ..entities.review_item import ReviewItem
++from ..entities.review_finding import ReviewFinding
 +
 +
 +@dataclass(frozen=True)
@@ -1366,7 +1366,7 @@ index 0000000..da75645
 +
 +    verdict: ReviewVerdict
 +    summary: str
-+    items: list[ReviewItem] = field(default_factory=list)
++    items: list[ReviewFinding] = field(default_factory=list)
 +    model_used: str = ""
 diff --git a/src/pr_auto_reviewer/domain/value_objects/comment_id.py b/src/pr_auto_reviewer/domain/value_objects/comment_id.py
 new file mode 100644
@@ -2592,7 +2592,7 @@ index 0000000..e68ff11
 +import requests
 +
 +from pr_auto_reviewer.application.ports.outbound.llm_review_port import LlmReviewPort
-+from pr_auto_reviewer.domain.entities.review_item import ReviewItem
++from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 +from pr_auto_reviewer.domain.exceptions.llm_unavailable_error import LlmUnavailableError
 +from pr_auto_reviewer.domain.value_objects.code_review import CodeReview
 +from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
@@ -2751,14 +2751,14 @@ index 0000000..e68ff11
 +        return match.group(1).strip()
 +
 +    @staticmethod
-+    def _extract_items(raw_text: str) -> list[ReviewItem]:
++    def _extract_items(raw_text: str) -> list[ReviewFinding]:
 +        items_section = _ReviewResponseParser._isolate_items_section(
 +            raw_text
 +        )
 +        if not items_section:
 +            return []
 +
-+        items: list[ReviewItem] = []
++        items: list[ReviewFinding] = []
 +        for idx, match in enumerate(
 +            _ReviewResponseParser._ITEM_RE.finditer(items_section),
 +            start=1,
@@ -2772,7 +2772,7 @@ index 0000000..e68ff11
 +            file_path = match.group("file_path").strip() or None
 +
 +            items.append(
-+                ReviewItem(
++                ReviewFinding(
 +                    number=idx,
 +                    severity=severity,
 +                    category=match.group("category").strip(),
@@ -2827,7 +2827,7 @@ index 0000000..6ae85be
 +from pathlib import Path
 +
 +from ...domain.entities.pull_request import PullRequest
-+from ...domain.entities.review_item import ReviewItem
++from ...domain.entities.review_finding import ReviewFinding
 +from ...domain.value_objects.pull_request_id import PullRequestId
 +from ...domain.value_objects.commit_sha import CommitSha
 +from ...domain.value_objects.code_review import CodeReview
@@ -2941,7 +2941,7 @@ index 0000000..6ae85be
 +                summary=r.get("summary", ""),
 +                model_used=r.get("model_used", ""),
 +                items=[
-+                    ReviewItem(
++                    ReviewFinding(
 +                        number=i["number"],
 +                        severity=ItemSeverity(i["severity"]),
 +                        category=i.get("category", ""),
@@ -3007,7 +3007,7 @@ index 0000000..cff1a81
 +    PullRequestNotFoundError,
 +)
 +from pr_auto_reviewer.domain.value_objects.pull_request_id import PullRequestId
-+from pr_auto_reviewer.domain.services.review_item_parser import ReviewItemParser
++from pr_auto_reviewer.domain.services.review_finding_parser import ReviewFindingParser
 +from pr_auto_reviewer.presentation.ports import PrListerPort
 +
 +logger = logging.getLogger(__name__)
@@ -3022,13 +3022,13 @@ index 0000000..cff1a81
 +        process_commands_service: ProcessIssueCommandsUseCase,
 +        review_reader: ReviewReaderPort,
 +        pr_lister: PrListerPort,
-+        review_item_parser: ReviewItemParser,
++        review_finding_parser: ReviewFindingParser,
 +    ) -> None:
 +        self._review_service = review_service
 +        self._process_commands_service = process_commands_service
 +        self._review_reader = review_reader
 +        self._pr_lister = pr_lister
-+        self._review_item_parser = review_item_parser
++        self._review_finding_parser = review_finding_parser
 +
 +    def run(self, argv: list[str]) -> int:
 +        """Run the CLI with the given arguments."""
@@ -3121,7 +3121,7 @@ index 0000000..cff1a81
 +            print(f"No review found for PR #{args.pr}")
 +            return 1
 +
-+        items = self._review_item_parser.parse(raw_body)
++        items = self._review_finding_parser.parse(raw_body)
 +        if not items:
 +            print("No actionable items found")
 +            return 0
@@ -3388,18 +3388,18 @@ index 0000000..f09d67b
 +            Full repo paths: ["owner/repo-a", "owner/repo-b"]
 +        """
 \ No newline at end of file
-diff --git a/src/pr_auto_reviewer/review_item_extractor.py b/src/pr_auto_reviewer/review_item_extractor.py
+diff --git a/src/pr_auto_reviewer/review_finding_extractor.py b/src/pr_auto_reviewer/review_finding_extractor.py
 new file mode 100644
 index 0000000..9ee71ba
 --- /dev/null
-+++ b/src/pr_auto_reviewer/review_item_extractor.py
++++ b/src/pr_auto_reviewer/review_finding_extractor.py
 @@ -0,0 +1,51 @@
 +"""Review item extractor module for PR Auto Reviewer."""
 +
 +from typing import List, Dict, Any
 +import re
 +
-+class ReviewItemExtractor:
++class ReviewFindingExtractor:
 +    """Extracts review items from PR reviews and comments."""
 +
 +    def extract_from_review(self, review_text: str) -> List[Dict[str, str]]:
@@ -3458,7 +3458,7 @@ index 0000000..03303d4
 +
 +from .config import Config
 +from .forgejo_api import ForgejoAPI
-+from .review_item_extractor import ReviewItemExtractor
++from .review_finding_extractor import ReviewFindingExtractor
 +from .issue_creator import IssueCreator
 +
 +class TestIssueCreation:
@@ -3482,7 +3482,7 @@ index 0000000..03303d4
 +        self.pr_number = pr_number
 +
 +        self.forgejo_api = ForgejoAPI(config)
-+        self.review_item_extractor = ReviewItemExtractor()
++        self.review_finding_extractor = ReviewFindingExtractor()
 +        self.issue_creator = IssueCreator(config)
 +
 +    def run(self) -> None:
@@ -3499,21 +3499,21 @@ index 0000000..03303d4
 +        print("\n".join(f"  {line}" for line in review_body.split("\n")[:5]))
 +        print("Extracting review items...")
 +
-+        review_items = self.review_item_extractor.extract(review_body)
++        review_findings = self.review_finding_extractor.extract(review_body)
 +
-+        if not review_items:
++        if not review_findings:
 +            print("No actionable items found in review")
 +            return
 +
-+        print(f"Found {len(review_items)} review items:")
-+        for item in review_items[:5]:
++        print(f"Found {len(review_findings)} review items:")
++        for item in review_findings[:5]:
 +            print(f"  {item}")
 +
 +        print("Testing issue creation...")
 +
 +        # Test creating an issue from the first review item
-+        if review_items:
-+            item_data = review_items[0]
++        if review_findings:
++            item_data = review_findings[0]
 +
 +            parts = item_data.split("|")
 +            severity = parts[1] if len(parts) > 1 else ""
@@ -3690,7 +3690,7 @@ index 0000000..a284be9
 +    CommitSha,
 +    CodeReview,
 +    ReviewVerdict,
-+    ReviewItem,
++    ReviewFinding,
 +    ItemSeverity,
 +    CommentId,
 +)
@@ -3848,7 +3848,7 @@ index 0000000..a284be9
 +            verdict=ReviewVerdict.CHANGES_REQUESTED,
 +            summary="Fix security issue",
 +            items=[
-+                ReviewItem(
++                ReviewFinding(
 +                    number=1,
 +                    severity=ItemSeverity.CRITICAL,
 +                    category="security",
@@ -3916,7 +3916,7 @@ index 0000000..00d5db0
 +from pr_auto_reviewer.core.models import (
 +    CodeReview,
 +    ReviewVerdict,
-+    ReviewItem,
++    ReviewFinding,
 +    ItemSeverity,
 +)
 +
@@ -3926,7 +3926,7 @@ index 0000000..00d5db0
 +
 +    def test_creation_with_items(self) -> None:
 +        items = [
-+            ReviewItem(
++            ReviewFinding(
 +                number=1,
 +                severity=ItemSeverity.CRITICAL,
 +                category="security",
@@ -3964,7 +3964,7 @@ index 0000000..00d5db0
 +        assert a != b
 +
 +    def test_equality_different_items(self) -> None:
-+        item = ReviewItem(
++        item = ReviewFinding(
 +            number=1,
 +            severity=ItemSeverity.MINOR,
 +            category="style",
@@ -3982,7 +3982,7 @@ index 0000000..00d5db0
 +
 +    def test_hash_consistency(self) -> None:
 +        review = CodeReview(verdict=ReviewVerdict.APPROVED, summary="OK")
-+        # Frozen dataclass would auto-generate __hash__, but list[ReviewItem]
++        # Frozen dataclass would auto-generate __hash__, but list[ReviewFinding]
 +        # makes it unhashable. This is expected for VOs with collection fields.
 +        # Two identical CodeReviews are still equal via __eq__.
 +        with pytest.raises(TypeError, match="unhashable"):
@@ -4368,21 +4368,21 @@ index 0000000..0a2fea9
 +    def test_hash_consistency(self) -> None:
 +        ctx = ReviewContext(architecture_hint="hexagonal", conventions="test")
 +        assert hash(ctx) == hash(ctx)
-diff --git a/tests/pr_auto_reviewer/core/models/value_objects/test_review_item.py b/tests/pr_auto_reviewer/core/models/value_objects/test_review_item.py
+diff --git a/tests/pr_auto_reviewer/core/models/value_objects/test_review_finding.py b/tests/pr_auto_reviewer/core/models/value_objects/test_review_finding.py
 new file mode 100644
 index 0000000..6c4d04e
 --- /dev/null
-+++ b/tests/pr_auto_reviewer/core/models/value_objects/test_review_item.py
++++ b/tests/pr_auto_reviewer/core/models/value_objects/test_review_finding.py
 @@ -0,0 +1,102 @@
 +import pytest
-+from pr_auto_reviewer.core.models import ReviewItem, ItemSeverity
++from pr_auto_reviewer.core.models import ReviewFinding, ItemSeverity
 +
 +
-+class TestReviewItem:
-+    """Tests for ReviewItem value object."""
++class TestReviewFinding:
++    """Tests for ReviewFinding value object."""
 +
 +    def test_creation_with_all_fields(self) -> None:
-+        item = ReviewItem(
++        item = ReviewFinding(
 +            number=1,
 +            severity=ItemSeverity.CRITICAL,
 +            category="security",
@@ -4396,7 +4396,7 @@ index 0000000..6c4d04e
 +        assert item.description == "SQL injection vulnerability"
 +
 +    def test_creation_without_file_path(self) -> None:
-+        item = ReviewItem(
++        item = ReviewFinding(
 +            number=2,
 +            severity=ItemSeverity.INFO,
 +            category="style",
@@ -4406,14 +4406,14 @@ index 0000000..6c4d04e
 +        assert item.file_path is None
 +
 +    def test_equality_same_fields(self) -> None:
-+        a = ReviewItem(
++        a = ReviewFinding(
 +            number=1,
 +            severity=ItemSeverity.MAJOR,
 +            category="bug",
 +            file_path="x.py",
 +            description="desc",
 +        )
-+        b = ReviewItem(
++        b = ReviewFinding(
 +            number=1,
 +            severity=ItemSeverity.MAJOR,
 +            category="bug",
@@ -4423,14 +4423,14 @@ index 0000000..6c4d04e
 +        assert a == b
 +
 +    def test_equality_different_number(self) -> None:
-+        a = ReviewItem(
++        a = ReviewFinding(
 +            number=1,
 +            severity=ItemSeverity.MAJOR,
 +            category="bug",
 +            file_path="x.py",
 +            description="desc",
 +        )
-+        b = ReviewItem(
++        b = ReviewFinding(
 +            number=2,
 +            severity=ItemSeverity.MAJOR,
 +            category="bug",
@@ -4440,14 +4440,14 @@ index 0000000..6c4d04e
 +        assert a != b
 +
 +    def test_equality_different_severity(self) -> None:
-+        a = ReviewItem(
++        a = ReviewFinding(
 +            number=1,
 +            severity=ItemSeverity.MAJOR,
 +            category="bug",
 +            file_path="x.py",
 +            description="desc",
 +        )
-+        b = ReviewItem(
++        b = ReviewFinding(
 +            number=1,
 +            severity=ItemSeverity.MINOR,
 +            category="bug",
@@ -4457,7 +4457,7 @@ index 0000000..6c4d04e
 +        assert a != b
 +
 +    def test_immutability(self) -> None:
-+        item = ReviewItem(
++        item = ReviewFinding(
 +            number=1,
 +            severity=ItemSeverity.INFO,
 +            category="style",
@@ -4468,7 +4468,7 @@ index 0000000..6c4d04e
 +            item.description = "changed"  # type: ignore[misc]
 +
 +    def test_hash_consistency(self) -> None:
-+        item = ReviewItem(
++        item = ReviewFinding(
 +            number=1,
 +            severity=ItemSeverity.CRITICAL,
 +            category="security",

@@ -5,11 +5,11 @@ from __future__ import annotations
 from dataclasses import replace
 
 from ..entities.pull_request import PullRequest
-from ..entities.review_item import ReviewItem
+from ..entities.review_finding import ReviewFinding
 from ..value_objects.pull_request_diff import PullRequestDiff
 from ..value_objects.review_audit_result import ReviewAuditResult
-from ..value_objects.review_item_lifecycle import ReviewItemLifecycle
-from ..value_objects.review_item_status import ReviewItemStatus
+from ..value_objects.review_finding_lifecycle import ReviewFindingLifecycle
+from ..value_objects.review_finding_status import ReviewFindingStatus
 
 
 class ReviewHistoryProjection:
@@ -35,7 +35,7 @@ class ReviewHistoryProjection:
             lifecycle.item_id: lifecycle for lifecycle in lifecycles
         }
         return ReviewAuditResult(
-            items=self._project_fail_closed(pr.historical_items(), lifecycle_by_id),
+            items=self._project_fail_closed(pr.historical_findings(), lifecycle_by_id),
             suggestions=self._project_fail_closed(
                 pr.historical_suggestions(), lifecycle_by_id
             ),
@@ -44,9 +44,9 @@ class ReviewHistoryProjection:
 
     def _project_fail_closed(
         self,
-        records: tuple[ReviewItem, ...],
-        lifecycles: dict[str, ReviewItemLifecycle],
-    ) -> tuple[ReviewItem, ...]:
+        records: tuple[ReviewFinding, ...],
+        lifecycles: dict[str, ReviewFindingLifecycle],
+    ) -> tuple[ReviewFinding, ...]:
         projected = []
         for record in records:
             lifecycle = lifecycles.get(record.id)
@@ -55,7 +55,7 @@ class ReviewHistoryProjection:
                     replace(
                         record,
                         status=(
-                            ReviewItemStatus.OPEN
+                            ReviewFindingStatus.OPEN
                             if record.is_active
                             else record.status
                         ),

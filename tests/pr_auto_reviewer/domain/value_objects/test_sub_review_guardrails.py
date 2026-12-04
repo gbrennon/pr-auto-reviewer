@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.value_objects.issue_category import IssueCategory
 from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
 from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
@@ -14,9 +14,9 @@ from pr_auto_reviewer.domain.value_objects.sub_review_guardrails import (
 class TestSubReviewGuardrails:
     """Verdict derivation, coherence, and reconciliation from a sub-review's findings."""
 
-    @staticmethod
-    def _item(severity: ItemSeverity, category: IssueCategory) -> ReviewItem:
-        return ReviewItem(id="id-1",
+    @classmethod
+    def _item(cls, severity: ItemSeverity, category: IssueCategory) -> ReviewFinding:
+        return ReviewFinding(id="id-1",
             severity=severity,
             category=category,
             file_path="src/a.py",

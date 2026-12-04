@@ -116,7 +116,7 @@
             ┌─────────────────────────────────┐
             │ TurnParserService.parse()       │
             │ • Extract verdict (coerce)      │
-            │ • Parse items (ReviewItem)      │
+            │ • Parse items (ReviewFinding)      │
             │ • Parse suggestions/praise      │
             │ • Handle malformed JSON → prose │
             └──────────────┬──────────────────┘

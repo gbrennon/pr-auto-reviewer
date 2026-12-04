@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.value_objects.phase_result import PhaseResult
 
 
@@ -18,7 +18,7 @@ class AggregateReviewFindingsCommand:
     is used as the suggestion source too.
     """
 
-    items: list[ReviewItem]
+    items: list[ReviewFinding]
     model_used: str
     phase_result: PhaseResult | None = None
     suggestions_phase_result: PhaseResult | None = None

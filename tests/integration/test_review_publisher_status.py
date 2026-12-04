@@ -1,11 +1,11 @@
 from pathlib import Path
 
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.value_objects.code_review import CodeReview
 from pr_auto_reviewer.domain.value_objects.issue_category import IssueCategory
 from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
 from pr_auto_reviewer.domain.value_objects.pull_request_id import PullRequestId
-from pr_auto_reviewer.domain.value_objects.review_item_status import ReviewItemStatus
+from pr_auto_reviewer.domain.value_objects.review_finding_status import ReviewFindingStatus
 from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
 from pr_auto_reviewer.infrastructure.review_publishers.forgejo_verdict_event_mapper import (
     ForgejoVerdictEventMapper,
@@ -13,7 +13,7 @@ from pr_auto_reviewer.infrastructure.review_publishers.forgejo_verdict_event_map
 from pr_auto_reviewer.infrastructure.review_publishers._review_processor import (
     ReviewPublisherProcessor,
 )
-from pr_auto_reviewer.infrastructure.review_publishers.body_formatter import (
+from pr_auto_reviewer.infrastructure.review_publishers.review_body_renderer import (
     ReviewBodyRenderer,
 )
 
@@ -28,13 +28,13 @@ _TEMPLATE_DIR = (
 
 
 def test_publisher_body_excludes_dismissed_suggestion() -> None:
-    suggestion = ReviewItem(
+    suggestion = ReviewFinding(
         id="suggestion-1",
         severity=ItemSeverity.INFO,
         category=IssueCategory.GENERAL,
         file_path="src/example.py",
         description="Prefer a named helper.",
-        status=ReviewItemStatus.DISMISSED,
+        status=ReviewFindingStatus.DISMISSED,
     )
     review = CodeReview(
         items=[],
