@@ -16,7 +16,7 @@ from pr_auto_reviewer.application.ports.outbound.command_bus_port import (
 from pr_auto_reviewer.application.services.pr_identifier_service import (
     PRIdentifierService,
 )
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.messages.commands.audit_remediation_command import (
     AuditRemediationCommand,
 )
@@ -29,11 +29,11 @@ from pr_auto_reviewer.domain.value_objects.conversation_message import (
 from pr_auto_reviewer.domain.value_objects.review_audit_result import (
     ReviewAuditResult,
 )
-from pr_auto_reviewer.domain.value_objects.review_item_lifecycle import (
-    ReviewItemLifecycle,
+from pr_auto_reviewer.domain.value_objects.review_finding_lifecycle import (
+    ReviewFindingLifecycle,
 )
-from pr_auto_reviewer.domain.value_objects.review_item_status import (
-    ReviewItemStatus,
+from pr_auto_reviewer.domain.value_objects.review_finding_status import (
+    ReviewFindingStatus,
 )
 from pr_auto_reviewer.domain.value_objects.sub_agent_role import SubAgentRole
 
@@ -145,13 +145,13 @@ class RemediationAuditService(AuditRemediationPort):
         )
 
     def _has_records(
-        self, items: list[ReviewItem], suggestions: list[ReviewItem],
+        self, items: list[ReviewFinding], suggestions: list[ReviewFinding],
     ) -> bool:
         return bool(items or suggestions)
 
     def _lifecycle_index(
-        self, lifecycles: tuple[ReviewItemLifecycle, ...],
-    ) -> dict[str, ReviewItemLifecycle]:
+        self, lifecycles: tuple[ReviewFindingLifecycle, ...],
+    ) -> dict[str, ReviewFindingLifecycle]:
         return {
             lifecycle.item_id: lifecycle
             for lifecycle in lifecycles
@@ -163,13 +163,13 @@ class RemediationAuditService(AuditRemediationPort):
 
     def _audit_records(
         self,
-        records: list[ReviewItem],
+        records: list[ReviewFinding],
         record_type: str,
         item_count: int,
         context: dict[str, Any],
-    ) -> tuple[list[ReviewItem], list[ReviewItemLifecycle], set[str]]:
-        audited: list[ReviewItem] = []
-        lifecycles: list[ReviewItemLifecycle] = []
+    ) -> tuple[list[ReviewFinding], list[ReviewFindingLifecycle], set[str]]:
+        audited: list[ReviewFinding] = []
+        lifecycles: list[ReviewFindingLifecycle] = []
         seen_ids: set[str] = set()
         matching_context = {
             "results": context["results"],
@@ -194,11 +194,11 @@ class RemediationAuditService(AuditRemediationPort):
 
     def _audit_record(
         self,
-        item: ReviewItem,
+        item: ReviewFinding,
         result: dict[str, Any] | None,
-        lifecycle: ReviewItemLifecycle | None,
+        lifecycle: ReviewFindingLifecycle | None,
         context: dict[str, Any],
-    ) -> tuple[ReviewItem, ReviewItemLifecycle | None]:
+    ) -> tuple[ReviewFinding, ReviewFindingLifecycle | None]:
         """Apply one fail-closed audit result and lifecycle transition."""
         prior_status = lifecycle.status if lifecycle is not None else item.status
         if self._is_terminal_record(item, prior_status):
@@ -224,38 +224,38 @@ class RemediationAuditService(AuditRemediationPort):
         return materialized, projected
 
     def _is_terminal_record(
-        self, item: ReviewItem, prior_status: ReviewItemStatus,
+        self, item: ReviewFinding, prior_status: ReviewFindingStatus,
     ) -> bool:
         terminal_statuses = {
-            ReviewItemStatus.RESOLVED,
-            ReviewItemStatus.DISMISSED,
+            ReviewFindingStatus.RESOLVED,
+            ReviewFindingStatus.DISMISSED,
         }
         return prior_status in terminal_statuses or item.status in terminal_statuses
 
     def _terminal_status(
-        self, item: ReviewItem, prior_status: ReviewItemStatus,
-    ) -> ReviewItemStatus:
+        self, item: ReviewFinding, prior_status: ReviewFindingStatus,
+    ) -> ReviewFindingStatus:
         if prior_status in {
-            ReviewItemStatus.RESOLVED,
-            ReviewItemStatus.DISMISSED,
+            ReviewFindingStatus.RESOLVED,
+            ReviewFindingStatus.DISMISSED,
         }:
             return prior_status
         return item.status
 
     def _status_from_result(
         self, result: dict[str, Any] | None,
-    ) -> tuple[ReviewItemStatus, str]:
+    ) -> tuple[ReviewFindingStatus, str]:
         """Return a status while requiring proof for resolution."""
         fallback = "Remediation was not proven; the record remains open."
         if not isinstance(result, dict):
-            return ReviewItemStatus.OPEN, fallback
+            return ReviewFindingStatus.OPEN, fallback
         reasoning = result.get("reasoning")
         if isinstance(reasoning, str):
             if self._is_proven_resolution(result, reasoning):
-                return ReviewItemStatus.RESOLVED, reasoning.strip()
+                return ReviewFindingStatus.RESOLVED, reasoning.strip()
             if reasoning.strip():
-                return ReviewItemStatus.OPEN, reasoning.strip()
-        return ReviewItemStatus.OPEN, fallback
+                return ReviewFindingStatus.OPEN, reasoning.strip()
+        return ReviewFindingStatus.OPEN, fallback
 
     def _is_proven_resolution(
         self, result: dict[str, Any], reasoning: object,
@@ -266,8 +266,7 @@ class RemediationAuditService(AuditRemediationPort):
             and self._has_resolution_evidence(reasoning)
         )
 
-    @staticmethod
-    def _has_resolution_evidence(reasoning: str) -> bool:
+    def _has_resolution_evidence(self, reasoning: str) -> bool:
         """Require a cited path and a concrete remediation outcome."""
         has_path = re.search(
             r"\b[\w./-]+\.[A-Za-z0-9_]+(?::\d+)?\b", reasoning,
@@ -287,7 +286,7 @@ class RemediationAuditService(AuditRemediationPort):
 
     def _project_lifecycle(
         self, context: dict[str, Any],
-    ) -> ReviewItemLifecycle | None:
+    ) -> ReviewFindingLifecycle | None:
         item_id = context["item_id"]
         lifecycle = context["lifecycle"]
         status = context["status"]
@@ -296,26 +295,26 @@ class RemediationAuditService(AuditRemediationPort):
         if not item_id or not audit_sha:
             return lifecycle
         if lifecycle is None:
-            lifecycle = ReviewItemLifecycle.first_appearance(
+            lifecycle = ReviewFindingLifecycle.first_appearance(
                 item_id, audit_sha,
             )
         assert lifecycle is not None
-        if status is ReviewItemStatus.DISMISSED:
+        if status is ReviewFindingStatus.DISMISSED:
             return lifecycle.dismiss(audit_sha, explanation=explanation)
         return lifecycle.audit(
             audit_sha,
             present=True,
-            proof=status is ReviewItemStatus.RESOLVED,
+            proof=status is ReviewFindingStatus.RESOLVED,
             explanation=explanation,
         )
 
     def _materialize_item(
         self,
-        item: ReviewItem,
-        status: ReviewItemStatus,
+        item: ReviewFinding,
+        status: ReviewFindingStatus,
         explanation: str,
         repo_path: Path,
-    ) -> ReviewItem:
+    ) -> ReviewFinding:
         """Render lifecycle status and only current code evidence."""
         values: dict[str, Any] = {
             "status": status,
@@ -327,7 +326,7 @@ class RemediationAuditService(AuditRemediationPort):
             values["suggested_fix"] = ""
         return replace(item, **values)
 
-    def _current_code_exists(self, repo_path: Path, item: ReviewItem) -> bool:
+    def _current_code_exists(self, repo_path: Path, item: ReviewFinding) -> bool:
         if not item.file_path or not item.current_code:
             return True
         current_file = self._read_evidence_file(repo_path, item.file_path)
@@ -353,8 +352,8 @@ class RemediationAuditService(AuditRemediationPort):
             line.strip() for line in text.splitlines() if line.strip()
         }
 
-    def _item_explanation(self, item: ReviewItem) -> str:
-        """Read a materialized explanation when supported by ReviewItem."""
+    def _item_explanation(self, item: ReviewFinding) -> str:
+        """Read a materialized explanation when supported by ReviewFinding."""
         explanation = getattr(item, "status_explanation", "")
         return explanation if isinstance(explanation, str) else ""
 
@@ -368,7 +367,7 @@ class RemediationAuditService(AuditRemediationPort):
 
     def _matching_result(
         self,
-        item: ReviewItem,
+        item: ReviewFinding,
         index: int,
         context: dict[str, Any],
     ) -> dict[str, Any] | None:
@@ -381,7 +380,7 @@ class RemediationAuditService(AuditRemediationPort):
         return self._result_by_index(index, context)
 
     def _result_by_id(
-        self, item: ReviewItem, context: dict[str, Any],
+        self, item: ReviewFinding, context: dict[str, Any],
     ) -> dict[str, Any] | None:
         for result in context["results"]:
             result_id = self._result_id(result)
@@ -434,7 +433,7 @@ class RemediationAuditService(AuditRemediationPort):
 
     def _format_findings(
         self,
-        items: list[ReviewItem],
+        items: list[ReviewFinding],
         context: dict[str, Any],
     ) -> str:
         """Render item and suggestion history with stable identifiers."""
@@ -450,7 +449,7 @@ class RemediationAuditService(AuditRemediationPort):
 
     def _format_section(
         self,
-        records: list[ReviewItem],
+        records: list[ReviewFinding],
         record_type: str,
         context: dict[str, Any],
     ) -> str:
@@ -504,7 +503,7 @@ class RemediationAuditService(AuditRemediationPort):
     def _text_or(self, value: str | None, fallback: str) -> str:
         return value or fallback
 
-    def _lifecycle_sha(self, lifecycle: ReviewItemLifecycle | None) -> str:
+    def _lifecycle_sha(self, lifecycle: ReviewFindingLifecycle | None) -> str:
         if lifecycle is None:
             return "(unknown)"
         return lifecycle.first_seen_sha

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ..entities.review_item import ReviewItem
+from ..entities.review_finding import ReviewFinding
 
 
 class FindingIdentity:
@@ -12,7 +12,7 @@ class FindingIdentity:
         ". This was previously identified but may have additional instances."
     )
 
-    def is_duplicate(self, first: ReviewItem, second: ReviewItem) -> bool:
+    def is_duplicate(self, first: ReviewFinding, second: ReviewFinding) -> bool:
         """Return whether two findings match by file and evidence."""
         if not self.same_file(first, second):
             return False
@@ -24,12 +24,12 @@ class FindingIdentity:
             return True
         return self._line_overlap(first, second)
 
-    def same_file(self, first: ReviewItem, second: ReviewItem) -> bool:
+    def same_file(self, first: ReviewFinding, second: ReviewFinding) -> bool:
         """Return whether both findings reference the same non-empty path."""
         return bool(first.file_path) and first.file_path == second.file_path
 
 
-    def key(self, item: ReviewItem) -> tuple[str | None, str]:
+    def key(self, item: ReviewFinding) -> tuple[str | None, str]:
         """Return the file and normalized description identity."""
         return item.file_path, self._normalize_description(item.description)
 
@@ -50,7 +50,7 @@ class FindingIdentity:
                 lines.add(int(normalized_part))
         return lines
 
-    def matches_line_context(self, first: ReviewItem, second: ReviewItem) -> bool:
+    def matches_line_context(self, first: ReviewFinding, second: ReviewFinding) -> bool:
         """Return whether overlapping lines share code or category context."""
         return bool(
             first.current_code and second.current_code
@@ -61,7 +61,7 @@ class FindingIdentity:
     def _normalize_description(self, description: str) -> str:
         return description.removesuffix(self._DUPLICATE_SUFFIX).strip()
 
-    def _code_overlap(self, first: ReviewItem, second: ReviewItem) -> bool:
+    def _code_overlap(self, first: ReviewFinding, second: ReviewFinding) -> bool:
         first_code = first.current_code.strip()
         second_code = second.current_code.strip()
         return bool(
@@ -70,7 +70,7 @@ class FindingIdentity:
             and (first_code in second_code or second_code in first_code)
         )
 
-    def _line_overlap(self, first: ReviewItem, second: ReviewItem) -> bool:
+    def _line_overlap(self, first: ReviewFinding, second: ReviewFinding) -> bool:
         if not first.line or not second.line:
             return False
         first_lines = self.parse_lines(first.line)

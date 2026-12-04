@@ -19,7 +19,7 @@ from pr_auto_reviewer.infrastructure.container._core_services import (
     CoreServices,
     wire_core_services,
 )
-from pr_auto_reviewer.infrastructure.container._platform_adapters import (
+from pr_auto_reviewer.infrastructure.container.platform_adapters import (
     wire_platform_adapters,
 )
 from pr_auto_reviewer.infrastructure.container._platform_clients import (

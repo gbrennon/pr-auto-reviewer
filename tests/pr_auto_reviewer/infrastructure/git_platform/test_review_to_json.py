@@ -2,7 +2,7 @@
 
 import json
 
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.value_objects.code_review import CodeReview
 from pr_auto_reviewer.domain.value_objects.issue_category import IssueCategory
 from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
@@ -18,7 +18,7 @@ def _full_review() -> CodeReview:
         reason="Found issues.",
         summary="Review summary",
         items=[
-            ReviewItem(
+            ReviewFinding(
                 id="t0",
                 category=IssueCategory.BUG,
                 severity=ItemSeverity.MAJOR,
@@ -30,7 +30,7 @@ def _full_review() -> CodeReview:
             ),
         ],
         suggestions=[
-            ReviewItem(
+            ReviewFinding(
                 severity="info",
                 category="general",
                 file_path="b.py",
@@ -41,7 +41,7 @@ def _full_review() -> CodeReview:
                 suggested_fix="count",
             ),
         ],
-        praise=[ReviewItem(
+        praise=[ReviewFinding(
             severity="info",
             category="general",
             file_path="c.py",
@@ -124,7 +124,7 @@ class TestReviewJsonSerializer:
             reason="comment only",
             summary="minor nits",
             items=[
-                ReviewItem(
+                ReviewFinding(
                     id="t1",
                     category=IssueCategory.GENERAL,
                     severity=ItemSeverity.INFO,

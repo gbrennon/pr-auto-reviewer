@@ -18,10 +18,10 @@ from pr_auto_reviewer.application.services.agent_conversation_coverage_tracker i
 from pr_auto_reviewer.application.services.agent_conversation_dependencies import (
     AgentConversationDependencies,
 )
-from pr_auto_reviewer.application.services.agent_conversation_phase_result_builder import (
+from pr_auto_reviewer.application.services.phase_result_builder import (
     PhaseResultBuilder,
 )
-from pr_auto_reviewer.application.services.agent_conversation_runner import (
+from pr_auto_reviewer.application.services.conversation_runner import (
     ConversationRunner,
 )
 from pr_auto_reviewer.application.services.agent_conversation_tool_turn_handler import (
@@ -30,10 +30,10 @@ from pr_auto_reviewer.application.services.agent_conversation_tool_turn_handler 
 from pr_auto_reviewer.application.services.agent_conversation_transcript_recorder import (
     ConversationTranscriptRecorder,
 )
-from pr_auto_reviewer.application.services.agent_conversation_turn_processor import (
+from pr_auto_reviewer.application.services.conversation_turn_processor import (
     ConversationTurnProcessor,
 )
-from pr_auto_reviewer.application.services.agent_conversation_verdict_turn_handler import (
+from pr_auto_reviewer.application.services.verdict_turn_handler import (
     VerdictTurnHandler,
 )
 from pr_auto_reviewer.application.services.pr_identifier_service import (

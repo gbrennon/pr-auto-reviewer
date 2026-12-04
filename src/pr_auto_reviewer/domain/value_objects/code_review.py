@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, field
 
-from ..entities.review_item import ReviewItem
+from ..entities.review_finding import ReviewFinding
 from ..exceptions.review_verdict_error import ReviewVerdictError
 from .review_verdict import ReviewVerdict
 
@@ -24,9 +24,9 @@ class CodeReview:
     verdict: ReviewVerdict
     reason: str
     summary: str
-    items: list[ReviewItem]
-    suggestions: list[ReviewItem] = field(default_factory=list)
-    praise: list[ReviewItem] = field(default_factory=list)
+    items: list[ReviewFinding]
+    suggestions: list[ReviewFinding] = field(default_factory=list)
+    praise: list[ReviewFinding] = field(default_factory=list)
     model_used: str = ""
 
     def __post_init__(self) -> None:

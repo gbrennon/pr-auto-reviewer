@@ -4,7 +4,7 @@ from ._helpers import *
 class TestProseParsing:
     """Exercises prose/markdown item, suggestion, and praise parsing."""
 
-    def test_parse_markdown_items_when_bullets_then_review_items(self) -> None:
+    def test_parse_markdown_items_when_bullets_then_review_findings(self) -> None:
         content = "- [major] bug (src/a.py) Unused import\n- [minor] style (src/b.py) Trailing space"
 
         items = ReviewResponseParser()._parse_markdown_items(content)

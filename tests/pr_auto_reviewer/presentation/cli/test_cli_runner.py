@@ -15,7 +15,7 @@ from pr_auto_reviewer.application.dtos.responses.review_pull_request_response im
 )
 from pr_auto_reviewer.domain.value_objects.commit_sha import CommitSha
 from pr_auto_reviewer.domain.value_objects.pull_request_id import PullRequestId
-from pr_auto_reviewer.presentation.cli.runner import CliRunner
+from pr_auto_reviewer.presentation.cli.cli_runner import CliRunner
 from pr_auto_reviewer.presentation.ports import OpenPullRequest, PrListerPort
 
 
@@ -56,7 +56,7 @@ class TestCliRunner:
         return reader
 
     @pytest.fixture
-    def mock_review_item_parser(self) -> MagicMock:
+    def mock_review_finding_parser(self) -> MagicMock:
         return MagicMock()
 
     @pytest.fixture
@@ -66,7 +66,7 @@ class TestCliRunner:
         mock_process_commands_service: MagicMock,
         mock_list_allowed_repositories: MagicMock,
         mock_review_reader: MagicMock,
-        mock_review_item_parser: MagicMock,
+        mock_review_finding_parser: MagicMock,
     ) -> CliRunner:
         pr_lister = MockPrLister([])
         return CliRunner(
@@ -74,7 +74,7 @@ class TestCliRunner:
             process_commands_service=mock_process_commands_service,
             review_reader=mock_review_reader,
             pr_lister=pr_lister,
-            review_item_parser=mock_review_item_parser,
+            review_finding_parser=mock_review_finding_parser,
             list_allowed_repositories=mock_list_allowed_repositories,
         )
 
@@ -87,9 +87,9 @@ class TestCliRunner:
         [(0, "0m 00s"), (134.9, "2m 14s"), (3600, "60m 00s")],
     )
     def test_format_duration(
-        self, duration_seconds: float, expected: str
+        self, runner: CliRunner, duration_seconds: float, expected: str
     ) -> None:
-        assert CliRunner._format_duration(duration_seconds) == expected
+        assert runner._format_duration(duration_seconds) == expected
 
     def test_run_routes_to_review(self, runner: CliRunner) -> None:
         """Routes review command correctly."""
@@ -155,10 +155,10 @@ class TestCliRunner:
         mock_review_service: MagicMock,
         mock_process_commands_service: MagicMock,
         mock_review_reader: MagicMock,
-        mock_review_item_parser: MagicMock,
+        mock_review_finding_parser: MagicMock,
     ) -> None:
         """Successfully processes review when PR exists."""
-        from pr_auto_reviewer.presentation.cli.runner import CliRunner
+        from pr_auto_reviewer.presentation.cli.cli_runner import CliRunner
 
         open_pr = OpenPullRequest(
             pr_id=PullRequestId(repository="owner/repo", number=1),
@@ -175,7 +175,7 @@ class TestCliRunner:
             process_commands_service=mock_process_commands_service,
             review_reader=mock_review_reader,
             pr_lister=pr_lister,
-            review_item_parser=mock_review_item_parser,
+            review_finding_parser=mock_review_finding_parser,
         )
 
         result = runner._run_review(["--repo", "owner/repo", "--pr", "1"])
@@ -191,10 +191,10 @@ class TestCliRunner:
         mock_review_service: MagicMock,
         mock_process_commands_service: MagicMock,
         mock_review_reader: MagicMock,
-        mock_review_item_parser: MagicMock,
+        mock_review_finding_parser: MagicMock,
     ) -> None:
         """Prints success message and reports service duration."""
-        from pr_auto_reviewer.presentation.cli.runner import CliRunner
+        from pr_auto_reviewer.presentation.cli.cli_runner import CliRunner
 
         open_pr = OpenPullRequest(
             pr_id=PullRequestId(repository="owner/repo", number=1),
@@ -214,7 +214,7 @@ class TestCliRunner:
             process_commands_service=mock_process_commands_service,
             review_reader=mock_review_reader,
             pr_lister=pr_lister,
-            review_item_parser=mock_review_item_parser,
+            review_finding_parser=mock_review_finding_parser,
             notifier=notifier,
         )
 
@@ -231,10 +231,10 @@ class TestCliRunner:
         mock_review_service: MagicMock,
         mock_process_commands_service: MagicMock,
         mock_review_reader: MagicMock,
-        mock_review_item_parser: MagicMock,
+        mock_review_finding_parser: MagicMock,
     ) -> None:
         """Returns error when PR not found."""
-        from pr_auto_reviewer.presentation.cli.runner import CliRunner
+        from pr_auto_reviewer.presentation.cli.cli_runner import CliRunner
 
         pr_lister = MockPrLister([])
 
@@ -243,7 +243,7 @@ class TestCliRunner:
             process_commands_service=mock_process_commands_service,
             review_reader=mock_review_reader,
             pr_lister=pr_lister,
-            review_item_parser=mock_review_item_parser,
+            review_finding_parser=mock_review_finding_parser,
         )
 
         result = runner._run_review(["--repo", "owner/repo", "--pr", "999"])
@@ -255,10 +255,10 @@ class TestCliRunner:
         mock_review_service: MagicMock,
         mock_process_commands_service: MagicMock,
         mock_review_reader: MagicMock,
-        mock_review_item_parser: MagicMock,
+        mock_review_finding_parser: MagicMock,
     ) -> None:
         """Returns error when no review found."""
-        from pr_auto_reviewer.presentation.cli.runner import CliRunner
+        from pr_auto_reviewer.presentation.cli.cli_runner import CliRunner
 
         pr_lister = MockPrLister([])
         runner = CliRunner(
@@ -266,7 +266,7 @@ class TestCliRunner:
             process_commands_service=mock_process_commands_service,
             review_reader=mock_review_reader,
             pr_lister=pr_lister,
-            review_item_parser=mock_review_item_parser,
+            review_finding_parser=mock_review_finding_parser,
         )
 
         result = runner._run_list_items(["--repo", "owner/repo", "--pr", "1"])
@@ -278,24 +278,24 @@ class TestCliRunner:
         mock_review_service: MagicMock,
         mock_process_commands_service: MagicMock,
         mock_review_reader: MagicMock,
-        mock_review_item_parser: MagicMock,
+        mock_review_finding_parser: MagicMock,
     ) -> None:
         """Lists items when review exists."""
-        from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+        from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
         from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
-        from pr_auto_reviewer.presentation.cli.runner import CliRunner
+        from pr_auto_reviewer.presentation.cli.cli_runner import CliRunner
 
         mock_review_reader.get_latest_review.return_value = "1. [security] [MAJOR] src/auth.py\n\nvulnerability"
 
         mock_items = [
-            ReviewItem(id="id-1",
+            ReviewFinding(id="id-1",
                 severity=ItemSeverity.MAJOR,
                 category="security",
                 file_path="src/auth.py",
                 description="vulnerability",
             )
         ]
-        mock_review_item_parser.parse.return_value = mock_items
+        mock_review_finding_parser.parse.return_value = mock_items
         pr_lister = MockPrLister([])
 
         runner = CliRunner(
@@ -303,7 +303,7 @@ class TestCliRunner:
             process_commands_service=mock_process_commands_service,
             review_reader=mock_review_reader,
             pr_lister=pr_lister,
-            review_item_parser=mock_review_item_parser,
+            review_finding_parser=mock_review_finding_parser,
         )
 
         result = runner._run_list_items(["--repo", "owner/repo", "--pr", "1"])
@@ -315,13 +315,13 @@ class TestCliRunner:
         mock_review_service: MagicMock,
         mock_process_commands_service: MagicMock,
         mock_review_reader: MagicMock,
-        mock_review_item_parser: MagicMock,
+        mock_review_finding_parser: MagicMock,
     ) -> None:
         """Returns 0 when no actionable items found."""
-        from pr_auto_reviewer.presentation.cli.runner import CliRunner
+        from pr_auto_reviewer.presentation.cli.cli_runner import CliRunner
 
         mock_review_reader.get_latest_review.return_value = "Some review content"
-        mock_review_item_parser.parse.return_value = []
+        mock_review_finding_parser.parse.return_value = []
         pr_lister = MockPrLister([])
 
         runner = CliRunner(
@@ -329,7 +329,7 @@ class TestCliRunner:
             process_commands_service=mock_process_commands_service,
             review_reader=mock_review_reader,
             pr_lister=pr_lister,
-            review_item_parser=mock_review_item_parser,
+            review_finding_parser=mock_review_finding_parser,
         )
 
         result = runner._run_list_items(["--repo", "owner/repo", "--pr", "1"])
@@ -341,10 +341,10 @@ class TestCliRunner:
         mock_review_service: MagicMock,
         mock_process_commands_service: MagicMock,
         mock_review_reader: MagicMock,
-        mock_review_item_parser: MagicMock,
+        mock_review_finding_parser: MagicMock,
     ) -> None:
         """Handles exceptions during review."""
-        from pr_auto_reviewer.presentation.cli.runner import CliRunner
+        from pr_auto_reviewer.presentation.cli.cli_runner import CliRunner
 
         open_pr = OpenPullRequest(
             pr_id=PullRequestId(repository="owner/repo", number=1),
@@ -360,7 +360,7 @@ class TestCliRunner:
             process_commands_service=mock_process_commands_service,
             review_reader=mock_review_reader,
             pr_lister=pr_lister,
-            review_item_parser=mock_review_item_parser,
+            review_finding_parser=mock_review_finding_parser,
         )
 
         result = runner._run_review(["--repo", "owner/repo", "--pr", "1"])
@@ -372,10 +372,10 @@ class TestCliRunner:
         mock_review_service: MagicMock,
         mock_process_commands_service: MagicMock,
         mock_review_reader: MagicMock,
-        mock_review_item_parser: MagicMock,
+        mock_review_finding_parser: MagicMock,
     ) -> None:
         """Returns error when PR not found."""
-        from pr_auto_reviewer.presentation.cli.runner import CliRunner
+        from pr_auto_reviewer.presentation.cli.cli_runner import CliRunner
 
         pr_lister = MockPrLister([])
 
@@ -384,7 +384,7 @@ class TestCliRunner:
             process_commands_service=mock_process_commands_service,
             review_reader=mock_review_reader,
             pr_lister=pr_lister,
-            review_item_parser=mock_review_item_parser,
+            review_finding_parser=mock_review_finding_parser,
         )
 
         result = runner._run_process_commands(["--repo", "owner/repo", "--pr", "999"])
@@ -396,10 +396,10 @@ class TestCliRunner:
         mock_review_service: MagicMock,
         mock_process_commands_service: MagicMock,
         mock_review_reader: MagicMock,
-        mock_review_item_parser: MagicMock,
+        mock_review_finding_parser: MagicMock,
     ) -> None:
         """Verbose mode prints PR details before executing review."""
-        from pr_auto_reviewer.presentation.cli.runner import CliRunner
+        from pr_auto_reviewer.presentation.cli.cli_runner import CliRunner
 
         open_pr = OpenPullRequest(
             pr_id=PullRequestId(repository="owner/repo", number=1),
@@ -414,7 +414,7 @@ class TestCliRunner:
             process_commands_service=mock_process_commands_service,
             review_reader=mock_review_reader,
             pr_lister=pr_lister,
-            review_item_parser=mock_review_item_parser,
+            review_finding_parser=mock_review_finding_parser,
         )
 
         with patch("builtins.print") as mock_print:
@@ -434,10 +434,10 @@ class TestCliRunner:
         mock_review_service: MagicMock,
         mock_process_commands_service: MagicMock,
         mock_review_reader: MagicMock,
-        mock_review_item_parser: MagicMock,
+        mock_review_finding_parser: MagicMock,
     ) -> None:
         """Verbose mode prints traceback on review errors."""
-        from pr_auto_reviewer.presentation.cli.runner import CliRunner
+        from pr_auto_reviewer.presentation.cli.cli_runner import CliRunner
 
         open_pr = OpenPullRequest(
             pr_id=PullRequestId(repository="owner/repo", number=1),
@@ -453,7 +453,7 @@ class TestCliRunner:
             process_commands_service=mock_process_commands_service,
             review_reader=mock_review_reader,
             pr_lister=pr_lister,
-            review_item_parser=mock_review_item_parser,
+            review_finding_parser=mock_review_finding_parser,
         )
 
         with patch("traceback.print_exc") as mock_tb:
@@ -468,10 +468,10 @@ class TestCliRunner:
         mock_review_service: MagicMock,
         mock_process_commands_service: MagicMock,
         mock_review_reader: MagicMock,
-        mock_review_item_parser: MagicMock,
+        mock_review_finding_parser: MagicMock,
     ) -> None:
         """Verbose mode prints PR details before processing commands."""
-        from pr_auto_reviewer.presentation.cli.runner import CliRunner
+        from pr_auto_reviewer.presentation.cli.cli_runner import CliRunner
 
         open_pr = OpenPullRequest(
             pr_id=PullRequestId(repository="owner/repo", number=1),
@@ -486,7 +486,7 @@ class TestCliRunner:
             process_commands_service=mock_process_commands_service,
             review_reader=mock_review_reader,
             pr_lister=pr_lister,
-            review_item_parser=mock_review_item_parser,
+            review_finding_parser=mock_review_finding_parser,
         )
 
         with patch("builtins.print") as mock_print:
@@ -506,10 +506,10 @@ class TestCliRunner:
         mock_review_service: MagicMock,
         mock_process_commands_service: MagicMock,
         mock_review_reader: MagicMock,
-        mock_review_item_parser: MagicMock,
+        mock_review_finding_parser: MagicMock,
     ) -> None:
         """Verbose mode prints traceback on process-commands errors."""
-        from pr_auto_reviewer.presentation.cli.runner import CliRunner
+        from pr_auto_reviewer.presentation.cli.cli_runner import CliRunner
 
         open_pr = OpenPullRequest(
             pr_id=PullRequestId(repository="owner/repo", number=1),
@@ -525,7 +525,7 @@ class TestCliRunner:
             process_commands_service=mock_process_commands_service,
             review_reader=mock_review_reader,
             pr_lister=pr_lister,
-            review_item_parser=mock_review_item_parser,
+            review_finding_parser=mock_review_finding_parser,
         )
 
         with patch("traceback.print_exc") as mock_tb:
@@ -540,25 +540,25 @@ class TestCliRunner:
         mock_review_service: MagicMock,
         mock_process_commands_service: MagicMock,
         mock_review_reader: MagicMock,
-        mock_review_item_parser: MagicMock,
+        mock_review_finding_parser: MagicMock,
     ) -> None:
         """Verbose mode prints raw review body for list-items."""
-        from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+        from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
         from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
-        from pr_auto_reviewer.presentation.cli.runner import CliRunner
+        from pr_auto_reviewer.presentation.cli.cli_runner import CliRunner
 
         raw_body = "1. [security] [MAJOR] src/auth.py\n\nvulnerability"
         mock_review_reader.get_latest_review.return_value = raw_body
 
         mock_items = [
-            ReviewItem(id="id-1",
+            ReviewFinding(id="id-1",
                 severity=ItemSeverity.MAJOR,
                 category="security",
                 file_path="src/auth.py",
                 description="vulnerability",
             )
         ]
-        mock_review_item_parser.parse.return_value = mock_items
+        mock_review_finding_parser.parse.return_value = mock_items
         pr_lister = MockPrLister([])
 
         runner = CliRunner(
@@ -566,7 +566,7 @@ class TestCliRunner:
             process_commands_service=mock_process_commands_service,
             review_reader=mock_review_reader,
             pr_lister=pr_lister,
-            review_item_parser=mock_review_item_parser,
+            review_finding_parser=mock_review_finding_parser,
         )
 
         with patch("builtins.print") as mock_print:
@@ -585,10 +585,10 @@ class TestCliRunner:
         mock_review_service: MagicMock,
         mock_process_commands_service: MagicMock,
         mock_review_reader: MagicMock,
-        mock_review_item_parser: MagicMock,
+        mock_review_finding_parser: MagicMock,
     ) -> None:
         """Verbose output is not printed when flag is absent."""
-        from pr_auto_reviewer.presentation.cli.runner import CliRunner
+        from pr_auto_reviewer.presentation.cli.cli_runner import CliRunner
 
         open_pr = OpenPullRequest(
             pr_id=PullRequestId(repository="owner/repo", number=1),
@@ -603,7 +603,7 @@ class TestCliRunner:
             process_commands_service=mock_process_commands_service,
             review_reader=mock_review_reader,
             pr_lister=pr_lister,
-            review_item_parser=mock_review_item_parser,
+            review_finding_parser=mock_review_finding_parser,
         )
 
         with patch("builtins.print") as mock_print:
@@ -620,10 +620,10 @@ class TestCliRunner:
         mock_review_service: MagicMock,
         mock_process_commands_service: MagicMock,
         mock_review_reader: MagicMock,
-        mock_review_item_parser: MagicMock,
+        mock_review_finding_parser: MagicMock,
     ) -> None:
         """Invalid PR number reuses cached open_prs — no duplicate list_open (Bug 2 fix)."""
-        from pr_auto_reviewer.presentation.cli.runner import CliRunner
+        from pr_auto_reviewer.presentation.cli.cli_runner import CliRunner
 
         open_pr = OpenPullRequest(
             pr_id=PullRequestId(repository="owner/repo", number=1),
@@ -638,7 +638,7 @@ class TestCliRunner:
             process_commands_service=mock_process_commands_service,
             review_reader=mock_review_reader,
             pr_lister=pr_lister,
-            review_item_parser=mock_review_item_parser,
+            review_finding_parser=mock_review_finding_parser,
         )
 
         result = runner._run_review(["--repo", "owner/repo", "--pr", "99"])

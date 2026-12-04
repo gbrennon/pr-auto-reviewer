@@ -5,7 +5,7 @@ import pytest
 from pr_auto_reviewer.domain import (
     CodeReview,
     ItemSeverity,
-    ReviewItem,
+    ReviewFinding,
     ReviewVerdict,
 )
 
@@ -15,7 +15,7 @@ class TestCodeReview:
 
     def test_creation_with_items(self) -> None:
         items = [
-            ReviewItem(id="id-1",
+            ReviewFinding(id="id-1",
                 severity=ItemSeverity.CRITICAL,
                 category="security",
                 file_path="x.py",
@@ -54,7 +54,7 @@ class TestCodeReview:
         assert a != b
 
     def test_equality_different_items(self) -> None:
-        item = ReviewItem(id="id-1",
+        item = ReviewFinding(id="id-1",
             severity=ItemSeverity.MINOR,
             category="style",
             file_path="x.py",

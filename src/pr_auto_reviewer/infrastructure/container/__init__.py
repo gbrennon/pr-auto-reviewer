@@ -5,6 +5,6 @@ monkeypatch compatibility.
 """
 
 from pr_auto_reviewer.infrastructure.config import Config, load_config
-from pr_auto_reviewer.infrastructure.container._container import Container
+from pr_auto_reviewer.infrastructure.container.container import Container
 
 __all__ = ["Config", "Container", "load_config"]

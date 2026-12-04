@@ -29,7 +29,7 @@ from pr_auto_reviewer.infrastructure.forgejo.review_reader import ForgejoReviewR
 from pr_auto_reviewer.infrastructure.github.github_review_publisher import (
     GithubReviewPublisher as GitReviewPublisherAdapter,
 )
-from pr_auto_reviewer.infrastructure.review_publishers.body_formatter import (
+from pr_auto_reviewer.infrastructure.review_publishers.review_body_renderer import (
     ReviewBodyRenderer,
 )
 
@@ -149,7 +149,7 @@ except requests.RequestException as e:
 save_json("issue_tracker_fixtures.json", it_fix)
 
 print("7. Review publisher ...")
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.value_objects.code_review import CodeReview
 from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
 from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
@@ -168,7 +168,7 @@ review = CodeReview(
     verdict=ReviewVerdict.APPROVED,
     summary="Test review from capture script",
     items=[
-        ReviewItem(
+        ReviewFinding(
             id="test-001",
             category="test",
             severity=ItemSeverity.INFO,

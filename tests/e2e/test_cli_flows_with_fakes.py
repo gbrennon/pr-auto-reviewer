@@ -17,13 +17,13 @@ from pr_auto_reviewer.application.dtos.responses.review_pull_request_response im
     ReviewPullRequestResponse,
 )
 from pr_auto_reviewer.domain.entities.pull_request import PullRequest
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
-from pr_auto_reviewer.domain.services.review_item_parser import ReviewItemParser
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
+from pr_auto_reviewer.domain.services.review_finding_parser import ReviewFindingParser
 from pr_auto_reviewer.domain.value_objects.commit_sha import CommitSha
 from pr_auto_reviewer.domain.value_objects.issue_category import IssueCategory
 from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
 from pr_auto_reviewer.domain.value_objects.pull_request_id import PullRequestId
-from pr_auto_reviewer.presentation.cli.runner import CliRunner
+from pr_auto_reviewer.presentation.cli.cli_runner import CliRunner
 from pr_auto_reviewer.presentation.ports import OpenPullRequest
 from pr_auto_reviewer.presentation.ports.pr_lister_port import PrListerPort
 from tests.fakes.fake_forgejo_pr_lister import FakeForgejoPrLister
@@ -67,13 +67,13 @@ class FakeReviewReader:
         return self._body
 
 
-class FakeReviewItemParser:
+class FakeReviewFindingParser:
     """Return configured review items."""
 
-    def __init__(self, items: list[ReviewItem]) -> None:
+    def __init__(self, items: list[ReviewFinding]) -> None:
         self._items = items
 
-    def parse(self, raw_body: str) -> list[ReviewItem]:
+    def parse(self, raw_body: str) -> list[ReviewFinding]:
         """Return configured items for the supplied review body."""
         return list(self._items)
 
@@ -109,8 +109,8 @@ def cli_components(
     process_service = FakeProcessCommandsService([])
     repository = FakePullRequestRepository()
     notifier = FakeNotifier()
-    review_item_parser = FakeReviewItemParser([
-        ReviewItem(
+    review_finding_parser = FakeReviewFindingParser([
+        ReviewFinding(
             id="a1b2c3",
             severity=ItemSeverity.MAJOR,
             category=IssueCategory.BUG,
@@ -123,7 +123,7 @@ def cli_components(
         process_commands_service=process_service,
         review_reader=FakeReviewReader("review body"),
         pr_lister=cast(PrListerPort, pr_lister),
-        review_item_parser=cast(ReviewItemParser, review_item_parser),
+        review_finding_parser=cast(ReviewFindingParser, review_finding_parser),
         pr_repository=repository,
         notifier=notifier,
         output_mode="forgejo",
@@ -197,7 +197,7 @@ class TestCliFlowsWithFakes:
             )
         ]
 
-    def test_list_items_displays_parsed_review_items(
+    def test_list_items_displays_parsed_review_findings(
         self,
         cli_components: tuple[
             CliRunner,

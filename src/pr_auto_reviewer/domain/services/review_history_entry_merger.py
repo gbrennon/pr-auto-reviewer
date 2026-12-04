@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from ..entities.review_item import ReviewItem
-from ..value_objects.review_item_status import ReviewItemStatus
+from ..entities.review_finding import ReviewFinding
+from ..value_objects.review_finding_status import ReviewFindingStatus
 from .review_history_entry_identity import ReviewHistoryEntryIdentity
-from .review_item_factory import ReviewItemFactory
+from .review_finding_factory import ReviewFindingFactory
 
 
 class ReviewHistoryEntryMerger:
@@ -18,11 +18,11 @@ class ReviewHistoryEntryMerger:
 
     def merge(
         self,
-        entries: list[ReviewItem],
-        audited: tuple[ReviewItem, ...],
+        entries: list[ReviewFinding],
+        audited: tuple[ReviewFinding, ...],
         reserved: set[str],
         include_keys: bool,
-    ) -> list[ReviewItem]:
+    ) -> list[ReviewFinding]:
         """Return fresh entries after active-history suppression."""
         active_state = self._active_records(audited, include_keys)
         result = []
@@ -36,7 +36,7 @@ class ReviewHistoryEntryMerger:
 
     def _active_records(
         self,
-        records: tuple[ReviewItem, ...],
+        records: tuple[ReviewFinding, ...],
         include_keys: bool,
     ) -> tuple[set[str], set[tuple[str, str]], set[tuple[str, tuple[str, str]]]]:
         active_ids: set[str] = set()
@@ -55,7 +55,7 @@ class ReviewHistoryEntryMerger:
 
     def _skip_entry(
         self,
-        entry: ReviewItem,
+        entry: ReviewFinding,
         active_state: tuple[
             set[str], set[tuple[str, str]], set[tuple[str, tuple[str, str]]]
         ],
@@ -70,16 +70,16 @@ class ReviewHistoryEntryMerger:
 
     def _prepare_item(
         self,
-        entry: ReviewItem,
+        entry: ReviewFinding,
         reserved: set[str],
-    ) -> ReviewItem:
+    ) -> ReviewFinding:
         item = replace(
             entry,
-            status=ReviewItemStatus.CREATED,
+            status=ReviewFindingStatus.CREATED,
             status_explanation=entry.status_explanation or "First appearance in review",
         )
         if not item.id or item.id in reserved:
             item = replace(
-                item, id=ReviewItemFactory.generate_id(frozenset(reserved))
+                item, id=ReviewFindingFactory.generate_id(frozenset(reserved))
             )
         return item

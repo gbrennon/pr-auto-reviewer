@@ -33,7 +33,7 @@ class TestOrchestratorResetsBudgetPerReview:
         self,
     ) -> None:
         chat_port = _BudgetTrackingChatPort()
-        item = _make_review_item("src/main.py", "found")
+        item = _make_review_finding("src/main.py", "found")
 
         bus = InMemoryCommandBus()
         bus.register(

@@ -13,7 +13,7 @@ index 0000000..4a98887
 +from .state import StateManager
 +from .issue_creator import IssueCreator
 +from .comment_parser import CommentParser
-+from .review_item_extractor import ReviewItemExtractor
++from .review_finding_extractor import ReviewFindingExtractor
 +from .hot_reload import HotReload
 +
 +__all__ = [
@@ -25,7 +25,7 @@ index 0000000..4a98887
 +    "StateManager",
 +    "IssueCreator",
 +    "CommentParser",
-+    "ReviewItemExtractor",
++    "ReviewFindingExtractor",
 +    "HotReload",
 +]
 diff --git a/src/pr_auto_reviewer/__main__.py b/src/pr_auto_reviewer/__main__.py

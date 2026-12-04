@@ -8,12 +8,12 @@ from pr_auto_reviewer.application.services.process_issue_commands_service import
 )
 from pr_auto_reviewer.domain.entities.issue import Issue
 from pr_auto_reviewer.domain.entities.pull_request import PullRequest
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.messages.commands.register_issue_command import (
     RegisterIssueCommand,
 )
 from pr_auto_reviewer.domain.services.issue_command_parser import IssueCommandParser
-from pr_auto_reviewer.domain.services.review_item_parser import ReviewItemParser
+from pr_auto_reviewer.domain.services.review_finding_parser import ReviewFindingParser
 from pr_auto_reviewer.domain.value_objects.code_review import CodeReview
 from pr_auto_reviewer.domain.value_objects.comment_id import CommentId
 from pr_auto_reviewer.domain.value_objects.commit_sha import CommitSha
@@ -21,15 +21,15 @@ from pr_auto_reviewer.domain.value_objects.issue_category import IssueCategory
 from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
 from pr_auto_reviewer.domain.value_objects.pr_comment import PrComment
 from pr_auto_reviewer.domain.value_objects.pull_request_id import PullRequestId
-from pr_auto_reviewer.domain.value_objects.review_item_status import ReviewItemStatus
+from pr_auto_reviewer.domain.value_objects.review_finding_status import ReviewFindingStatus
 from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
 from pr_auto_reviewer.infrastructure.command_bus.in_memory_command_bus import (
     InMemoryCommandBus,
 )
-from pr_auto_reviewer.infrastructure.review_publishers.body_formatter import (
+from pr_auto_reviewer.infrastructure.review_publishers.review_body_renderer import (
     ReviewBodyRenderer,
 )
-from pr_auto_reviewer.presentation.cli.runner import CliRunner
+from pr_auto_reviewer.presentation.cli.cli_runner import CliRunner
 from pr_auto_reviewer.presentation.ports import OpenPullRequest
 from pr_auto_reviewer.presentation.ports.pr_lister_port import PrListerPort
 from tests.e2e.test_cli_flows_with_fakes import (
@@ -57,7 +57,7 @@ _TEMPLATE_DIR = (
 def test_cli_command_processing_publishes_dismissed_suggestion_status() -> None:
     pr_id = PullRequestId(repository="forgejo:owner/repo", number=4)
     sha = CommitSha("abc123")
-    suggestion = ReviewItem(
+    suggestion = ReviewFinding(
         id="suggestion-1",
         severity=ItemSeverity.INFO,
         category=IssueCategory.GENERAL,
@@ -106,7 +106,7 @@ def test_cli_command_processing_publishes_dismissed_suggestion_status() -> None:
         process_commands_service=command_service,
         review_reader=FakeReviewReader("review body"),
         pr_lister=cast(PrListerPort, FakeForgejoPrLister([open_pr])),
-        review_item_parser=ReviewItemParser(),
+        review_finding_parser=ReviewFindingParser(),
         pr_repository=repository,
         notifier=FakeNotifier(),
         output_mode="forgejo",
@@ -134,8 +134,8 @@ def test_cli_command_processing_publishes_dismissed_suggestion_status() -> None:
     assert process_result == 0
     assert review_result == 0
     assert saved_pr is not None
-    updated_items = saved_pr.latest_review_items()
-    assert updated_items[0].status is ReviewItemStatus.DISMISSED
+    updated_items = saved_pr.latest_review_findings()
+    assert updated_items[0].status is ReviewFindingStatus.DISMISSED
     published_review = replace(
         review,
         suggestions=[updated_items[0]],
@@ -149,7 +149,7 @@ def test_cli_command_processing_publishes_dismissed_suggestion_status() -> None:
 def test_cli_command_processing_creates_issue_for_open_suggestion() -> None:
     pr_id = PullRequestId(repository="forgejo:owner/repo", number=4)
     sha = CommitSha("abc123")
-    suggestion = ReviewItem(
+    suggestion = ReviewFinding(
         id="suggestion-1",
         severity=ItemSeverity.INFO,
         category=IssueCategory.GENERAL,
@@ -209,7 +209,7 @@ def test_cli_command_processing_creates_issue_for_open_suggestion() -> None:
         process_commands_service=command_service,
         review_reader=FakeReviewReader("review body"),
         pr_lister=cast(PrListerPort, FakeForgejoPrLister([open_pr])),
-        review_item_parser=ReviewItemParser(),
+        review_finding_parser=ReviewFindingParser(),
         pr_repository=repository,
         notifier=FakeNotifier(),
         output_mode="forgejo",
@@ -229,4 +229,4 @@ def test_cli_command_processing_creates_issue_for_open_suggestion() -> None:
     assert saved_pr is not None
     assert saved_pr.created_issue_item_ids == frozenset({suggestion.id})
     assert "Created 1 issue(s)" in comment_publisher.post_calls[0][1]
-    assert saved_pr.latest_review_items()[0].status is ReviewItemStatus.CREATED
+    assert saved_pr.latest_review_findings()[0].status is ReviewFindingStatus.CREATED

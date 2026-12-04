@@ -76,14 +76,13 @@ from pr_auto_reviewer.presentation.status_text_formatter import StatusTextFormat
 from ._shared import (
     CliRunner,
     Container,
-    IssueBodyBuilder,
     IssueCommandParser,
     NotifierPort,
     PollingDaemon,
     PollingDaemonConfig,
     ProcessIssueCommandsService,
     RepoUpdateTracker,
-    ReviewItemParser,
+    ReviewFindingParser,
     load_config,
 )
 from .application_components import ApplicationComponents
@@ -124,7 +123,7 @@ class CompositionRoot:
     def run_daemon(
         self, components: ApplicationComponents | None = None,
     ) -> None:
-        config = self._container.config if hasattr(self, '_container') else load_config()
+        config = self.container.config
         active = components or self._components
 
         daemon_config = PollingDaemonConfig(
@@ -143,10 +142,10 @@ class CompositionRoot:
         config_reloader = ShaConfigReloader(user_cfg_path, ConfigLoader())
 
         event_handler = DaemonRuntimeStateEventHandler(runtime_state)
-        self._container.command_bus.register(
+        self.container.command_bus.register(
             PhaseCompletedEvent, event_handler.handle_phase_completed
         )
-        self._container.command_bus.register(
+        self.container.command_bus.register(
             ReviewTurnParsedEvent, event_handler.handle_turn_parsed
         )
 
@@ -161,29 +160,14 @@ class CompositionRoot:
                 config.repos_allow_list
             ),
             process_commands_service=active.process_commands_service,
-            pr_repository=self._container.pr_repository,
+            pr_repository=self.container.pr_repository,
             runtime_state=runtime_state,
             config_reloader=config_reloader,
-            command_failure_backoff=self._container.remote_host_backoff,
+            command_failure_backoff=self.container.remote_host_backoff,
         )
 
         self._authenticate_for_git_host(config)
         daemon.start()
-
-    def _status_service(self) -> ShowStatusService:
-        state_path = AppPaths.state_dir() / "daemon-status.json"
-        runtime_state = JsonDaemonRuntimeStateStore(state_path)
-        config = self._container.config if hasattr(self, "_container") else load_config()
-        capability_state = ApiAccessCapabilityState(
-            ApiAccessCapabilityStore(AppPaths.state_dir() / "api-capabilities.json")
-        )
-        return ShowStatusService(
-            runtime_state=runtime_state,
-            process_liveness=SystemProcessLiveness(),
-            allowed_repositories=config.repos_allow_list,
-            poll_interval_seconds=config.poll_interval,
-            capability_query=capability_state,
-        )
 
     def status_snapshot(self) -> DaemonStatusSnapshot:
         """Return structured runtime telemetry from the daemon status store."""
@@ -194,6 +178,21 @@ class CompositionRoot:
         """Render runtime telemetry as presentation-layer text."""
         return StatusTextFormatter().format(self.status_snapshot())
 
+
+    def _status_service(self) -> ShowStatusService:
+        state_path = AppPaths.state_dir() / "daemon-status.json"
+        runtime_state = JsonDaemonRuntimeStateStore(state_path)
+        config = self.container.config
+        capability_state = ApiAccessCapabilityState(
+            ApiAccessCapabilityStore(AppPaths.state_dir() / "api-capabilities.json")
+        )
+        return ShowStatusService(
+            runtime_state=runtime_state,
+            process_liveness=SystemProcessLiveness(),
+            allowed_repositories=config.repos_allow_list,
+            poll_interval_seconds=config.poll_interval,
+            capability_query=capability_state,
+        )
 
     def _setup_logging(self, debug: bool) -> None:
         log_level = logging.DEBUG if debug else NOTICE_LEVEL
@@ -206,8 +205,7 @@ class CompositionRoot:
         logging.getLogger("urllib3").setLevel(logging.WARNING)
         logging.getLogger("requests").setLevel(logging.WARNING)
 
-    @staticmethod
-    def _polling_platforms(platform_mode: GitProvider) -> tuple[str, ...]:
+    def _polling_platforms(self, platform_mode: GitProvider) -> tuple[str, ...]:
         """Return platform prefixes used for allow-list candidate expansion."""
         if platform_mode == GitProvider.BOTH:
             return ("github", "forgejo")
@@ -234,13 +232,12 @@ class CompositionRoot:
                 host, protocol,
             )
             return
-        self._container.local_repository.credentials = credentials
+        self.container.local_repository.credentials = credentials
 
     def _wire_issue_services(self) -> ProcessIssueCommandsService:
-        c = self._container
+        c = self.container
         issue_content_preparation = IssueContentPreparationService(
             chat_port=c.chat_client,
-            issue_body_builder=IssueBodyBuilder(),
             prompt_renderer=ConversationPromptRendererAdapter(),
             logger=c.logger_port,
         )
@@ -264,7 +261,7 @@ class CompositionRoot:
         )
 
     def _wire_components(self) -> ApplicationComponents:
-        c = self._container
+        c = self.container
         notifier = (
             self._notifier_override
             if self._notifier_override is not None
@@ -285,7 +282,7 @@ class CompositionRoot:
             )
         )
         process_commands_service = self._wire_issue_services()
-        item_parser = ReviewItemParser()
+        item_parser = ReviewFindingParser()
         list_allowed_repos = ListAllowedRepositoriesService(
             ConfiguredRepositoryAllowListEntries(c.config.repos_allow_list)
         )
@@ -294,7 +291,7 @@ class CompositionRoot:
             process_commands_service=process_commands_service,
             review_reader=c.review_reader,
             pr_lister=c.pr_lister,
-            review_item_parser=item_parser,
+            review_finding_parser=item_parser,
             pr_repository=c.pr_repository,
             notifier=notifier,
             token_verifier=c.token_verifier,
@@ -307,7 +304,7 @@ class CompositionRoot:
             review_reader=c.review_reader,
             pr_lister=c.pr_lister,
             repo_lister=c.repo_lister,
-            review_item_parser=item_parser,
+            review_finding_parser=item_parser,
             cli_runner=cli_runner,
             list_allowed_repositories=list_allowed_repos,
             notifier=notifier,

@@ -119,7 +119,7 @@ class BaseLlmAdapter(LlmReviewPort, ABC):
             len(prompt_text),
         )
 
-    def _log_review_items(self, review: CodeReview) -> None:
+    def _log_review_findings(self, review: CodeReview) -> None:
         """Log structured review items when debug logging is active."""
         if not logger.isEnabledFor(logging.DEBUG) or not review.items:
             return
@@ -174,6 +174,6 @@ class BaseLlmAdapter(LlmReviewPort, ABC):
             original_prompt=prompt_text,
             on_before_attempt=self._dump_prompt_to_file,
         )
-        self._log_review_items(review)
+        self._log_review_findings(review)
         self._log_review_summary(review, prompt_chars)
         return review

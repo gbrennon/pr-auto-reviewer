@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from ..entities.review_item import ReviewItem
+from ..entities.review_finding import ReviewFinding
 from .review_verdict import ReviewVerdict
 
 
@@ -18,7 +18,7 @@ class SubReviewGuardrails:
     """
 
     def verdict_for(
-        self, items: list[ReviewItem]
+        self, items: list[ReviewFinding]
     ) -> ReviewVerdict:
         """Return the verdict implied by the blocking status of *items*."""
         if not items:
@@ -28,7 +28,7 @@ class SubReviewGuardrails:
         return ReviewVerdict.APPROVED
 
     def is_coherent(
-        self, verdict: ReviewVerdict, items: list[ReviewItem]
+        self, verdict: ReviewVerdict, items: list[ReviewFinding]
     ) -> bool:
         """Return whether *verdict* is coherent with the items' blocking status."""
         has_blocking = any(item.is_open_blocking for item in items)
@@ -42,7 +42,7 @@ class SubReviewGuardrails:
         return not incoherent
 
     def reconcile(
-        self, verdict: ReviewVerdict, items: list[ReviewItem]
+        self, verdict: ReviewVerdict, items: list[ReviewFinding]
     ) -> ReviewVerdict:
         """Return a verdict coherent with *items*, preserving *verdict* when possible."""
         if self.is_coherent(verdict, items):

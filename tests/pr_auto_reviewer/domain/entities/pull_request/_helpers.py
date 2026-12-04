@@ -11,9 +11,9 @@ from pr_auto_reviewer.domain import (
     ItemSeverity,
     PullRequest,
     PullRequestId,
-    ReviewItem,
-    ReviewItemStatus,
+    ReviewFinding,
+    ReviewFindingStatus,
     ReviewVerdict,
 )
 
-__all__ = ['CodeReview', 'CommentId', 'CommitSha', 'FrozenInstanceError', 'ItemSeverity', 'PullRequest', 'PullRequestId', 'ReviewItem', 'ReviewItemStatus', 'ReviewVerdict', 'pytest']
+__all__ = ['CodeReview', 'CommentId', 'CommitSha', 'FrozenInstanceError', 'ItemSeverity', 'PullRequest', 'PullRequestId', 'ReviewFinding', 'ReviewFindingStatus', 'ReviewVerdict', 'pytest']

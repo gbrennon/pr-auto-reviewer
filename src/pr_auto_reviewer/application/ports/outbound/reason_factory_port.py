@@ -2,7 +2,7 @@
 
 from typing import Protocol
 
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 
 
 class ReasonFactoryPort(Protocol):
@@ -12,4 +12,4 @@ class ReasonFactoryPort(Protocol):
     formatting (e.g. grouping by severity and category).
     """
 
-    def make(self, items: list[ReviewItem]) -> str: ...
+    def make(self, items: list[ReviewFinding]) -> str: ...

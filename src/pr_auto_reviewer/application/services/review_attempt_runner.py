@@ -76,6 +76,12 @@ class ReviewAttemptRunner:
     ) -> CodeReview | None:
         if outcome is None:
             return None
+        if not outcome.has_items:
+            if outcome.requires_feedback:
+                return self._run_feedback(command, outcome, callback)
+            raise ReviewVerdictError(
+                "Review completed without findings; no publishable review exists."
+            )
         if not outcome.requires_feedback:
             return outcome.review
         return self._run_feedback(command, outcome, callback)
@@ -133,6 +139,8 @@ class ReviewAttemptRunner:
         evidence: list[dict[str, Any]],
     ) -> tuple[_PhaseRunOutcome, CodeReview | None]:
         if outcome is None:
+            return best, None
+        if not outcome.has_items:
             return best, None
         if not outcome.requires_feedback:
             return outcome, outcome.review
@@ -199,15 +207,14 @@ class ReviewAttemptRunner:
             f"{escalation}\n\n"
             f"Previous verdict: {outcome.review.verdict} — "
             f"{explanation or 'no explanation provided'}\n"
-            "Finding nothing again is a valid outcome — explain why the change "
-            "is correct."
+            "An empty review is not publishable. Return a source-grounded "
+            "finding when evidence supports one; otherwise explain the "
+            "bounded failure."
         )
 
-    @staticmethod
     def _attempt_evidence(
-        attempt: int, outcome: _PhaseRunOutcome
+        self, attempt: int, outcome: _PhaseRunOutcome
     ) -> dict[str, Any]:
-        """Record one bounded attempt for the next grounded prompt."""
         review = outcome.review
         return {
             "attempt": attempt,
@@ -219,10 +226,9 @@ class ReviewAttemptRunner:
             "verdict": review.verdict.value,
             "explanation": review.summary or review.reason or "no explanation provided",
         }
-
-    @staticmethod
-    def _is_better(candidate: _PhaseRunOutcome, current: _PhaseRunOutcome) -> bool:
-        """Prefer accepted evidence, then fewer coverage gaps and explanation."""
+    def _is_better(
+        self, candidate: _PhaseRunOutcome, current: _PhaseRunOutcome
+    ) -> bool:
         candidate_count = candidate.sufficiency.accepted_count
         current_count = current.sufficiency.accepted_count
         if candidate_count != current_count:

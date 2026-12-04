@@ -57,17 +57,29 @@ class ReviewExecution:
         prepared = self._preparation.prepare(command, pr)
         if not prepared.eligible:
             return ReviewExecutionResult(reviewed=False, duration_seconds=None)
-        review = self._run_review(prepared, command)
-        diff = cast(PullRequestDiff, prepared.diff)
-        review = self._enricher.enrich(review, diff)
-        state = ReviewStateCoordinator(
-            self._history_policy,
-            self._blocking_policy,
-            prepared.review_contains_audit,
-        )
-        pr, review = state.apply(
-            prepared.pull_request, review, prepared.audit_result, command
-        )
+        try:
+            review = self._run_review(prepared, command)
+            diff = cast(PullRequestDiff, prepared.diff)
+            review = self._enricher.enrich(review, diff)
+            state = ReviewStateCoordinator(
+                self._history_policy,
+                self._blocking_policy,
+                prepared.review_contains_audit,
+            )
+            pr, review = state.apply(
+                prepared.pull_request, review, prepared.audit_result, command
+            )
+            if not review.items:
+                raise ReviewVerdictError(
+                    "Review completed without findings; no publishable review exists."
+                )
+        except (ReviewBudgetExhaustedError, ReviewVerdictError) as exc:
+            self._persist_inconclusive(prepared.pull_request, command)
+            if isinstance(exc, ReviewBudgetExhaustedError):
+                raise ReviewVerdictError(
+                    "Review budget exhausted without a publishable verdict."
+                ) from exc
+            raise
         pr = self._publication.publish_and_record(command, review, diff, pr)
         self._dependencies.pr_repository.save(pr)
         self._log_complete(command, review)
@@ -79,15 +91,7 @@ class ReviewExecution:
     ) -> CodeReview:
         if prepared.composed is None:
             raise RuntimeError("Review preparation did not create a composed prompt")
-        try:
-            return self._runner.run(prepared, command)
-        except (ReviewBudgetExhaustedError, ReviewVerdictError) as exc:
-            self._persist_inconclusive(prepared.pull_request, command)
-            if isinstance(exc, ReviewBudgetExhaustedError):
-                raise ReviewVerdictError(
-                    "Review budget exhausted without a publishable verdict."
-                ) from exc
-            raise
+        return self._runner.run(prepared, command)
 
     def _persist_inconclusive(
         self, pr: PullRequest, command: ReviewPullRequestCommand

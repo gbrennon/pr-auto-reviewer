@@ -1,4 +1,6 @@
 from tests.fakes.fake_logger import FakeLogger
+from pr_auto_reviewer.domain.exceptions.review_verdict_error import ReviewVerdictError
+
 
 from ._helpers import *
 
@@ -32,7 +34,7 @@ class TestReviewVerdict:
     def test_shell_with_shebang_is_approved(
         self, pr_id: PullRequestId, head_sha: CommitSha,
     ) -> None:
-        """Shell script WITH shebang → no issues → APPROVED."""
+        """Shell script with no findings fails closed before publication."""
         diff = PullRequestDiff(
             pr_id=pr_id,
             head_sha=head_sha,
@@ -56,13 +58,12 @@ class TestReviewVerdict:
             review_publisher=publisher,
             logger=FakeLogger(),
         ))
-        service.execute(_request(pr_id=pr_id, head_sha=head_sha, title="Add deploy script"))
+        with pytest.raises(ReviewVerdictError, match="findings"):
+            service.execute(
+                _request(pr_id=pr_id, head_sha=head_sha, title="Add deploy script")
+            )
 
-        assert len(publisher.publish_calls) == 1
-        published: CodeReview = publisher.publish_calls[0][1]
-        assert published.verdict == ReviewVerdict.APPROVED
-        assert published.model_used == "code-review"
-
+        assert publisher.publish_calls == []
     def test_shell_missing_shebang_real_model(
         self, pr_id: PullRequestId, head_sha: CommitSha,
     ) -> None:
@@ -81,7 +82,7 @@ class TestReviewVerdict:
             verdict=ReviewVerdict.APPROVED,
             model_used="code-review",
             items=[
-                ReviewItem(id="id-1",
+                ReviewFinding(id="id-1",
                     severity=ItemSeverity.MINOR,
                     category=IssueCategory.QUALITY,
                     file_path="scripts/deploy.sh",
@@ -148,7 +149,8 @@ class TestReviewVerdict:
             review_publisher=publisher,
             logger=FakeLogger(),
         ))
-        service.execute(_request(pr_id=pr_id, head_sha=head_sha, title="Test prompt"))
+        with pytest.raises(ReviewVerdictError, match="findings"):
+            service.execute(_request(pr_id=pr_id, head_sha=head_sha, title="Test prompt"))
 
         assert len(llm_stub.review_prompt_calls) == 1
         prompt_sent: ComposedPrompt = llm_stub.review_prompt_calls[0]
@@ -169,7 +171,15 @@ class TestReviewVerdict:
 
         publisher1 = FakeReviewPublisher()
         approved_review = CodeReview(
-            items=[],
+            items=[
+                ReviewFinding(
+                    id="approved-finding",
+                    severity=ItemSeverity.MINOR,
+                    category=IssueCategory.QUALITY,
+                    file_path="src/main.py",
+                    description="Minor issue",
+                ),
+            ],
             verdict=ReviewVerdict.APPROVED,
             summary="Minor issues only",
             model_used="code-review",
@@ -191,7 +201,15 @@ class TestReviewVerdict:
 
         publisher2 = FakeReviewPublisher()
         cr_review = CodeReview(
-            items=[],
+            items=[
+                ReviewFinding(
+                    id="blocking-finding",
+                    severity=ItemSeverity.MAJOR,
+                    category=IssueCategory.QUALITY,
+                    file_path="src/main.py",
+                    description="Critical issue",
+                ),
+            ],
             verdict=ReviewVerdict.CHANGES_REQUESTED,
             summary="Critical found",
             model_used="code-review",
@@ -257,16 +275,12 @@ class TestReviewVerdict:
             review_publisher=publisher,
             logger=FakeLogger(),
         ))
-        service.execute(_request(
-            pr_id=pr_id_fixture, head_sha=head_sha_fixture, title="Review",
-        ))
+        with pytest.raises(ReviewVerdictError, match="findings"):
+            service.execute(_request(
+                pr_id=pr_id_fixture, head_sha=head_sha_fixture, title="Review",
+            ))
 
-        assert len(publisher.publish_calls) == 1
-        published: CodeReview = publisher.publish_calls[0][1]
-        assert published.verdict == ReviewVerdict.APPROVED
-        assert published.model_used == "code-review"
-        assert len(published.items) == 0  # Clean review → no items
-
+        assert publisher.publish_calls == []
     def test_e2e_review_terminal_with_items(
         self,
         pr_id_fixture: PullRequestId,
@@ -290,7 +304,7 @@ class TestReviewVerdict:
             summary="Missing shebang detected",
             model_used="code-review",
             items=[
-                ReviewItem(
+                ReviewFinding(
                     id="id-1",
                     severity=ItemSeverity.MINOR,
                     category=IssueCategory.QUALITY,

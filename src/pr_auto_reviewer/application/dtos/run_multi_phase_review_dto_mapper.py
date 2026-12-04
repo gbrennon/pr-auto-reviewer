@@ -11,7 +11,7 @@ from pr_auto_reviewer.application.dtos.requests.run_multi_phase_review_request i
 from pr_auto_reviewer.application.dtos.responses.run_multi_phase_review_response import (
     RunMultiPhaseReviewResponse,
 )
-from pr_auto_reviewer.application.dtos.review_item_mapper import ReviewItemMapper
+from pr_auto_reviewer.application.dtos.review_finding_mapper import ReviewFindingMapper
 from pr_auto_reviewer.domain.entities.advisor_agent import AdvisorAgent
 from pr_auto_reviewer.domain.entities.architect_agent import ArchitectAgent
 from pr_auto_reviewer.domain.entities.auditor_agent import AuditorAgent
@@ -31,8 +31,8 @@ from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
 class RunMultiPhaseReviewDtoMapper:
     """Translate multi-phase primitive DTOs and domain values."""
 
-    def __init__(self, item_mapper: ReviewItemMapper | None = None) -> None:
-        self._item_mapper = item_mapper or ReviewItemMapper()
+    def __init__(self, item_mapper: ReviewFindingMapper | None = None) -> None:
+        self._item_mapper = item_mapper or ReviewFindingMapper()
 
     def to_request(self, command: RunMultiPhaseReviewCommand) -> RunMultiPhaseReviewRequest:
         """Flatten a domain command for an inbound DTO port."""
