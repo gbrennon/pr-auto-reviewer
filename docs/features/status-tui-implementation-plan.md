@@ -25,7 +25,7 @@
 - Create `src/pr_auto_reviewer/application/dtos/daemon_status_snapshot.py`: immutable application DTO.
 - Modify `src/pr_auto_reviewer/application/services/show_status_service.py`: expose `snapshot()` and make `show_status()` format that snapshot.
 - Create `tests/pr_auto_reviewer/application/services/test_daemon_status_snapshot.py`: snapshot behavior tests.
-- Create `src/pr_auto_reviewer/presentation/status_dashboard.py`: Textual app and widgets.
+- Create `src/pr_auto_reviewer/presentation/tui/status_dashboard.py`: Textual app and widgets.
 - Modify `src/pr_auto_reviewer/presentation/composition_root/composition_root.py`: expose the structured status provider.
 - Modify `src/pr_auto_reviewer/presentation/composition_root/_shared.py`: export the provider used by the CLI.
 - Modify `src/pr_auto_reviewer/presentation/cli/command_line_interface.py`: select dashboard versus plain output.
@@ -125,7 +125,7 @@ git commit -m "feat(status): expose presentation snapshot provider"
 ### Task 3: Build the presentation-only Textual dashboard
 
 **Files:**
-- Create: `src/pr_auto_reviewer/presentation/status_dashboard.py`
+- Create: `src/pr_auto_reviewer/presentation/tui/status_dashboard.py`
 - Create: `tests/pr_auto_reviewer/presentation/test_status_dashboard.py`
 
 **Interfaces:**
@@ -160,7 +160,7 @@ Expected: PASS.
 - [ ] **Step 5: Commit.**
 
 ```bash
-git add src/pr_auto_reviewer/presentation/status_dashboard.py tests/pr_auto_reviewer/presentation/test_status_dashboard.py
+git add src/pr_auto_reviewer/presentation/tui/status_dashboard.py tests/pr_auto_reviewer/presentation/test_status_dashboard.py
 git commit -m "feat(status): add live textual dashboard"
 ```
 
