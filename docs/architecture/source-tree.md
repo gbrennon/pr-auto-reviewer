@@ -290,7 +290,6 @@ src/pr_auto_reviewer/
 │   │   ├── __init__.py
 │   │   ├── review_context_factory.py
 │   │   ├── architecture_detector.py
-│   │   ├── conventions_generator.py
 │   │   ├── context_serializer.py
 │   │   ├── language_detector.py
 │   │   └── python_version_detector.py

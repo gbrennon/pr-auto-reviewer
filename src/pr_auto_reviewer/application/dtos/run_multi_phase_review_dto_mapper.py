@@ -11,7 +11,7 @@ from pr_auto_reviewer.application.dtos.requests.run_multi_phase_review_request i
 from pr_auto_reviewer.application.dtos.responses.run_multi_phase_review_response import (
     RunMultiPhaseReviewResponse,
 )
-from pr_auto_reviewer.application.services.review_item_mapper import ReviewItemMapper
+from pr_auto_reviewer.application.dtos.review_item_mapper import ReviewItemMapper
 from pr_auto_reviewer.domain.entities.advisor_agent import AdvisorAgent
 from pr_auto_reviewer.domain.entities.architect_agent import ArchitectAgent
 from pr_auto_reviewer.domain.entities.auditor_agent import AuditorAgent

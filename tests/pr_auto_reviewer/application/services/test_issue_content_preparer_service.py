@@ -12,18 +12,33 @@ from pr_auto_reviewer.application.dtos.requests.prepare_issue_content_request im
 from pr_auto_reviewer.application.serializers.issue_body_builder import (
     IssueBodyBuilder,
 )
+from pr_auto_reviewer.application.services.issue_content_preparation_service import (
+    IssueContentPreparationService,
+)
 from pr_auto_reviewer.application.services.issue_content_preparer_service import (
     IssueContentPreparerService,
 )
 from pr_auto_reviewer.domain.entities.review_item import ReviewItem
 from pr_auto_reviewer.domain.value_objects.issue_category import IssueCategory
 from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
+from pr_auto_reviewer.domain.value_objects.issue_content import IssueContent
 from pr_auto_reviewer.domain.value_objects.pull_request_id import PullRequestId
 from tests.fakes import FakeConversationPromptRenderer
 from tests.fakes.fake_logger import FakeLogger
 
 
 class TestIssueContentPreparerService:
+
+    @staticmethod
+    def _build_preparation(
+        mock_chat_port: MagicMock, logger: FakeLogger | None = None
+    ) -> IssueContentPreparationService:
+        return IssueContentPreparationService(
+            chat_port=mock_chat_port,
+            issue_body_builder=IssueBodyBuilder(),
+            prompt_renderer=FakeConversationPromptRenderer(),
+            logger=logger if logger is not None else FakeLogger(),
+        )
 
     def test_prepares_content_from_valid_json_response(
         self, _pr_id: PullRequestId, _item: ReviewItem
@@ -34,10 +49,7 @@ class TestIssueContentPreparerService:
         )
 
         service = IssueContentPreparerService(
-            chat_port=mock_chat_port,
-            issue_body_builder=IssueBodyBuilder(),
-            prompt_renderer=FakeConversationPromptRenderer(),
-            logger=FakeLogger(),
+            self._build_preparation(mock_chat_port)
         )
 
         content = service.execute(
@@ -68,10 +80,7 @@ class TestIssueContentPreparerService:
         )
 
         service = IssueContentPreparerService(
-            chat_port=mock_chat_port,
-            issue_body_builder=IssueBodyBuilder(),
-            prompt_renderer=FakeConversationPromptRenderer(),
-            logger=FakeLogger(),
+            self._build_preparation(mock_chat_port)
         )
 
         content = service.execute(
@@ -96,10 +105,7 @@ class TestIssueContentPreparerService:
         mock_chat_port.send.return_value = ""
 
         service = IssueContentPreparerService(
-            chat_port=mock_chat_port,
-            issue_body_builder=IssueBodyBuilder(),
-            prompt_renderer=FakeConversationPromptRenderer(),
-            logger=FakeLogger(),
+            self._build_preparation(mock_chat_port)
         )
 
         content = service.execute(
@@ -124,10 +130,7 @@ class TestIssueContentPreparerService:
         mock_chat_port.send.return_value = "Sorry, I cannot format this as JSON."
 
         service = IssueContentPreparerService(
-            chat_port=mock_chat_port,
-            issue_body_builder=IssueBodyBuilder(),
-            prompt_renderer=FakeConversationPromptRenderer(),
-            logger=FakeLogger(),
+            self._build_preparation(mock_chat_port)
         )
 
         content = service.execute(
@@ -152,10 +155,7 @@ class TestIssueContentPreparerService:
         mock_chat_port.send.side_effect = RuntimeError("LLM connection timeout")
 
         service = IssueContentPreparerService(
-            chat_port=mock_chat_port,
-            issue_body_builder=IssueBodyBuilder(),
-            prompt_renderer=FakeConversationPromptRenderer(),
-            logger=FakeLogger(),
+            self._build_preparation(mock_chat_port)
         )
 
         content = service.execute(
@@ -180,10 +180,7 @@ class TestIssueContentPreparerService:
         mock_chat_port.send.return_value = '{"title": "", "body": "   "}'
 
         service = IssueContentPreparerService(
-            chat_port=mock_chat_port,
-            issue_body_builder=IssueBodyBuilder(),
-            prompt_renderer=FakeConversationPromptRenderer(),
-            logger=FakeLogger(),
+            self._build_preparation(mock_chat_port)
         )
 
         content = service.execute(
@@ -208,10 +205,7 @@ class TestIssueContentPreparerService:
         mock_chat_port.send.return_value = '["title", "body"]'
 
         service = IssueContentPreparerService(
-            chat_port=mock_chat_port,
-            issue_body_builder=IssueBodyBuilder(),
-            prompt_renderer=FakeConversationPromptRenderer(),
-            logger=FakeLogger(),
+            self._build_preparation(mock_chat_port)
         )
 
         content = service.execute(
@@ -238,10 +232,7 @@ class TestIssueContentPreparerService:
         )
 
         service = IssueContentPreparerService(
-            chat_port=mock_chat_port,
-            issue_body_builder=IssueBodyBuilder(),
-            prompt_renderer=FakeConversationPromptRenderer(),
-            logger=FakeLogger(),
+            self._build_preparation(mock_chat_port)
         )
 
         content = service.execute(
@@ -259,28 +250,6 @@ class TestIssueContentPreparerService:
         assert content.title == 'Handle "quotes" and {braces}'
         assert 'Nested {data} with "escapes"' in content.body
 
-    def test_logs_chat_failure_with_exception_details(
-        self, _pr_id: PullRequestId, _item: ReviewItem
-    ) -> None:
-        mock_chat_port = MagicMock()
-        mock_chat_port.send.side_effect = RuntimeError("LLM connection timeout")
-        logger = FakeLogger()
-        service = IssueContentPreparerService(
-            chat_port=mock_chat_port,
-            issue_body_builder=IssueBodyBuilder(),
-            prompt_renderer=FakeConversationPromptRenderer(),
-            logger=logger,
-        )
-
-        service.prepare(_pr_id, _item)
-
-        assert logger.calls == [
-            (
-                "warning",
-                "Sub-agent issue content preparation failed for item "
-                "item-1 on owner/repo#42: LLM connection timeout",
-            )
-        ]
 
     @pytest.fixture
     def _pr_id(self) -> PullRequestId:
@@ -295,21 +264,31 @@ class TestIssueContentPreparerService:
             file_path="src/main.py",
             description="Null check missing",
         )
-    def test_prepares_content_from_domain_values(
+
+    def test_execute_delegates_to_domain_content_preparation(
         self, _pr_id: PullRequestId, _item: ReviewItem
     ) -> None:
-        mock_chat_port = MagicMock()
-        mock_chat_port.send.return_value = (
-            '{"title": "Domain Title", "body": "Domain Body"}'
+        preparation = MagicMock()
+        preparation.prepare.return_value = IssueContent(
+            title="Prepared Title", body="Prepared Body"
         )
-        service = IssueContentPreparerService(
-            chat_port=mock_chat_port,
-            issue_body_builder=IssueBodyBuilder(),
-            prompt_renderer=FakeConversationPromptRenderer(),
-            logger=FakeLogger(),
+        service = IssueContentPreparerService(preparation)
+
+        result = service.execute(
+            PrepareIssueContentRequest(
+                repository=_pr_id.repository,
+                pull_request_number=_pr_id.number,
+                item_id=_item.id,
+                severity=_item.severity.value,
+                category=_item.category.value,
+                file_path=_item.file_path,
+                description=_item.description,
+            )
         )
 
-        content = service.prepare(_pr_id, _item)
-
-        assert content.title == "Domain Title"
-        assert content.body == "Domain Body"
+        assert result.title == "Prepared Title"
+        assert result.body == "Prepared Body"
+        preparation.prepare.assert_called_once()
+        prepared_pr_id, prepared_item = preparation.prepare.call_args.args
+        assert prepared_pr_id == _pr_id
+        assert prepared_item.id == _item.id

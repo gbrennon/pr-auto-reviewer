@@ -48,7 +48,7 @@ class TestOrchestratorResetsBudgetPerReview:
             VerifyFindingsCommand,
             lambda command: list(command.items),
         )
-        orchestrator = _build_orchestrator(
+        runner = _build_runner(
             command_bus=bus,
             tool_factory=lambda *args: object(),
             chat_client=chat_port,
@@ -58,7 +58,7 @@ class TestOrchestratorResetsBudgetPerReview:
         )
         chat_port.calls_started = 300
 
-        orchestrator.run(self._command(plan))
+        runner.run(self._command(plan))
         assert chat_port.calls_started == 0
 
     def test_legacy_keyword_constructor_is_rejected(self) -> None:

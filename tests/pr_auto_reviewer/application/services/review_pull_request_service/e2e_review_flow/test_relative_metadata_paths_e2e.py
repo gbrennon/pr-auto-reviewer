@@ -19,9 +19,11 @@ from pr_auto_reviewer.application.ports.outbound.review_context_factory_port imp
 from pr_auto_reviewer.application.ports.outbound.review_publisher_port import (
     ReviewPublisherPort,
 )
-from pr_auto_reviewer.application.services.multi_phase_review_orchestrator_service import (
+from pr_auto_reviewer.application.services.multi_phase_review_dependencies import (
     MultiPhaseReviewDependencies,
-    MultiPhaseReviewOrchestratorService,
+)
+from pr_auto_reviewer.application.services.multi_phase_review_runner import (
+    MultiPhaseReviewRunner,
 )
 from pr_auto_reviewer.application.services.review_pull_request_service import (
     ReviewPullRequestDependencies,
@@ -169,13 +171,12 @@ class TestRelativeMetadataPathsE2E:
         command_bus = InMemoryCommandBus({
             RunAgentConversationCommand: PhaseResultHandler(phase_result),
         })
-        orchestrator = MultiPhaseReviewOrchestratorService(
-            MultiPhaseReviewDependencies(
-                command_bus=command_bus,
-                tool_factory=lambda repo_path, changed_files, base_sha: object(),
-                logger=FakeLoggerPort(),
-            )
+        dependencies = MultiPhaseReviewDependencies(
+            command_bus=command_bus,
+            tool_factory=lambda repo_path, changed_files, base_sha: object(),
+            logger=FakeLoggerPort(),
         )
+        runner = MultiPhaseReviewRunner(dependencies)
         plan = ReviewPlan(
             phases=(ReviewPhase(
                 phase_id="architect",
@@ -187,7 +188,7 @@ class TestRelativeMetadataPathsE2E:
         )
         command_bus.register(
             RunMultiPhaseReviewCommand,
-            RunMultiPhaseReviewCommandAdapter(orchestrator).execute,
+            RunMultiPhaseReviewCommandAdapter(runner).execute,
         )
         publisher = ReviewPublisherFake()
         service = ReviewPullRequestService(ReviewPullRequestDependencies(

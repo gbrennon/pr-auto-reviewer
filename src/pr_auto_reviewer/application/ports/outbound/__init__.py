@@ -1,4 +1,5 @@
 from .agent_chat_port import AgentChatPort
+from .audit_transcript_runner_port import AuditTranscriptRunner
 from .agent_conversation_command_runner_port import (
     AgentConversationCommandRunnerPort,
 )
@@ -16,9 +17,13 @@ from .issue_content_preparation_port import IssueContentPreparationPort
 from .issue_tracker_port import IssueTrackerPort
 from .llm_review_port import LlmReviewPort
 from .local_repository_port import LocalRepositoryPort
+from .multi_phase_review_command_runner_port import (
+    MultiPhaseReviewCommandRunnerPort,
+)
 from .next_phase_briefing_port import NextPhaseBriefingPort
 from .notifier_port import NotifierPort
 from .phase_assessment_port import PhaseAssessmentPort
+from .phase_turn_observer_port import PhaseTurnObserverPort
 from .process_liveness_port import ProcessLivenessPort
 from .prompt_renderer_port import PromptRendererPort
 from .pull_request_repository_port import PullRequestRepositoryPort
@@ -33,6 +38,7 @@ from .verdict_event_mapper_port import VerdictEventMapperPort
 
 __all__ = [
     "AgentChatPort",
+    "AuditTranscriptRunner",
     "AgentConversationCommandRunnerPort",
     "ApiAccessCapabilityQueryPort",
     "ApiAccessCapabilityStorePort",
@@ -48,9 +54,11 @@ __all__ = [
     "IssueTrackerPort",
     "LlmReviewPort",
     "LocalRepositoryPort",
+    "MultiPhaseReviewCommandRunnerPort",
     "NextPhaseBriefingPort",
     "NotifierPort",
     "PhaseAssessmentPort",
+    "PhaseTurnObserverPort",
     "ProcessLivenessPort",
     "PromptRendererPort",
     "PullRequestRepositoryPort",

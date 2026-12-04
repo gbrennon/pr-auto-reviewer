@@ -6,7 +6,7 @@ from pr_auto_reviewer.application.dtos.requests.verify_findings_request import (
 from pr_auto_reviewer.application.ports.inbound.verify_findings_port import (
     VerifyFindingsPort,
 )
-from pr_auto_reviewer.application.services.review_item_payload_codec import (
+from pr_auto_reviewer.application.dtos.review_item_payload_codec import (
     ReviewItemPayloadCodec,
 )
 from pr_auto_reviewer.domain.entities.review_item import ReviewItem
