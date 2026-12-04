@@ -26,7 +26,7 @@ from pr_auto_reviewer.application.ports.outbound.multi_phase_review_command_runn
     MultiPhaseReviewCommandRunnerPort,
 )
 from pr_auto_reviewer.infrastructure.dto_mappers import RunAgentConversationDtoMapper
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.entities.reviewer_agent import ReviewerAgent
 from pr_auto_reviewer.domain.messages.commands.run_agent_conversation_command import (
     RunAgentConversationCommand,
@@ -36,11 +36,11 @@ from pr_auto_reviewer.domain.messages.commands.run_multi_phase_review_command im
 )
 from pr_auto_reviewer.domain.value_objects.code_review import CodeReview
 from pr_auto_reviewer.domain.value_objects.phase_result import PhaseResult
-from pr_auto_reviewer.domain.value_objects.review_item_rejection import (
-    ReviewItemRejection,
+from pr_auto_reviewer.domain.value_objects.review_finding_rejection import (
+    ReviewFindingRejection,
 )
-from pr_auto_reviewer.domain.value_objects.review_item_rejection_kind import (
-    ReviewItemRejectionKind,
+from pr_auto_reviewer.domain.value_objects.review_finding_rejection_kind import (
+    ReviewFindingRejectionKind,
 )
 from pr_auto_reviewer.domain.value_objects.review_phase import ReviewPhase
 from pr_auto_reviewer.domain.value_objects.review_plan import ReviewPlan
@@ -59,7 +59,7 @@ def _runner(recorded: list[RunAgentConversationCommand]):
         recorded.append(command)
         return PhaseResult(
             items=[
-                ReviewItem(
+                ReviewFinding(
                     severity="major",
                     category="bug",
                     file_path="src/main.py",
@@ -70,9 +70,9 @@ def _runner(recorded: list[RunAgentConversationCommand]):
             llm_reason="The branch is unreachable.",
             llm_summary="One issue found.",
             rejections=(
-                ReviewItemRejection(
+                ReviewFindingRejection(
                     raw_item_id="candidate-1",
-                    kind=ReviewItemRejectionKind.INVALID_PATH,
+                    kind=ReviewFindingRejectionKind.INVALID_PATH,
                     message="candidate rejected",
                 ),
             ),
@@ -96,7 +96,7 @@ def test_agent_request_response_schemas_contain_only_primitive_fields() -> None:
     assert "Path" not in fields_text
     assert "Any" not in fields_text
     assert "ReviewPlan" not in fields_text
-    assert "ReviewItem" not in fields_text
+    assert "ReviewFinding" not in fields_text
 
 
 def test_agent_command_adapter_preserves_tool_executor_for_internal_runner() -> None:
@@ -122,7 +122,7 @@ def test_agent_command_adapter_preserves_tool_executor_for_internal_runner() -> 
     assert result.llm_verdict == ReviewVerdict.CHANGES_REQUESTED.value
 
 def test_agent_phase_result_mapping_is_lossless() -> None:
-    item = ReviewItem(
+    item = ReviewFinding(
         severity="major",
         category="bug",
         file_path="src/main.py",
@@ -152,9 +152,9 @@ def test_agent_phase_result_mapping_is_lossless() -> None:
         unread_changed_files=("src/other.py",),
         skip_reasons=["Rejected candidate."],
         rejections=(
-            ReviewItemRejection(
+            ReviewFindingRejection(
                 raw_item_id="candidate-1",
-                kind=ReviewItemRejectionKind.INVALID_PATH,
+                kind=ReviewFindingRejectionKind.INVALID_PATH,
                 message="Rejected candidate.",
             ),
         ),
@@ -167,7 +167,7 @@ def test_agent_phase_result_mapping_is_lossless() -> None:
 
 
 def test_multi_phase_command_adapter_preserves_domain_command_and_review() -> None:
-    item = ReviewItem(
+    item = ReviewFinding(
         severity="critical",
         category="security",
         file_path="src/main.py",

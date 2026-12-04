@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
-from pr_auto_reviewer.domain.services.deterministic_review_item_policy import (
-    DeterministicReviewItemPolicy,
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
+from pr_auto_reviewer.domain.services.deterministic_review_finding_policy import (
+    DeterministicReviewFindingPolicy,
 )
 from pr_auto_reviewer.domain.services.suggestion_scope_policy import (
     SuggestionScopePolicy,
@@ -21,7 +21,7 @@ class ReviewResultEnricher:
     """Ground suggestion targets and append deterministic review findings."""
 
     def __init__(self) -> None:
-        self._deterministic = DeterministicReviewItemPolicy()
+        self._deterministic = DeterministicReviewFindingPolicy()
         self._paths = SuggestionPathPolicy()
 
     def enrich(self, review: CodeReview, diff: PullRequestDiff) -> CodeReview:
@@ -35,8 +35,8 @@ class ReviewResultEnricher:
         return self._deterministic.merge(scoped, diff.diff_content)
 
     def _materialize_suggestion(
-        self, suggestion: ReviewItem, diff: PullRequestDiff
-    ) -> ReviewItem | None:
+        self, suggestion: ReviewFinding, diff: PullRequestDiff
+    ) -> ReviewFinding | None:
         file_path = str(suggestion.file_path or "").strip()
         if not file_path:
             return suggestion

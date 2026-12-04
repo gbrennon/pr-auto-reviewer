@@ -1,23 +1,23 @@
 from .blocking_review_policy import BlockingReviewPolicy
-from .deterministic_review_item_policy import DeterministicReviewItemPolicy
+from .deterministic_review_finding_policy import DeterministicReviewFindingPolicy
 from .finding_identity import FindingIdentity
 from .finding_merge_policy import FindingMergePolicy
 from .issue_command_parser import IssueCommandParser
 from .repository_allow_list import RepositoryAllowList
 from .review_history_policy import ReviewHistoryPolicy
-from .review_item_factory import ReviewItemFactory
-from .review_item_parser import ReviewItemParser
-from .review_item_sufficiency_policy import ReviewItemSufficiencyPolicy
+from .review_finding_factory import ReviewFindingFactory
+from .review_finding_parser import ReviewFindingParser
+from .review_finding_sufficiency_policy import ReviewFindingSufficiencyPolicy
 
 __all__ = [
     "BlockingReviewPolicy",
-    "DeterministicReviewItemPolicy",
+    "DeterministicReviewFindingPolicy",
     "FindingIdentity",
     "FindingMergePolicy",
     "IssueCommandParser",
     "RepositoryAllowList",
     "ReviewHistoryPolicy",
-    "ReviewItemFactory",
-    "ReviewItemParser",
-    "ReviewItemSufficiencyPolicy",
+    "ReviewFindingFactory",
+    "ReviewFindingParser",
+    "ReviewFindingSufficiencyPolicy",
 ]

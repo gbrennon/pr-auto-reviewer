@@ -27,9 +27,6 @@ from pr_auto_reviewer.application.ports.outbound.review_reader_port import (
 from pr_auto_reviewer.application.ports.outbound.token_verifier_port import (
     TokenVerifierPort,
 )
-from pr_auto_reviewer.application.serializers.issue_body_builder import (
-    IssueBodyBuilder,
-)
 from pr_auto_reviewer.application.services.process_issue_commands_service import (
     ProcessIssueCommandsService,
 )
@@ -37,7 +34,7 @@ from pr_auto_reviewer.application.services.review_pull_request_service import (
     ReviewPullRequestService,
 )
 from pr_auto_reviewer.domain.services.issue_command_parser import IssueCommandParser
-from pr_auto_reviewer.domain.services.review_item_parser import ReviewItemParser
+from pr_auto_reviewer.domain.services.review_finding_parser import ReviewFindingParser
 from pr_auto_reviewer.infrastructure.client.repo_update_tracker import RepoUpdateTracker
 from pr_auto_reviewer.infrastructure.command_bus.in_memory_command_bus import (
     InMemoryCommandBus,
@@ -45,7 +42,7 @@ from pr_auto_reviewer.infrastructure.command_bus.in_memory_command_bus import (
 from pr_auto_reviewer.infrastructure.config import load_config
 from pr_auto_reviewer.infrastructure.container import Container
 from pr_auto_reviewer.infrastructure.temp_file_cleaner import clean_temp_files
-from pr_auto_reviewer.presentation.cli.runner import CliRunner
+from pr_auto_reviewer.presentation.cli.cli_runner import CliRunner
 from pr_auto_reviewer.presentation.polling_daemon import (
     PollingDaemon,
     PollingDaemonConfig,
@@ -89,4 +86,4 @@ def show_status() -> str:
     return root.show_status()
 
 
-__all__ = ['CliRunner', 'Container', 'ConversationLoggerPort', 'InMemoryCommandBus', 'IssueBodyBuilder', 'IssueCommandParser', 'ListAllowedRepositories', 'NotifierPort', 'PollingDaemon', 'PollingDaemonConfig', 'PrListerPort', 'ProcessIssueCommandsPort', 'ProcessIssueCommandsService', 'RepoListerPort', 'RepoUpdateTracker', 'ReviewItemParser', 'ReviewPullRequestPort', 'ReviewPullRequestService', 'ReviewReaderPort', 'TokenVerifierPort', 'annotations', 'bootstrap', 'clean_temp_files', 'dataclass', 'load_config', 'logger', 'logging', 'run_daemon', 'show_status', 'status_snapshot']
+__all__ = ['CliRunner', 'Container', 'ConversationLoggerPort', 'InMemoryCommandBus', 'IssueCommandParser', 'ListAllowedRepositories', 'NotifierPort', 'PollingDaemon', 'PollingDaemonConfig', 'PrListerPort', 'ProcessIssueCommandsPort', 'ProcessIssueCommandsService', 'RepoListerPort', 'RepoUpdateTracker', 'ReviewFindingParser', 'ReviewPullRequestPort', 'ReviewPullRequestService', 'ReviewReaderPort', 'TokenVerifierPort', 'annotations', 'bootstrap', 'clean_temp_files', 'dataclass', 'load_config', 'logger', 'logging', 'run_daemon', 'show_status', 'status_snapshot']

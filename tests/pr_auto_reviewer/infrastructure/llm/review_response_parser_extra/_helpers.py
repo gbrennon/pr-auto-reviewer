@@ -2,7 +2,7 @@
 
 import pytest
 
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.exceptions.review_verdict_error import ReviewVerdictError
 from pr_auto_reviewer.domain.value_objects.issue_category import IssueCategory
 from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
@@ -44,4 +44,4 @@ def json_loads(text: str) -> dict:
 
     return json.loads(text)
 
-__all__ = ['IssueCategory', 'ItemSeverity', 'ReviewItem', 'ReviewResponseParser', 'ReviewVerdict', 'ReviewVerdictError', '_prose_flat_content', '_prose_issues_content', 'json_loads', 'pytest']
+__all__ = ['IssueCategory', 'ItemSeverity', 'ReviewFinding', 'ReviewResponseParser', 'ReviewVerdict', 'ReviewVerdictError', '_prose_flat_content', '_prose_issues_content', 'json_loads', 'pytest']

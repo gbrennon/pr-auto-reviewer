@@ -7,7 +7,7 @@ from typing import Any, cast
 from pr_auto_reviewer.application.services.remediation_audit_service import (
     RemediationAuditService,
 )
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.messages.commands.audit_remediation_command import (
     AuditRemediationCommand,
 )
@@ -17,11 +17,11 @@ from pr_auto_reviewer.domain.value_objects.conversation_message import (
 from pr_auto_reviewer.domain.value_objects.review_audit_result import (
     ReviewAuditResult,
 )
-from pr_auto_reviewer.domain.value_objects.review_item_lifecycle import (
-    ReviewItemLifecycle,
+from pr_auto_reviewer.domain.value_objects.review_finding_lifecycle import (
+    ReviewFindingLifecycle,
 )
-from pr_auto_reviewer.domain.value_objects.review_item_status import (
-    ReviewItemStatus,
+from pr_auto_reviewer.domain.value_objects.review_finding_status import (
+    ReviewFindingStatus,
 )
 
 
@@ -50,7 +50,7 @@ class TestRemediationAuditExecute:
         source = tmp_path / "src" / "a.py"
         source.parent.mkdir()
         source.write_text("new_code()\n")
-        item = ReviewItem(
+        item = ReviewFinding(
             severity="major",
             category="correctness",
             file_path="src/a.py",
@@ -94,8 +94,8 @@ class TestRemediationAuditExecute:
 
         assert isinstance(result, ReviewAuditResult)
         assert [item.status for item in result.items] == [
-            ReviewItemStatus.RESOLVED,
-            ReviewItemStatus.OPEN,
+            ReviewFindingStatus.RESOLVED,
+            ReviewFindingStatus.OPEN,
         ]
 
     def test_resolves_only_with_non_empty_proof(self) -> None:
@@ -109,7 +109,7 @@ class TestRemediationAuditExecute:
 
         result = service.execute(self._command(self._prior()))
 
-        assert result.items[0].status is ReviewItemStatus.OPEN
+        assert result.items[0].status is ReviewFindingStatus.OPEN
 
     def test_rejects_vague_resolution_reasoning(self) -> None:
         service = self._build_service(
@@ -122,10 +122,10 @@ class TestRemediationAuditExecute:
 
         result = service.execute(self._command(self._prior()))
 
-        assert result.items[0].status is ReviewItemStatus.OPEN
+        assert result.items[0].status is ReviewFindingStatus.OPEN
 
     def test_returns_lifecycle_transition_explanation(self) -> None:
-        lifecycle = ReviewItemLifecycle.first_appearance(
+        lifecycle = ReviewFindingLifecycle.first_appearance(
             "first", "old-sha", "first observed",
         )
         command = self._command(
@@ -141,14 +141,14 @@ class TestRemediationAuditExecute:
 
         result = service.execute(command)
 
-        assert result.lifecycles[0].status is ReviewItemStatus.RESOLVED
+        assert result.lifecycles[0].status is ReviewFindingStatus.RESOLVED
         assert result.lifecycles[0].last_audited_sha == "new-sha"
         assert result.lifecycles[0].transitions[-1].explanation.startswith(
             "src/a.py:10"
         )
 
     def test_preserves_suggestion_section(self) -> None:
-        suggestion = self._item("suggestion", status=ReviewItemStatus.OPEN)
+        suggestion = self._item("suggestion", status=ReviewFindingStatus.OPEN)
         service = self._build_service(
             FakeAuditTranscriptRunner([{
                 "finding_id": "suggestion",
@@ -164,11 +164,11 @@ class TestRemediationAuditExecute:
 
         assert [item.id for item in result.items] == ["first", "second"]
         assert [item.id for item in result.suggestions] == ["suggestion"]
-        assert result.suggestions[0].status is ReviewItemStatus.OPEN
+        assert result.suggestions[0].status is ReviewFindingStatus.OPEN
 
     def test_preserves_terminal_records(self) -> None:
-        resolved = self._item("resolved", status=ReviewItemStatus.RESOLVED)
-        dismissed = self._item("dismissed", status=ReviewItemStatus.DISMISSED)
+        resolved = self._item("resolved", status=ReviewFindingStatus.RESOLVED)
+        dismissed = self._item("dismissed", status=ReviewFindingStatus.DISMISSED)
         service = self._build_service(
             FakeAuditTranscriptRunner([
                 {"finding_id": "resolved", "status": "open"},
@@ -181,8 +181,8 @@ class TestRemediationAuditExecute:
         )
 
         assert [item.status for item in result.items] == [
-            ReviewItemStatus.RESOLVED,
-            ReviewItemStatus.DISMISSED,
+            ReviewFindingStatus.RESOLVED,
+            ReviewFindingStatus.DISMISSED,
         ]
 
     def test_defaults_active_records_open_when_transcript_aborts(self) -> None:
@@ -190,7 +190,7 @@ class TestRemediationAuditExecute:
 
         result = service.execute(self._command(self._prior()))
 
-        assert all(item.status is ReviewItemStatus.OPEN for item in result.items)
+        assert all(item.status is ReviewFindingStatus.OPEN for item in result.items)
 
     def test_defaults_active_records_open_when_results_malformed(self) -> None:
         service = self._build_service(
@@ -199,7 +199,7 @@ class TestRemediationAuditExecute:
 
         result = service.execute(self._command(self._prior()))
 
-        assert all(item.status is ReviewItemStatus.OPEN for item in result.items)
+        assert all(item.status is ReviewFindingStatus.OPEN for item in result.items)
 
     def test_ignores_result_with_unknown_record_type(self) -> None:
         service = self._build_service(
@@ -213,7 +213,7 @@ class TestRemediationAuditExecute:
 
         result = service.execute(self._command(self._prior()))
 
-        assert result.items[0].status is ReviewItemStatus.OPEN
+        assert result.items[0].status is ReviewFindingStatus.OPEN
 
     def test_uses_positional_results_for_legacy_transcript(self) -> None:
         service = self._build_service(
@@ -227,13 +227,13 @@ class TestRemediationAuditExecute:
         result = service.execute(self._command(self._prior()))
 
         assert [item.status for item in result.items] == [
-            ReviewItemStatus.OPEN,
-            ReviewItemStatus.RESOLVED,
+            ReviewFindingStatus.OPEN,
+            ReviewFindingStatus.RESOLVED,
         ]
 
-    @staticmethod
-    def _item(item_id: str, status: ReviewItemStatus = ReviewItemStatus.OPEN) -> ReviewItem:
-        return ReviewItem(
+    @classmethod
+    def _item(cls, item_id: str, status: ReviewFindingStatus = ReviewFindingStatus.OPEN) -> ReviewFinding:
+        return ReviewFinding(
             severity="major",
             category="correctness",
             file_path="src/a.py",
@@ -243,15 +243,15 @@ class TestRemediationAuditExecute:
         )
 
     @classmethod
-    def _prior(cls) -> list[ReviewItem]:
+    def _prior(cls) -> list[ReviewFinding]:
         return [cls._item("first"), cls._item("second")]
 
     @classmethod
     def _command(
         cls,
-        prior_items: list[ReviewItem],
-        prior_suggestions: list[ReviewItem] | None = None,
-        prior_lifecycles: tuple[ReviewItemLifecycle, ...] = (),
+        prior_items: list[ReviewFinding],
+        prior_suggestions: list[ReviewFinding] | None = None,
+        prior_lifecycles: tuple[ReviewFindingLifecycle, ...] = (),
         current_sha: str = "current-sha",
     ) -> AuditRemediationCommand:
         return AuditRemediationCommand(
@@ -264,8 +264,7 @@ class TestRemediationAuditExecute:
             current_sha=current_sha,
         )
 
-    @staticmethod
-    def _build_service(
+    def _build_service(self,
         runner: FakeAuditTranscriptRunner,
     ) -> RemediationAuditService:
         return RemediationAuditService(

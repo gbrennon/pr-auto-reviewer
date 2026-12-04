@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 
 @dataclass
-class FakeReviewItemSchema:
+class FakeReviewFindingSchema:
     """Fake review item schema for testing."""
 
     file: str = ""
@@ -30,7 +30,7 @@ class FakeReviewItemSchema:
         }
 
     @classmethod
-    def from_parser_dict(cls, data: dict[str, object]) -> FakeReviewItemSchema:
+    def from_parser_dict(cls, data: dict[str, object]) -> FakeReviewFindingSchema:
         """Construct from a parser-produced dict."""
         return cls(
             file=str(data.get("file", "")),
@@ -44,7 +44,7 @@ class FakeReviewItemSchema:
 
 
 @dataclass
-class FakeReviewItem:
+class FakeReviewFinding:
     """Fake domain review item for testing."""
 
     file: str = ""

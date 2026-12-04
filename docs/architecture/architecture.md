@@ -43,13 +43,13 @@ domain-owned `LoggerPort`; infrastructure owns its Python logging adapter.
 `notice` (5), `info` (6), and `debug` (7). `notice` is the default
 threshold; the debug configuration overrides it.
 
-- **Entities** — mutable-free state with behavior (`ReviewItem`, `PullRequest`).
+- **Entities** — mutable-free state with behavior (`ReviewFinding`, `PullRequest`).
 - **Value objects** — `frozen=True` dataclasses (`CodeReview`,
   `ReviewVerdict`, `ItemSeverity`, `PullRequestDiff`, …). Mutation means
   `dataclasses.replace()`, never attribute assignment. Frozen objects
   must not gain mutable fields or side-effectful `__post_init__`.
 - **Domain services** — stateless validators/factories
-  (`ReviewItemFactory`, `IssueCommandParser`, …).
+  (`ReviewFindingFactory`, `IssueCommandParser`, …).
 - **Messages** — commands (intent) and events (facts) that cross
   application boundaries.
 - **Agent phase model** — `SubAgent` roles, `ReviewPlan`, `ReviewPhase`,

@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 
 
 class FindingSourceContext:
     """Format findings with cited-file context for verifier prompts."""
 
-    def format_findings(self, items: list[ReviewItem], repo_path: Path) -> str:
+    def format_findings(self, items: list[ReviewFinding], repo_path: Path) -> str:
         """Render each finding and any available surrounding source context."""
         parts: list[str] = []
         for index, item in enumerate(items):

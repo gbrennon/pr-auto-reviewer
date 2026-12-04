@@ -5,12 +5,12 @@ from __future__ import annotations
 from pr_auto_reviewer.application.services.phase_run_outcome import (
     _PhaseRunOutcome,
 )
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.value_objects.code_review import CodeReview
 from pr_auto_reviewer.domain.value_objects.issue_category import IssueCategory
 from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
-from pr_auto_reviewer.domain.value_objects.review_item_sufficiency import (
-    ReviewItemSufficiency,
+from pr_auto_reviewer.domain.value_objects.review_finding_sufficiency import (
+    ReviewFindingSufficiency,
 )
 from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
 
@@ -18,8 +18,7 @@ from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
 class TestPhaseRunOutcome:
     """Validate behavior and property accessors on _PhaseRunOutcome."""
 
-    @staticmethod
-    def _create_review(items: tuple[ReviewItem, ...] = ()) -> CodeReview:
+    def _create_review(self, items: tuple[ReviewFinding, ...] = ()) -> CodeReview:
         """Create a CodeReview for testing."""
         return CodeReview(
             verdict=ReviewVerdict.APPROVED,
@@ -29,10 +28,9 @@ class TestPhaseRunOutcome:
             model_used="test-model",
         )
 
-    @staticmethod
-    def _create_item(file_path: str = "src/main.py") -> ReviewItem:
-        """Create a single ReviewItem for testing."""
-        return ReviewItem(
+    def _create_item(self, file_path: str = "src/main.py") -> ReviewFinding:
+        """Create a single ReviewFinding for testing."""
+        return ReviewFinding(
             file_path=file_path,
             line="10",
             severity=ItemSeverity.MAJOR,
@@ -43,7 +41,7 @@ class TestPhaseRunOutcome:
     def test_clean_refutation_delegates_to_sufficiency(self) -> None:
         outcome = _PhaseRunOutcome(
             review=self._create_review(),
-            sufficiency=ReviewItemSufficiency(
+            sufficiency=ReviewFindingSufficiency(
                 accepted_count=0,
                 invalid_count=0,
                 refuted_count=3,
@@ -59,7 +57,7 @@ class TestPhaseRunOutcome:
     def test_complete_clean_outcome_does_not_require_feedback(self) -> None:
         outcome = _PhaseRunOutcome(
             review=self._create_review(),
-            sufficiency=ReviewItemSufficiency(
+            sufficiency=ReviewFindingSufficiency(
                 accepted_count=0,
                 invalid_count=0,
                 refuted_count=0,
@@ -76,7 +74,7 @@ class TestPhaseRunOutcome:
         item = self._create_item()
         outcome = _PhaseRunOutcome(
             review=self._create_review(items=(item,)),
-            sufficiency=ReviewItemSufficiency(
+            sufficiency=ReviewFindingSufficiency(
                 accepted_count=1,
                 invalid_count=0,
                 refuted_count=2,

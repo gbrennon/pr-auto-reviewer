@@ -1,6 +1,6 @@
 """Tests for RetryPromptBuilder using captured fixtures."""
 
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.value_objects.code_review import CodeReview
 from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
 from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
@@ -34,7 +34,7 @@ class TestRetryPromptBuilder:
         builder = RetryPromptBuilder()
         review = CodeReview(
             verdict=ReviewVerdict.CHANGES_REQUESTED, summary="s",
-            items=[ReviewItem(id="i1", severity="minor", category="quality",
+            items=[ReviewFinding(id="i1", severity="minor", category="quality",
                               file_path="", description="",
                               current_code="", suggested_fix="")],
             model_used="m",
@@ -67,7 +67,7 @@ class TestRetryPromptBuilder:
         builder = RetryPromptBuilder()
         review = CodeReview(
             verdict=ReviewVerdict.CHANGES_REQUESTED, summary="s",
-            items=[ReviewItem(id="id-1,", severity=ItemSeverity.MINOR, category="bug",
+            items=[ReviewFinding(id="id-1,", severity=ItemSeverity.MINOR, category="bug",
                               description="", file_path="f.py", current_code="c", suggested_fix="x")],
             model_used="m",
             reason="test reason",
@@ -79,7 +79,7 @@ class TestRetryPromptBuilder:
         builder = RetryPromptBuilder()
         review = CodeReview(
             verdict=ReviewVerdict.CHANGES_REQUESTED, summary="s",
-            items=[ReviewItem(id="id-1,", severity=ItemSeverity.MINOR, category="bug",
+            items=[ReviewFinding(id="id-1,", severity=ItemSeverity.MINOR, category="bug",
                               description="d", file_path="f.py", current_code="", suggested_fix="x")],
             model_used="m",
             reason="test reason",
@@ -91,7 +91,7 @@ class TestRetryPromptBuilder:
         builder = RetryPromptBuilder()
         review = CodeReview(
             verdict=ReviewVerdict.CHANGES_REQUESTED, summary="s",
-            items=[ReviewItem(id="id-1,", severity=ItemSeverity.MINOR, category="bug",
+            items=[ReviewFinding(id="id-1,", severity=ItemSeverity.MINOR, category="bug",
                               description="d", file_path="f.py", current_code="c", suggested_fix="")],
             model_used="m",
             reason="test reason",
@@ -103,7 +103,7 @@ class TestRetryPromptBuilder:
         builder = RetryPromptBuilder()
         review = CodeReview(
             verdict=ReviewVerdict.CHANGES_REQUESTED, summary="s",
-            items=[ReviewItem(id="id-1,", severity=ItemSeverity.MINOR, category="bug",
+            items=[ReviewFinding(id="id-1,", severity=ItemSeverity.MINOR, category="bug",
                               description="d", file_path="", current_code="c", suggested_fix="x")],
             model_used="m",
             reason="test reason",
@@ -115,7 +115,7 @@ class TestRetryPromptBuilder:
         builder = RetryPromptBuilder()
         review = CodeReview(
             verdict=ReviewVerdict.CHANGES_REQUESTED, summary="s",
-            items=[ReviewItem(id="id-1,", severity=ItemSeverity.MINOR, category="bug",
+            items=[ReviewFinding(id="id-1,", severity=ItemSeverity.MINOR, category="bug",
                               description="d", file_path="f.py", current_code="c", suggested_fix="x")],
             model_used="m",
             reason="test reason",

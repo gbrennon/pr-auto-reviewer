@@ -24,14 +24,14 @@ from pr_auto_reviewer.application.services.process_issue_commands_service import
 from pr_auto_reviewer.application.services.review_pull_request_service import (
     ReviewPullRequestService,
 )
-from pr_auto_reviewer.domain.services.review_item_parser import ReviewItemParser
+from pr_auto_reviewer.domain.services.review_finding_parser import ReviewFindingParser
 from pr_auto_reviewer.domain.value_objects.commit_sha import CommitSha
 from pr_auto_reviewer.domain.value_objects.git_credentials import GitCredentials
 from pr_auto_reviewer.domain.value_objects.pull_request_id import PullRequestId
 from pr_auto_reviewer.infrastructure.config import Config
 from pr_auto_reviewer.infrastructure.git_platform.git_provider import GitProvider
 from pr_auto_reviewer.infrastructure.python_logger_adapter import NOTICE_LEVEL
-from pr_auto_reviewer.presentation.cli.runner import CliRunner
+from pr_auto_reviewer.presentation.cli.cli_runner import CliRunner
 from pr_auto_reviewer.presentation.composition_root import (
     ApplicationComponents,
     CompositionRoot,
@@ -93,9 +93,9 @@ class TestCompositionRoot:
     def test_components_repo_lister_is_not_none(self, _root):
         assert _root.components.repo_lister is not None
 
-    def test_components_review_item_parser_is_wired(self, _root):
+    def test_components_review_finding_parser_is_wired(self, _root):
         assert isinstance(
-            _root.components.review_item_parser, ReviewItemParser,
+            _root.components.review_finding_parser, ReviewFindingParser,
         )
 
     def test_components_cli_runner_is_wired(self, _root):
@@ -117,7 +117,7 @@ class TestCompositionRoot:
             lambda: _fake_config,
         )
         monkeypatch.setattr(
-            "pr_auto_reviewer.infrastructure.container._container.load_config",
+            "pr_auto_reviewer.infrastructure.container.container.load_config",
             lambda: _fake_config,
         )
         fake_notifier = FakeNotifier()
@@ -143,7 +143,7 @@ class TestCompositionRoot:
             lambda: _fake_config,
         )
         monkeypatch.setattr(
-            "pr_auto_reviewer.infrastructure.container._container.load_config",
+            "pr_auto_reviewer.infrastructure.container.container.load_config",
             lambda: _fake_config,
         )
         provider = FakeProvider()
@@ -178,7 +178,7 @@ class TestCompositionRoot:
             lambda: _fake_config,
         )
         monkeypatch.setattr(
-            "pr_auto_reviewer.infrastructure.container._container.load_config",
+            "pr_auto_reviewer.infrastructure.container.container.load_config",
             lambda: _fake_config,
         )
         provider = FakeProvider()
@@ -208,7 +208,7 @@ class TestCompositionRoot:
             lambda: _fake_config,
         )
         monkeypatch.setattr(
-            "pr_auto_reviewer.infrastructure.container._container.load_config",
+            "pr_auto_reviewer.infrastructure.container.container.load_config",
             lambda: _fake_config,
         )
         provider = NoneProvider()
@@ -246,7 +246,7 @@ class TestCompositionRoot:
             lambda: _fake_config,
         )
         monkeypatch.setattr(
-            "pr_auto_reviewer.infrastructure.container._container.load_config",
+            "pr_auto_reviewer.infrastructure.container.container.load_config",
             lambda: _fake_config,
         )
         monkeypatch.setattr(
@@ -307,7 +307,7 @@ class TestCompositionRoot:
             lambda: _fake_config,
         )
         monkeypatch.setattr(
-            "pr_auto_reviewer.infrastructure.container._container.load_config",
+            "pr_auto_reviewer.infrastructure.container.container.load_config",
             lambda: _fake_config,
         )
 
@@ -352,7 +352,7 @@ class TestCompositionRoot:
             lambda: _fake_config,
         )
         monkeypatch.setattr(
-            "pr_auto_reviewer.infrastructure.container._container.load_config",
+            "pr_auto_reviewer.infrastructure.container.container.load_config",
             lambda: _fake_config,
         )
         monkeypatch.setattr(
@@ -386,7 +386,7 @@ class TestCompositionRoot:
             lambda: _fake_config,
         )
         monkeypatch.setattr(
-            "pr_auto_reviewer.infrastructure.container._container.load_config",
+            "pr_auto_reviewer.infrastructure.container.container.load_config",
             lambda: _fake_config,
         )
         return CompositionRoot(notifier=FakeNotifier())

@@ -1,7 +1,7 @@
 from pr_auto_reviewer.application.services.finding_deduplicator_service import (
     FindingDeduplicatorService,
 )
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.services.finding_identity import FindingIdentity
 from pr_auto_reviewer.domain.services.finding_merge_policy import FindingMergePolicy
 from pr_auto_reviewer.domain.value_objects.issue_category import IssueCategory
@@ -13,8 +13,8 @@ def _finding(
     severity: ItemSeverity = ItemSeverity.MINOR,
     line: str = "",
     current_code: str = "",
-) -> ReviewItem:
-    return ReviewItem(
+) -> ReviewFinding:
+    return ReviewFinding(
         id="finding",
         severity=severity,
         category=IssueCategory.BUG,
@@ -71,7 +71,7 @@ class TestFindingIdentity:
 
     def test_normalizes_descriptions_and_requires_same_file(self) -> None:
         first = _finding("Repeated issue")
-        second = ReviewItem(
+        second = ReviewFinding(
             id="second",
             severity=ItemSeverity.MINOR,
             category=IssueCategory.BUG,
@@ -86,7 +86,7 @@ class TestFindingIdentity:
 
     def test_rejects_line_overlap_without_code_or_category_match(self) -> None:
         first = _finding("First issue", line="10")
-        second = ReviewItem(
+        second = ReviewFinding(
             id="second",
             severity=ItemSeverity.MINOR,
             category=IssueCategory.DESIGN,
@@ -102,14 +102,14 @@ class TestFindingMergePolicy:
     """Behavior of the domain duplicate merge policy."""
 
     def test_existing_item_wins_ties_and_supplies_fallback_evidence(self) -> None:
-        existing = ReviewItem(
+        existing = ReviewFinding(
             id="existing",
             severity=ItemSeverity.MINOR,
             category=IssueCategory.BUG,
             file_path="src/main.py",
             description="Repeated issue",
         )
-        new = ReviewItem(
+        new = ReviewFinding(
             id="new",
             severity=ItemSeverity.MINOR,
             category=IssueCategory.BUG,

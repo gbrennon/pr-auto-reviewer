@@ -1,8 +1,8 @@
-from pr_auto_reviewer.domain.value_objects.review_item_rejection import (
-    ReviewItemRejection,
+from pr_auto_reviewer.domain.value_objects.review_finding_rejection import (
+    ReviewFindingRejection,
 )
-from pr_auto_reviewer.domain.value_objects.review_item_rejection_kind import (
-    ReviewItemRejectionKind,
+from pr_auto_reviewer.domain.value_objects.review_finding_rejection_kind import (
+    ReviewFindingRejectionKind,
 )
 
 from ._helpers import *
@@ -29,16 +29,16 @@ class TestFeedbackRefusalGuard:
                 llm_reason="The reported issues did not survive verification.",
                 llm_summary="The change is assessed as correct.",
                 rejections=tuple(
-                    ReviewItemRejection(
+                    ReviewFindingRejection(
                         raw_item_id=str(index),
-                        kind=ReviewItemRejectionKind.VERIFIER_REFUTED,
+                        kind=ReviewFindingRejectionKind.VERIFIER_REFUTED,
                         message="Refuted by verification.",
                     )
                     for index in range(3)
                 ),
             ),
             PhaseResult(
-                items=[_make_review_item("src/main.py", "found later")],
+                items=[_make_review_finding("src/main.py", "found later")],
                 llm_verdict="changes_requested",
                 llm_reason="A genuine issue was confirmed.",
                 llm_summary="The change needs correction.",
@@ -85,14 +85,14 @@ class TestFeedbackRefusalGuard:
             methodology="test",
         )
         first = PhaseResult(
-            items=[_make_review_item("src/main.py", "first")],
+            items=[_make_review_finding("src/main.py", "first")],
             llm_verdict="changes_requested",
             llm_reason="One finding survived verification.",
             llm_summary="Partial result.",
             rejections=tuple(
-                    ReviewItemRejection(
+                    ReviewFindingRejection(
                         raw_item_id=str(index),
-                        kind=ReviewItemRejectionKind.VERIFIER_REFUTED,
+                        kind=ReviewFindingRejectionKind.VERIFIER_REFUTED,
                         message="Refuted by verification.",
                     )
                     for index in range(2)
@@ -100,8 +100,8 @@ class TestFeedbackRefusalGuard:
         )
         second = PhaseResult(
             items=[
-                _make_review_item("src/main.py", "first"),
-                _make_review_item("src/main.py", "second"),
+                _make_review_finding("src/main.py", "first"),
+                _make_review_finding("src/main.py", "second"),
             ],
             llm_verdict="changes_requested",
             llm_reason="Two findings survived verification.",
@@ -142,9 +142,10 @@ class TestFeedbackRefusalGuard:
         assert "reported" in feedback_prompts[1]
         assert "refuted" in feedback_prompts[1]
         assert "accepted" in feedback_prompts[1]
+        assert "not publishable" in feedback_prompts[1]
 
 
-    def test_genuinely_empty_result_completes_without_feedback_rerun(self) -> None:
+    def test_genuinely_empty_result_is_rejected(self) -> None:
         plan = ReviewPlan(
             phases=(ReviewPhase(
                 phase_id="engineer",
@@ -168,18 +169,14 @@ class TestFeedbackRefusalGuard:
             tool_factory=lambda *args: object(),
         )
 
-        result = runner.run(RunMultiPhaseReviewCommand(
-            plan=plan,
-            repo_path=Path("/tmp"),
-            changed_files=["src/main.py"],
-            model="test",
-            review_session="test-session",
-        ))
-
-        assert result.items == []
-        assert result.verdict is ReviewVerdict.APPROVED
-        assert result.reason == "No issues found"
-
+        with _pytest.raises(ReviewVerdictError, match="findings"):
+            runner.run(RunMultiPhaseReviewCommand(
+                plan=plan,
+                repo_path=Path("/tmp"),
+                changed_files=["src/main.py"],
+                model="test",
+                review_session="test-session",
+            ))
 
     def test_inconclusive_refutation_keeps_trying_then_raises_by_default(self) -> None:
         plan = ReviewPlan(
@@ -199,9 +196,9 @@ class TestFeedbackRefusalGuard:
                 llm_reason="Findings refuted against source.",
                 llm_summary="No genuine issue was confirmed.",
                 rejections=tuple(
-                    ReviewItemRejection(
+                    ReviewFindingRejection(
                         raw_item_id=str(index),
-                        kind=ReviewItemRejectionKind.VERIFIER_REFUTED,
+                        kind=ReviewFindingRejectionKind.VERIFIER_REFUTED,
                         message="Refuted by verification.",
                     )
                     for index in range(2)

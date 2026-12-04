@@ -4,6 +4,6 @@ from __future__ import annotations
 
 import pytest
 
-from tests.fakes.fake_schemas import FakeReviewItem, FakeReviewItemSchema
+from tests.fakes.fake_schemas import FakeReviewFinding, FakeReviewFindingSchema
 
-__all__ = ['FakeReviewItem', 'FakeReviewItemSchema', 'annotations', 'pytest']
+__all__ = ['FakeReviewFinding', 'FakeReviewFindingSchema', 'annotations', 'pytest']

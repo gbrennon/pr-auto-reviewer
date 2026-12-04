@@ -60,9 +60,9 @@ tests/
 ### Unit Tests (Mocks Allowed)
 
 ```python
-def test_review_item_parser_extracts_severity():
+def test_review_finding_parser_extracts_severity():
     # Arrange
-    parser = ReviewItemParser()
+    parser = ReviewFindingParser()
     body = "1. [CRITICAL] [security] src/auth.py:42: SQL injection"
     # Act
     items = parser.parse(body)

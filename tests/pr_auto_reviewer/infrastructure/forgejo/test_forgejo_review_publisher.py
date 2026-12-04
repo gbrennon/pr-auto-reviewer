@@ -1,6 +1,6 @@
 """Tests for ForgejoReviewPublisher publish comment/formal routing."""
 
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.value_objects.code_review import CodeReview
 from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
 from pr_auto_reviewer.domain.value_objects.pull_request_id import PullRequestId
@@ -74,14 +74,14 @@ class TestForgejoReviewPublisher:
             reason="Needs changes",
             summary="Mixed findings",
             items=[
-                ReviewItem(
+                ReviewFinding(
                     id="b1",
                     severity=ItemSeverity.MAJOR,
                     category="bug",
                     file_path="src/main.py",
                     description="Blocking finding",
                 ),
-                ReviewItem(
+                ReviewFinding(
                     id="n1",
                     severity=ItemSeverity.MINOR,
                     category="style",
@@ -90,7 +90,7 @@ class TestForgejoReviewPublisher:
                 ),
             ],
             suggestions=[
-                ReviewItem(
+                ReviewFinding(
                     id="s1",
                     severity=ItemSeverity.INFO,
                     category="style",
