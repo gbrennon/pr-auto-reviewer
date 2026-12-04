@@ -28,7 +28,7 @@
 - Create `src/pr_auto_reviewer/presentation/status_dashboard.py`: Textual app and widgets.
 - Modify `src/pr_auto_reviewer/presentation/composition_root/composition_root.py`: expose the structured status provider.
 - Modify `src/pr_auto_reviewer/presentation/composition_root/_shared.py`: export the provider used by the CLI.
-- Modify `src/pr_auto_reviewer/cli.py`: select dashboard versus plain output.
+- Modify `src/pr_auto_reviewer/presentation/cli/command_line_interface.py`: select dashboard versus plain output.
 - Create `tests/pr_auto_reviewer/presentation/test_status_dashboard.py`: dashboard rendering and refresh tests.
 - Modify `tests/pr_auto_reviewer/presentation/cli/test_cli_main.py`: CLI dispatch and fallback tests.
 
@@ -167,7 +167,7 @@ git commit -m "feat(status): add live textual dashboard"
 ### Task 4: Wire CLI interactive and plain-text modes
 
 **Files:**
-- Modify: `src/pr_auto_reviewer/cli.py`
+- Modify: `src/pr_auto_reviewer/presentation/cli/command_line_interface.py`
 - Modify: `tests/pr_auto_reviewer/presentation/cli/test_cli_main.py`
 
 **Interfaces:**
@@ -195,7 +195,7 @@ Expected: PASS.
 - [ ] **Step 5: Commit.**
 
 ```bash
-git add src/pr_auto_reviewer/cli.py tests/pr_auto_reviewer/presentation/cli/test_cli_main.py
+git add src/pr_auto_reviewer/presentation/cli/command_line_interface.py tests/pr_auto_reviewer/presentation/cli/test_cli_main.py
 git commit -m "feat(status): launch dashboard from cli"
 ```
 

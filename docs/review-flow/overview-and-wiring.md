@@ -2,13 +2,13 @@
 
 ```
  1  CLI entry
-     │  pyproject.toml → pr_auto_reviewer.cli:main()
+     │  pyproject.toml → pr_auto_reviewer.presentation.cli.command_line_interface:main()
      │  Parses args: --repo=gbrennon/pr-auto-reviewer --pr=71 --force --verbose
      v
  2  bootstrap()
      │  CompositionRoot → Container (DI) → wires all adapters
      v
- 3  cli.py:main() rebuilds argv
+ 3  command_line_interface.py:main() rebuilds argv
      │  ["pr-auto-reviewer", "review", "--repo", "...", "--pr", "71", "--force", "--verbose"]
      v
  4  CliRunner._run_review()
@@ -47,7 +47,7 @@
                     ┌──────────────────────────────────────────┐
                     │           PRESENTATION LAYER             │
                     │                                          │
-                    │  cli.py (argparse)                       │
+                    │  command_line_interface.py (argparse)                       │
                     │  └─ CliRunner (subcommand dispatch)      │
                     │  └─ CompositionRoot (bootstrap)          │
                     │  └─ PollingDaemon (watch-prs loop)       │
