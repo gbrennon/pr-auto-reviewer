@@ -5,14 +5,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 
 
 @dataclass(frozen=True)
 class VerifyFindingsCommand:
     """Command to verify CRITICAL/MAJOR findings against actual source code."""
 
-    items: list[ReviewItem]
+    items: list[ReviewFinding]
     repo_path: Path
     changed_files: list[str]
     review_session: str

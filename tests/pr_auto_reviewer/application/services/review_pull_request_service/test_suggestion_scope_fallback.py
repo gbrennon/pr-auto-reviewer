@@ -8,7 +8,7 @@ from pr_auto_reviewer.application.services.review_pull_request_service import (
     ReviewPullRequestDependencies,
     ReviewPullRequestService,
 )
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.value_objects.code_review import CodeReview
 from pr_auto_reviewer.domain.value_objects.commit_sha import CommitSha
 from pr_auto_reviewer.domain.value_objects.issue_category import IssueCategory
@@ -43,21 +43,21 @@ class TestSuggestionScopeFallback:
             file_contents={"pyproject.toml": "[project]\n"},
             clone_path=tmp_path,
         )
-        related = ReviewItem(
+        related = ReviewFinding(
             severity=ItemSeverity.INFO,
             category=IssueCategory.GENERAL,
             file_path="src/config.py",
             description="The pyproject.toml configuration is loaded here.",
             id="related",
         )
-        unrelated = ReviewItem(
+        unrelated = ReviewFinding(
             severity=ItemSeverity.INFO,
             category=IssueCategory.GENERAL,
             file_path="src/other.py",
             description="Centralize this module's settings boundary.",
             id="unrelated",
         )
-        fileless = ReviewItem(
+        fileless = ReviewFinding(
             severity=ItemSeverity.INFO,
             category=IssueCategory.GENERAL,
             file_path="",
@@ -65,7 +65,13 @@ class TestSuggestionScopeFallback:
             id="fileless",
         )
         review = CodeReview(
-            items=[],
+            items=[ReviewFinding(
+                severity=ItemSeverity.MINOR,
+                category=IssueCategory.QUALITY,
+                file_path="pyproject.toml",
+                description="Grounded metadata finding.",
+                id="finding",
+            )],
             verdict=ReviewVerdict.APPROVED,
             reason="Review completed.",
             summary="No blocking findings.",

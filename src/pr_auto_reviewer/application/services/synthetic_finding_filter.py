@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from pr_auto_reviewer.application.services.snippet_matcher import SnippetMatcher
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.ports.logger_port import LoggerPort
 
 
@@ -15,9 +15,9 @@ class SyntheticFindingFilter:
     def __init__(self, logger: LoggerPort) -> None:
         self._snippet_matcher = SnippetMatcher()
         self._logger = logger
-    def filter(self, items: list[ReviewItem], repo_path: Path) -> list[ReviewItem]:
+    def filter(self, items: list[ReviewFinding], repo_path: Path) -> list[ReviewFinding]:
         """Return findings that pass the mechanical synthetic-finding gates."""
-        survivors: list[ReviewItem] = []
+        survivors: list[ReviewFinding] = []
         for item in items:
             if self._is_noop(item):
                 self._logger.debug(
@@ -35,12 +35,12 @@ class SyntheticFindingFilter:
         self._log_dropped(len(items), len(survivors))
         return survivors
 
-    def _is_noop(self, item: ReviewItem) -> bool:
+    def _is_noop(self, item: ReviewFinding) -> bool:
         """Return whether the suggested fix repeats the current code."""
         current = item.current_code.strip()
         return bool(current and current == item.suggested_fix.strip())
 
-    def _snippet_is_absent(self, item: ReviewItem, repo_path: Path) -> bool:
+    def _snippet_is_absent(self, item: ReviewFinding, repo_path: Path) -> bool:
         """Return whether a cited, readable file lacks the finding snippet."""
         current = item.current_code.strip()
         if not item.file_path or not current:

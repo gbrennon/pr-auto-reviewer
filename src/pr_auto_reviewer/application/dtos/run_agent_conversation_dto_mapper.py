@@ -14,7 +14,7 @@ from pr_auto_reviewer.application.dtos.responses.run_agent_conversation_response
 from pr_auto_reviewer.application.ports.outbound.tool_execution_port import (
     ToolExecutionPort,
 )
-from pr_auto_reviewer.application.dtos.review_item_mapper import ReviewItemMapper
+from pr_auto_reviewer.application.dtos.review_finding_mapper import ReviewFindingMapper
 from pr_auto_reviewer.domain.messages.commands.run_agent_conversation_command import (
     RunAgentConversationCommand,
 )
@@ -22,19 +22,19 @@ from pr_auto_reviewer.domain.value_objects.conversation_purpose import (
     ConversationPurpose,
 )
 from pr_auto_reviewer.domain.value_objects.phase_result import PhaseResult
-from pr_auto_reviewer.domain.value_objects.review_item_rejection import (
-    ReviewItemRejection,
+from pr_auto_reviewer.domain.value_objects.review_finding_rejection import (
+    ReviewFindingRejection,
 )
-from pr_auto_reviewer.domain.value_objects.review_item_rejection_kind import (
-    ReviewItemRejectionKind,
+from pr_auto_reviewer.domain.value_objects.review_finding_rejection_kind import (
+    ReviewFindingRejectionKind,
 )
 
 
 class RunAgentConversationDtoMapper:
     """Translate agent DTOs while retaining domain-only tool execution internally."""
 
-    def __init__(self, item_mapper: ReviewItemMapper | None = None) -> None:
-        self._item_mapper = item_mapper or ReviewItemMapper()
+    def __init__(self, item_mapper: ReviewFindingMapper | None = None) -> None:
+        self._item_mapper = item_mapper or ReviewFindingMapper()
 
     def to_command(
         self,
@@ -105,19 +105,19 @@ class RunAgentConversationDtoMapper:
             coverage_gaps=tuple(response.coverage_gaps),
         )
 
-    def _rejection_json(self, rejection: ReviewItemRejection) -> JsonObject:
+    def _rejection_json(self, rejection: ReviewFindingRejection) -> JsonObject:
         return {
             "raw_item_id": rejection.raw_item_id,
             "kind": rejection.kind.value,
             "message": rejection.message,
         }
 
-    def _rejection_domain(self, value: JsonObject) -> ReviewItemRejection | None:
+    def _rejection_domain(self, value: JsonObject) -> ReviewFindingRejection | None:
         try:
-            kind = ReviewItemRejectionKind(str(value.get("kind", "")))
+            kind = ReviewFindingRejectionKind(str(value.get("kind", "")))
         except ValueError:
             return None
-        return ReviewItemRejection(
+        return ReviewFindingRejection(
             raw_item_id=str(value.get("raw_item_id", "")),
             kind=kind,
             message=str(value.get("message", "")),

@@ -10,7 +10,7 @@ class ApplicationComponents:
     review_reader: ReviewReaderPort
     pr_lister: PrListerPort
     repo_lister: RepoListerPort
-    review_item_parser: ReviewItemParser
+    review_finding_parser: ReviewFindingParser
     cli_runner: CliRunner
     list_allowed_repositories: ListAllowedRepositories
     notifier: NotifierPort | None = None

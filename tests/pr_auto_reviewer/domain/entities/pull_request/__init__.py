@@ -8,11 +8,11 @@ from ._helpers import (
     ItemSeverity,
     PullRequest,
     PullRequestId,
-    ReviewItem,
+    ReviewFinding,
     ReviewVerdict,
     pytest,
 )
 from .test_pull_request import TestPullRequest
 from .test_pull_request_last_reviewed_at import TestPullRequestLastReviewedAt
 
-__all__ = ['CodeReview', 'CommentId', 'CommitSha', 'FrozenInstanceError', 'ItemSeverity', 'PullRequest', 'PullRequestId', 'ReviewItem', 'ReviewVerdict', 'TestPullRequest', 'TestPullRequestLastReviewedAt', 'pytest']
+__all__ = ['CodeReview', 'CommentId', 'CommitSha', 'FrozenInstanceError', 'ItemSeverity', 'PullRequest', 'PullRequestId', 'ReviewFinding', 'ReviewVerdict', 'TestPullRequest', 'TestPullRequestLastReviewedAt', 'pytest']

@@ -25,14 +25,14 @@ from pr_auto_reviewer.application.services.finding_deduplicator_service import (
 from pr_auto_reviewer.application.dtos.phase_result_payload_codec import (
     PhaseResultPayloadCodec,
 )
-from pr_auto_reviewer.application.dtos.review_item_payload_codec import (
-    ReviewItemPayloadCodec,
+from pr_auto_reviewer.application.dtos.review_finding_payload_codec import (
+    ReviewFindingPayloadCodec,
 )
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.exceptions.review_verdict_error import (
     ReviewVerdictError,
 )
-from pr_auto_reviewer.domain.services.review_item_factory import ReviewItemFactory
+from pr_auto_reviewer.domain.services.review_finding_factory import ReviewFindingFactory
 from pr_auto_reviewer.domain.value_objects.code_review import CodeReview
 from pr_auto_reviewer.domain.value_objects.issue_category import IssueCategory
 from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
@@ -61,7 +61,7 @@ class FindingAggregatorService(AggregateReviewFindingsPort):
     ) -> AggregateReviewFindingsResponse:
         """Deduplicate request items and return a primitive review payload."""
         items = [
-            ReviewItemPayloadCodec.from_payload(payload)
+            ReviewFindingPayloadCodec.from_payload(payload)
             for payload in request.items
         ]
         review = self._merge(
@@ -83,7 +83,7 @@ class FindingAggregatorService(AggregateReviewFindingsPort):
         drop_unmapped: bool,
     ) -> str | None:
         """Normalize a citation path or apply the invalid-citation policy."""
-        normalized = ReviewItemFactory._normalize_file_path(
+        normalized = ReviewFindingFactory._normalize_file_path(
             file_path, repo_path, changed_files,
         )
         if normalized is not None:
@@ -93,7 +93,7 @@ class FindingAggregatorService(AggregateReviewFindingsPort):
 
     def _merge(
         self,
-        items: list[ReviewItem],
+        items: list[ReviewFinding],
         phase_result: PhaseResult | None,
         suggestions_phase_result: PhaseResult | None,
         request: AggregateReviewFindingsRequest,
@@ -151,8 +151,7 @@ class FindingAggregatorService(AggregateReviewFindingsPort):
             phase_result.llm_summary,
         )
 
-    @staticmethod
-    def _validate_verdict(raw_verdict: str | None) -> ReviewVerdict:
+    def _validate_verdict(self, raw_verdict: str | None) -> ReviewVerdict:
         verdict = ReviewVerdict.coerce(raw_verdict)
         if verdict is None or verdict not in (
             ReviewVerdict.APPROVED,
@@ -161,15 +160,13 @@ class FindingAggregatorService(AggregateReviewFindingsPort):
             raise ReviewVerdictError("Phase verdict is missing or unsupported.")
         return verdict
 
-    @staticmethod
-    def _validate_text(value: object) -> None:
+    def _validate_text(self, value: object) -> None:
         if not isinstance(value, str) or not value.strip():
             raise ReviewVerdictError(
                 "Phase reason and summary are required for aggregation."
             )
 
-    @staticmethod
-    def _validate_collections(
+    def _validate_collections(self,
         suggestions: object,
         praise: object,
     ) -> None:
@@ -181,7 +178,7 @@ class FindingAggregatorService(AggregateReviewFindingsPort):
         source: PhaseResult,
         repo_path: Path | None,
         changed_files: list[str] | None,
-    ) -> list[ReviewItem]:
+    ) -> list[ReviewFinding]:
         return [
             self._suggestion_item(suggestion, repo_path, changed_files)
             for suggestion in source.llm_suggestions
@@ -192,20 +189,20 @@ class FindingAggregatorService(AggregateReviewFindingsPort):
         suggestion: dict[str, str],
         repo_path: Path | None,
         changed_files: list[str] | None,
-    ) -> ReviewItem:
+    ) -> ReviewFinding:
         normalized_path = self._normalize_citation_path(
             suggestion.get("file", ""),
             repo_path,
             changed_files,
             drop_unmapped=False,
         )
-        return ReviewItem(
+        return ReviewFinding(
             severity=ItemSeverity.INFO,
             category=IssueCategory.GENERAL,
             file_path=normalized_path or "",
             description=suggestion.get("description", ""),
             line=suggestion.get("line", ""),
-            id=suggestion.get("id", "") or ReviewItemFactory.generate_id(),
+            id=suggestion.get("id", "") or ReviewFindingFactory.generate_id(),
             current_code=suggestion.get("current_code", ""),
             suggested_fix=suggestion.get("suggested_fix", ""),
         )
@@ -216,16 +213,15 @@ class FindingAggregatorService(AggregateReviewFindingsPort):
         source: PhaseResult,
         repo_path: Path | None,
         changed_files: list[str] | None,
-    ) -> list[ReviewItem]:
-        praise: list[ReviewItem] = []
+    ) -> list[ReviewFinding]:
+        praise: list[ReviewFinding] = []
         for entry in self._praise_entries(phase, source):
             item = self._praise_item(entry, repo_path, changed_files)
             if item is not None:
                 praise.append(item)
         return praise
 
-    @staticmethod
-    def _praise_entries(
+    def _praise_entries(self,
         phase: PhaseResult,
         source: PhaseResult,
     ) -> list[dict[str, str]]:
@@ -242,7 +238,7 @@ class FindingAggregatorService(AggregateReviewFindingsPort):
         entry: dict[str, str],
         repo_path: Path | None,
         changed_files: list[str] | None,
-    ) -> ReviewItem | None:
+    ) -> ReviewFinding | None:
         normalized_path = self._normalize_citation_path(
             entry.get("file", ""),
             repo_path,
@@ -251,13 +247,13 @@ class FindingAggregatorService(AggregateReviewFindingsPort):
         )
         if normalized_path is None:
             return None
-        return ReviewItem(
+        return ReviewFinding(
             severity=ItemSeverity.INFO,
             category=IssueCategory.GENERAL,
             file_path=normalized_path,
             description=entry.get("description", ""),
             line="",
-            id=entry.get("id", "") or ReviewItemFactory.generate_id(),
+            id=entry.get("id", "") or ReviewFindingFactory.generate_id(),
             current_code="",
             suggested_fix="",
         )

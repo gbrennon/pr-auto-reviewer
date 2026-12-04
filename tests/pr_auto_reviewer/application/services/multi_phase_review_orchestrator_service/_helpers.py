@@ -16,9 +16,8 @@ from pr_auto_reviewer.application.services.multi_phase_review_runner import (
     MultiPhaseReviewRunner,
 )
 from pr_auto_reviewer.application.services.turn_parser_service import TurnParserService
-from pr_auto_reviewer.infrastructure.dto_mappers import RunMultiPhaseReviewDtoMapper
 from pr_auto_reviewer.domain.entities.engineer_agent import EngineerAgent
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.exceptions.advisor_blocked_error import (
     AdvisorBlockedError,
 )
@@ -49,11 +48,11 @@ from pr_auto_reviewer.domain.value_objects.code_review import CodeReview
 from pr_auto_reviewer.domain.value_objects.issue_category import IssueCategory
 from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
 from pr_auto_reviewer.domain.value_objects.phase_result import PhaseResult
-from pr_auto_reviewer.domain.value_objects.review_item_rejection import (
-    ReviewItemRejection,
+from pr_auto_reviewer.domain.value_objects.review_finding_rejection import (
+    ReviewFindingRejection,
 )
-from pr_auto_reviewer.domain.value_objects.review_item_rejection_kind import (
-    ReviewItemRejectionKind,
+from pr_auto_reviewer.domain.value_objects.review_finding_rejection_kind import (
+    ReviewFindingRejectionKind,
 )
 from pr_auto_reviewer.domain.value_objects.review_phase import ReviewPhase
 from pr_auto_reviewer.domain.value_objects.review_plan import ReviewPlan
@@ -65,6 +64,7 @@ from pr_auto_reviewer.domain.value_objects.turn_parse_result import TurnParseRes
 from pr_auto_reviewer.infrastructure.command_bus.in_memory_command_bus import (
     InMemoryCommandBus,
 )
+from pr_auto_reviewer.infrastructure.dto_mappers import RunMultiPhaseReviewDtoMapper
 from pr_auto_reviewer.infrastructure.llm.review_response_parser import (
     ReviewResponseParser,
 )
@@ -157,9 +157,9 @@ def _phase_result(
         llm_suggestions=suggestions or [],
         llm_praise=praise or [],
         rejections=tuple(
-            ReviewItemRejection(
+            ReviewFindingRejection(
                 raw_item_id=str(index),
-                kind=ReviewItemRejectionKind.VERIFIER_REFUTED,
+                kind=ReviewFindingRejectionKind.VERIFIER_REFUTED,
                 message="Refuted by verification.",
             )
             for index in range(rejected_count)
@@ -167,13 +167,13 @@ def _phase_result(
     )
 
 
-def _make_review_item(file_path, description) -> ReviewItem:
+def _make_review_finding(file_path, description) -> ReviewFinding:
     """Create a review item."""
-    return ReviewItem(
+    return ReviewFinding(
         file_path=file_path,
         description=description,
         severity="minor",
         category="style",
     )
 
-__all__ = ['AdvisorBlockedError', 'AdvisorDirective', 'AggregateReviewFindingsCommand', 'CodeReview', 'EngineerAgent', 'InMemoryCommandBus', 'IssueCategory', 'ItemSeverity', 'LlmUnavailableError', 'MaxTurnsExceededError', 'MultiPhaseReviewDependencies', 'MultiPhaseReviewOrchestratorService', 'MultiPhaseReviewRunner', 'ParseReviewTurnCommand', 'Path', 'PhaseResult', 'ReviewItem', 'ReviewPhase', 'ReviewPlan', 'ReviewResponseParser', 'ReviewVerdict', 'ReviewVerdictError', 'RunAgentConversationCommand', 'RunMultiPhaseReviewCommand', 'SimpleNamespace', 'SubAgentGrade', 'TurnParseResult', 'TurnParserService', 'VerifyFindingsCommand', '_build_dependencies', '_build_orchestrator', '_build_runner', '_code_review', '_make_review_item', '_phase_result', '_plan', '_pytest', 'annotations', 'pytest']
+__all__ = ['AdvisorBlockedError', 'AdvisorDirective', 'AggregateReviewFindingsCommand', 'CodeReview', 'EngineerAgent', 'InMemoryCommandBus', 'IssueCategory', 'ItemSeverity', 'LlmUnavailableError', 'MaxTurnsExceededError', 'MultiPhaseReviewDependencies', 'MultiPhaseReviewOrchestratorService', 'MultiPhaseReviewRunner', 'ParseReviewTurnCommand', 'Path', 'PhaseResult', 'ReviewFinding', 'ReviewPhase', 'ReviewPlan', 'ReviewResponseParser', 'ReviewVerdict', 'ReviewVerdictError', 'RunAgentConversationCommand', 'RunMultiPhaseReviewCommand', 'SimpleNamespace', 'SubAgentGrade', 'TurnParseResult', 'TurnParserService', 'VerifyFindingsCommand', '_build_dependencies', '_build_orchestrator', '_build_runner', '_code_review', '_make_review_finding', '_phase_result', '_plan', '_pytest', 'annotations', 'pytest']

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.value_objects.code_review import CodeReview
 from pr_auto_reviewer.domain.value_objects.issue_category import IssueCategory
 from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
@@ -12,15 +12,15 @@ from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
 class BodyFormatterFixtures:
     """CodeReview objects captured from real review outputs."""
 
-    @staticmethod
-    def review_with_items() -> CodeReview:
+    @classmethod
+    def review_with_items(cls, ) -> CodeReview:
         """A review with items, praise, and suggestions — typical real output."""
         return CodeReview(
             verdict=ReviewVerdict.CHANGES_REQUESTED,
             model_used="code-review:latest",
             summary="Found several issues that need attention.",
             items=[
-                ReviewItem(id="id-0",
+                ReviewFinding(id="id-0",
                     severity=ItemSeverity.MAJOR,
                     category=IssueCategory.BUG,
                     file_path="src/app.py",
@@ -29,7 +29,7 @@ class BodyFormatterFixtures:
                     current_code="result = obj.method()",
                     suggested_fix="if obj is not None:\n    result = obj.method()",
                 ),
-                ReviewItem(id="id-1",
+                ReviewFinding(id="id-1",
                     severity=ItemSeverity.MINOR,
                     category=IssueCategory.STYLE,
                     file_path="src/utils.py",
@@ -39,7 +39,7 @@ class BodyFormatterFixtures:
                     suggested_fix='msg = f"Hello {name}"',
                 ),
             ],
-            praise=[ReviewItem(
+            praise=[ReviewFinding(
                     severity="info",
                     category="general",
                     file_path="",
@@ -49,7 +49,7 @@ class BodyFormatterFixtures:
                     current_code="",
                     suggested_fix="Clean separation of concerns",
                 )],
-            suggestions=[ReviewItem(
+            suggestions=[ReviewFinding(
                     severity="info",
                     category="general",
                     file_path="",
@@ -62,8 +62,8 @@ class BodyFormatterFixtures:
             reason="test reason",
         )
 
-    @staticmethod
-    def review_empty() -> CodeReview:
+    @classmethod
+    def review_empty(cls, ) -> CodeReview:
         """A review with no items, praise, or suggestions — approved PR."""
         return CodeReview(
             items=[],

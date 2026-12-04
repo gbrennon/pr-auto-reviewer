@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.exceptions.preflight_verification_error import (
     PreflightVerificationError,
 )
@@ -16,7 +16,7 @@ from pr_auto_reviewer.domain.value_objects.issue_category import IssueCategory
 from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
 from pr_auto_reviewer.domain.value_objects.pull_request_id import PullRequestId
 from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
-from pr_auto_reviewer.domain.value_objects.review_item_status import ReviewItemStatus
+from pr_auto_reviewer.domain.value_objects.review_finding_status import ReviewFindingStatus
 from pr_auto_reviewer.infrastructure.github.github_review_publisher import (
     GithubReviewPublisher,
 )
@@ -33,7 +33,7 @@ def _build_review(verdict: ReviewVerdict = ReviewVerdict.APPROVED) -> CodeReview
         reason="LGTM",
         summary="All good",
         items=[
-            ReviewItem(id="id-1",
+            ReviewFinding(id="id-1",
                 severity=ItemSeverity.MINOR,
                 category=IssueCategory.STYLE,
                 file_path="src/foo.py",
@@ -244,32 +244,32 @@ class TestPublisherVerifyTokens:
             FixtureHttpClient(integration_data["private"], "private"),
         )
         service = ReviewPublishingService(client=client, manager_client=client)
-        terminal = ReviewItem(
+        terminal = ReviewFinding(
             id="terminal",
             severity=ItemSeverity.MAJOR,
             category=IssueCategory.BUG,
             file_path="file.py",
             description="Already resolved",
             current_code="print('hello')",
-            status=ReviewItemStatus.RESOLVED,
+            status=ReviewFindingStatus.RESOLVED,
         )
-        active = ReviewItem(
+        active = ReviewFinding(
             id="active",
             severity=ItemSeverity.MAJOR,
             category=IssueCategory.BUG,
             file_path="file.py",
             description="Still active",
             current_code="print('hello')",
-            status=ReviewItemStatus.OPEN,
+            status=ReviewFindingStatus.OPEN,
         )
-        terminal_suggestion = ReviewItem(
+        terminal_suggestion = ReviewFinding(
             id="terminal-suggestion",
             severity=ItemSeverity.INFO,
             category=IssueCategory.STYLE,
             file_path="file.py",
             description="Already suggested",
             current_code="print('hello')",
-            status=ReviewItemStatus.DISMISSED,
+            status=ReviewFindingStatus.DISMISSED,
         )
         diff = "diff --git a/file.py b/file.py\n@@ -1 +1 @@\n+print('hello')\n"
 

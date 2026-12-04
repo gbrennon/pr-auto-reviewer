@@ -89,7 +89,7 @@
 | TurnParserService | `src/pr_auto_reviewer/application/services/turn_parser_service.py` |
 | ReviewVerdict | `src/pr_auto_reviewer/domain/value_objects/review_verdict.py` |
 | CodeReview | `src/pr_auto_reviewer/domain/entities/code_review.py` |
-| ReviewItem | `src/pr_auto_reviewer/domain/entities/review_item.py` |
+| ReviewFinding | `src/pr_auto_reviewer/domain/entities/review_finding.py` |
 | SubReviewGuardrails | `src/pr_auto_reviewer/domain/value_objects/sub_review_guardrails.py` |
 | ForgejoReviewPublisher | `src/pr_auto_reviewer/infrastructure/forgejo/forgejo_review_publisher.py` |
 | GithubReviewPublisher | `src/pr_auto_reviewer/infrastructure/github/github_review_publisher.py` |

@@ -94,7 +94,7 @@
     "json_format": "{\n  \"verdict\": \"changes_requested\",\n  \"issues\": [\n    {\n      \"file\": \"src/auth.py\",\n      \"severity\": \"major\",\n      \"type\": \"security\",\n      \"description\": \"Missing password hashing implementation\"\n    }\n  ]\n}",
     "empty_items": "## Verdict\napproved\n\n## Summary\nThe changes look good and follow best practices.\n\n## Items\nNone"
   },
-  "review_items": [
+  "review_findings": [
     {
       "number": 1,
       "severity": "major",

@@ -10,7 +10,7 @@ import requests
 from pr_auto_reviewer.domain.exceptions.review_publish_error import (
     ReviewPublishError,
 )
-from pr_auto_reviewer.domain.services.review_item_parser import ReviewItemParser
+from pr_auto_reviewer.domain.services.review_finding_parser import ReviewFindingParser
 from pr_auto_reviewer.domain.value_objects.pull_request_diff import (
     PullRequestDiff,
 )
@@ -42,49 +42,6 @@ class ReviewPublishingService:
         self._client = client
         self._manager_client = manager_client
 
-    def _is_diff_metadata_line(self, line: str) -> bool:
-        return line.startswith((
-            "index ",
-            "new file mode ",
-            "deleted file mode ",
-            "old mode ",
-            "new mode ",
-            "similarity index ",
-            "dissimilarity index ",
-            "rename from ",
-            "rename to ",
-            "copy from ",
-            "copy to ",
-        ))
-
-    def _verify_remaining_snippet_lines(self,
-        lines: list[str],
-        start: int,
-        remaining: list[str],
-    ) -> bool:
-        if not remaining:
-            return True
-        idx = 0
-        for line in lines[start:]:
-            if line.startswith("diff --git"):
-                return False
-            if line.startswith("@@"):
-                continue
-            if self._is_diff_metadata_line(line):
-                continue
-            if line.startswith(("--- ", "+++ ")):
-                continue
-            content = line[1:] if line[:1] in ("-", "+") else line
-            if not content.strip():
-                continue
-            if remaining[idx] in content:
-                idx += 1
-                if idx == len(remaining):
-                    return True
-            else:
-                return False
-        return False
-
     def verify_tokens(self, pr_id: PullRequestId) -> None:
         """Run preflight verification for both reviewer and manager tokens
         before publishing.  Wraps ``PreflightVerificationError`` as
@@ -115,7 +72,7 @@ class ReviewPublishingService:
             )
             if not isinstance(reviews, list):
                 return 0
-            parser = ReviewItemParser()
+            parser = ReviewFindingParser()
             total = 0
             for review in reviews:
                 if not isinstance(review, dict):
@@ -332,6 +289,49 @@ class ReviewPublishingService:
                     }
 
         return None
+
+    def _is_diff_metadata_line(self, line: str) -> bool:
+        return line.startswith((
+            "index ",
+            "new file mode ",
+            "deleted file mode ",
+            "old mode ",
+            "new mode ",
+            "similarity index ",
+            "dissimilarity index ",
+            "rename from ",
+            "rename to ",
+            "copy from ",
+            "copy to ",
+        ))
+
+    def _verify_remaining_snippet_lines(self,
+        lines: list[str],
+        start: int,
+        remaining: list[str],
+    ) -> bool:
+        if not remaining:
+            return True
+        idx = 0
+        for line in lines[start:]:
+            if line.startswith("diff --git"):
+                return False
+            if line.startswith("@@"):
+                continue
+            if self._is_diff_metadata_line(line):
+                continue
+            if line.startswith(("--- ", "+++ ")):
+                continue
+            content = line[1:] if line[:1] in ("-", "+") else line
+            if not content.strip():
+                continue
+            if remaining[idx] in content:
+                idx += 1
+                if idx == len(remaining):
+                    return True
+            else:
+                return False
+        return False
 
     def _build_github_inline_comments(
         self, diff_text: str, items: list, suggestions: list,

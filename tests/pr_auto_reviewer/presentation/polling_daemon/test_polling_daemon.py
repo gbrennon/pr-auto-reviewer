@@ -29,6 +29,7 @@ from pr_auto_reviewer.domain.entities.pull_request import PullRequest
 from pr_auto_reviewer.domain.exceptions.repository_fetch_error import (
     RepositoryFetchError,
 )
+from pr_auto_reviewer.domain.value_objects.comment_id import CommentId
 from pr_auto_reviewer.domain.value_objects.commit_sha import CommitSha
 from pr_auto_reviewer.domain.value_objects.pull_request_id import PullRequestId
 from pr_auto_reviewer.infrastructure.client.remote_host_backoff import (
@@ -67,6 +68,16 @@ class PullRequestRepositoryFake(PullRequestRepositoryPort):
         if pr_id == self.pull_request.id:
             return self.pull_request
         return None
+    def claim_comment(
+        self, pr_id: PullRequestId, comment_id: CommentId
+    ) -> PullRequest | None:
+        current = self.find(pr_id)
+        if current is None or current.is_comment_processed(comment_id):
+            return None
+        claimed = current.mark_comment_processed(comment_id)
+        self.save(claimed)
+        return claimed
+
 
     def save(self, pr: PullRequest) -> None:
         self.pull_request = pr

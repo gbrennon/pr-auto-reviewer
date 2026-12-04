@@ -15,7 +15,7 @@ from .pull_request_not_found_error import PullRequestNotFoundError
 from .repository_corrupted_error import RepositoryCorruptedError
 from .repository_fetch_error import RepositoryFetchError
 from .review_coverage_exhausted_error import ReviewCoverageExhaustedError
-from .review_item_not_found_error import ReviewItemNotFoundError
+from .review_finding_not_found_error import ReviewFindingNotFoundError
 from .review_publish_error import ReviewPublishError
 from .review_verdict_error import ReviewVerdictError
 
@@ -35,7 +35,7 @@ __all__ = [
     "RepositoryCorruptedError",
     "RepositoryFetchError",
     "ReviewCoverageExhaustedError",
-    "ReviewItemNotFoundError",
+    "ReviewFindingNotFoundError",
     "ReviewPublishError",
     "ReviewVerdictError",
 ]

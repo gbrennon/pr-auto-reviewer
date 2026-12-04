@@ -1,4 +1,4 @@
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.services.review_history_entry_identity import (
     ReviewHistoryEntryIdentity,
 )
@@ -6,8 +6,8 @@ from pr_auto_reviewer.domain.value_objects.issue_category import IssueCategory
 from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
 
 
-def _item(**kwargs: str) -> ReviewItem:
-    return ReviewItem(
+def _item(**kwargs: str) -> ReviewFinding:
+    return ReviewFinding(
         severity=ItemSeverity.MINOR,
         category=IssueCategory.BUG,
         file_path="src/main.py",
