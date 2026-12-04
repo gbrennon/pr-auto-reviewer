@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.value_objects.code_review import CodeReview
 from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
 from pr_auto_reviewer.domain.value_objects.sub_review_guardrails import (
@@ -18,13 +18,13 @@ class HistoricalRecordMerger:
     def merge(
         self,
         review: CodeReview,
-        prior_items: tuple[ReviewItem, ...] | list[ReviewItem] = (),
-        prior_suggestions: tuple[ReviewItem, ...] | list[ReviewItem] = (),
+        prior_items: tuple[ReviewFinding, ...] | list[ReviewFinding] = (),
+        prior_suggestions: tuple[ReviewFinding, ...] | list[ReviewFinding] = (),
     ) -> CodeReview:
         """Retain prior records without crossing item/suggestion sections."""
-        historical_items = list(prior_items)
+        historical_findings = list(prior_items)
         historical_suggestions = list(prior_suggestions)
-        items = self._merge_items(review.items, historical_items)
+        items = self._merge_items(review.items, historical_findings)
         suggestions = self._merge_suggestions(
             review.suggestions, historical_suggestions
         )
@@ -36,30 +36,30 @@ class HistoricalRecordMerger:
         )
 
     def _merge_items(
-        self, current: list[ReviewItem], historical: list[ReviewItem]
-    ) -> list[ReviewItem]:
+        self, current: list[ReviewFinding], historical: list[ReviewFinding]
+    ) -> list[ReviewFinding]:
         item_keys = self._record_keys(historical)
         resolved_keys = {
             self._content_key(item) for item in historical if not item.is_active
         }
         return historical + self._eligible_items(current, item_keys, resolved_keys)
 
-    @staticmethod
     def _eligible_items(
-        current: list[ReviewItem],
+        self,
+        current: list[ReviewFinding],
         item_keys: set[tuple[str | None, str | None, str]],
         resolved_keys: set[tuple[str | None, str]],
-    ) -> list[ReviewItem]:
+    ) -> list[ReviewFinding]:
         return [
             item
             for item in current
-            if HistoricalRecordMerger._record_key(item) not in item_keys
-            and HistoricalRecordMerger._content_key(item) not in resolved_keys
+            if self._record_key(item) not in item_keys
+            and self._content_key(item) not in resolved_keys
         ]
 
     def _merge_suggestions(
-        self, current: list[ReviewItem], historical: list[ReviewItem]
-    ) -> list[ReviewItem]:
+        self, current: list[ReviewFinding], historical: list[ReviewFinding]
+    ) -> list[ReviewFinding]:
         suggestion_keys = self._record_keys(historical)
         return historical + [
             item
@@ -67,21 +67,23 @@ class HistoricalRecordMerger:
             if self._record_key(item) not in suggestion_keys
         ]
 
-    @staticmethod
-    def _record_keys(items: list[ReviewItem]) -> set[tuple[str | None, str | None, str]]:
-        return {HistoricalRecordMerger._record_key(item) for item in items}
+    def _record_keys(
+        self, items: list[ReviewFinding]
+    ) -> set[tuple[str | None, str | None, str]]:
+        return {self._record_key(item) for item in items}
 
-    @staticmethod
-    def _record_key(item: ReviewItem) -> tuple[str | None, str | None, str]:
+    def _record_key(
+        self, item: ReviewFinding
+    ) -> tuple[str | None, str | None, str]:
         return item.id, item.file_path, item.description
 
-    @staticmethod
-    def _content_key(item: ReviewItem) -> tuple[str | None, str]:
+    def _content_key(
+        self, item: ReviewFinding
+    ) -> tuple[str | None, str]:
         return item.file_path, " ".join(item.description.split()).casefold()
 
-    @staticmethod
-    def _reconcile_verdict(
-        verdict: ReviewVerdict, items: list[ReviewItem]
+    def _reconcile_verdict(self,
+        verdict: ReviewVerdict, items: list[ReviewFinding]
     ) -> ReviewVerdict:
         guardrail_verdict = SubReviewGuardrails().verdict_for(items)
         if guardrail_verdict is ReviewVerdict.CHANGES_REQUESTED:

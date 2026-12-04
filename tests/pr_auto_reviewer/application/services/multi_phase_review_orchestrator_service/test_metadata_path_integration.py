@@ -2,11 +2,18 @@ from pathlib import Path
 
 import pytest
 
+from pr_auto_reviewer.application.services.finding_aggregator_service import (
+    FindingAggregatorService,
+)
 from pr_auto_reviewer.application.services.multi_phase_review_dependencies import (
     MultiPhaseReviewDependencies,
 )
 from pr_auto_reviewer.application.services.multi_phase_review_runner import (
     MultiPhaseReviewRunner,
+)
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
+from pr_auto_reviewer.domain.messages.commands.aggregate_review_findings_command import (
+    AggregateReviewFindingsCommand,
 )
 from pr_auto_reviewer.domain.messages.commands.run_agent_conversation_command import (
     RunAgentConversationCommand,
@@ -14,11 +21,22 @@ from pr_auto_reviewer.domain.messages.commands.run_agent_conversation_command im
 from pr_auto_reviewer.domain.messages.commands.run_multi_phase_review_command import (
     RunMultiPhaseReviewCommand,
 )
+from pr_auto_reviewer.domain.messages.commands.verify_findings_command import (
+    VerifyFindingsCommand,
+)
+from pr_auto_reviewer.domain.value_objects.issue_category import IssueCategory
+from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
 from pr_auto_reviewer.domain.value_objects.phase_result import PhaseResult
 from pr_auto_reviewer.domain.value_objects.review_phase import ReviewPhase
 from pr_auto_reviewer.domain.value_objects.review_plan import ReviewPlan
+from pr_auto_reviewer.infrastructure.command_bus.aggregate_review_findings_command_adapter import (
+    AggregateReviewFindingsCommandAdapter,
+)
 from pr_auto_reviewer.infrastructure.command_bus.in_memory_command_bus import (
     InMemoryCommandBus,
+)
+from pr_auto_reviewer.infrastructure.review_publishers.reason_factory import (
+    ReasonFactory,
 )
 from tests.pr_auto_reviewer.application.services.fake_logger import FakeLoggerPort
 
@@ -41,7 +59,13 @@ class TestMetadataPathIntegration:
         absolute_path.parent.mkdir(parents=True)
         absolute_path.write_text("pub struct RunWorkflowService;\n")
         phase_result = PhaseResult(
-            items=[],
+            items=[ReviewFinding(
+                severity=ItemSeverity.MINOR,
+                category=IssueCategory.GENERAL,
+                file_path=relative_path,
+                description="Grounded finding",
+                id="finding-1",
+            )],
             llm_verdict="approved",
             llm_reason="Explicit review reason",
             llm_summary="Explicit review summary",
@@ -52,8 +76,13 @@ class TestMetadataPathIntegration:
                 {"file": str(absolute_path), "description": "praise"},
             ],
         )
+        aggregator = FindingAggregatorService(reason_factory=ReasonFactory())
         command_bus = InMemoryCommandBus({
             RunAgentConversationCommand: PhaseResultHandler(phase_result),
+            AggregateReviewFindingsCommand: (
+                AggregateReviewFindingsCommandAdapter(aggregator).execute
+            ),
+            VerifyFindingsCommand: lambda command: list(command.items),
         })
         runner = MultiPhaseReviewRunner(
             MultiPhaseReviewDependencies(
@@ -80,5 +109,6 @@ class TestMetadataPathIntegration:
             review_session="integration-test",
         ))
 
+        assert review.items[0].file_path == relative_path
         assert review.suggestions[0].file_path == relative_path
         assert review.praise[0].file_path == relative_path

@@ -97,9 +97,9 @@
                     │                                          │   │
                     │  ┌──────────────────────────────────┐     │   │
                     │  │   Domain Services and Port       │     │   │
-                    │  │   ReviewItemParser               │     │   │
+                    │  │   ReviewFindingParser               │     │   │
                     │  │  IssueCommandParser              │     │   │
-                    │  │  ReviewItemFactory               │     │   │
+                    │  │  ReviewFindingFactory               │     │   │
                     │  │   LoggerPort                     │     │   │
                     │  └──────────────────────────────────┘     │   │
                     └──────────────┬───────────────────────────┘   │
@@ -223,8 +223,7 @@
   │
   ├── ProcessIssueCommandsService(
   │       pr_repository, review_reader, comment_reader,
-  │       comment_publisher, issue_tracker, review_item_parser,
-  │       issue_command_parser, issue_body_builder,
+  │       comment_publisher, issue_tracker, review_finding_parser,
   │   )
   │
   ├── MultiPhaseReviewOrchestrator(
@@ -240,7 +239,7 @@
           process_commands_service,
           review_reader,
           pr_lister,
-          review_item_parser,
+          review_finding_parser,
           pr_repository,
           notifier,
           token_verifier,

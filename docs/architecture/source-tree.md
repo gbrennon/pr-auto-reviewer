@@ -72,15 +72,12 @@ src/pr_auto_reviewer/
 │   │   ├── event_logging_handler.py
 │   │   ├── register_issue_service.py
 │   │   └── turn_parser.py
-│   └── serializers/
-│       ├── __init__.py
-│       └── issue_body_builder.py
 ├── domain/
 │   ├── __init__.py
 │   ├── entities/
 │   │   ├── __init__.py
 │   │   ├── pull_request.py
-│   │   ├── review_item.py
+│   │   ├── review_finding.py
 │   │   ├── review_suggestion.py
 │   │   ├── review_praise.py
 │   │   └── issue.py
@@ -88,7 +85,7 @@ src/pr_auto_reviewer/
 │   │   ├── __init__.py
 │   │   ├── code_review.py
 │   │   ├── review_verdict.py
-│   │   ├── review_item.py
+│   │   ├── review_finding.py
 │   │   ├── item_severity.py
 │   │   ├── issue_category.py
 │   │   ├── pull_request_id.py
@@ -120,8 +117,8 @@ src/pr_auto_reviewer/
 │   │   └── messages.py
 │   ├── services/
 │   │   ├── __init__.py
-│   │   ├── review_item_parser.py
-│   │   ├── review_item_factory.py
+│   │   ├── review_finding_parser.py
+│   │   ├── review_finding_factory.py
 │   │   └── issue_command_parser.py
 │   ├── agent/
 │   │   ├── __init__.py
@@ -160,7 +157,7 @@ src/pr_auto_reviewer/
 │       ├── preflight_verification_error.py
 │       ├── pull_request_not_found_error.py
 │       ├── repository_corrupted_error.py
-│       ├── review_item_not_found_error.py
+│       ├── review_finding_not_found_error.py
 │       └── review_publish_error.py
 ├── infrastructure/
 │   ├── __init__.py
@@ -177,9 +174,9 @@ src/pr_auto_reviewer/
 │   │   └── role_suffix_parser.py
 │   ├── container/
 │   │   ├── __init__.py
-│   │   ├── _container.py
+│   │   ├── container.py
 │   │   ├── _platform_clients.py
-│   │   ├── _platform_adapters.py
+│   │   ├── platform_adapters.py
 │   │   └── _core_services.py
 │   ├── client/
 │   │   ├── __init__.py
@@ -226,7 +223,7 @@ src/pr_auto_reviewer/
 │   │   ├── response_normalizer.py
 │   │   ├── review_response_parser.py
 │   │   ├── retry_orchestrator.py
-│   │   ├── schemas.py
+│   │   ├── review_finding_schema.py
 │   │   ├── diff_analyzer.py
 │   │   └── exploration_tool_service.py
 │   ├── fragments/
@@ -238,8 +235,8 @@ src/pr_auto_reviewer/
 │   ├── review_publishers/
 │   │   ├── __init__.py
 │   │   ├── review_publishing_service.py
-│   │   ├── terminal_publisher.py
-│   │   ├── body_formatter.py
+│   │   ├── terminal_review_publisher_adapter.py
+│   │   ├── review_body_renderer.py
 │   │   ├── _shared.py
 │   │   └── _review_processor.py
 │   ├── forgejo/

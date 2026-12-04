@@ -20,24 +20,6 @@ class ReviewPublisherProcessor:
         self._verdict_mapper = verdict_mapper
         self._reason_factory = ReasonFactory()
 
-    @classmethod
-    def _active_blocking(
-        cls, items: list[ReviewItem],
-    ) -> list[ReviewItem]:
-        return [item for item in cls._active_items(items) if item.is_blocking]
-
-    @classmethod
-    def _active_non_blocking(
-        cls, items: list[ReviewItem],
-    ) -> list[ReviewItem]:
-        return [
-            item for item in cls._active_items(items) if not item.is_blocking
-        ]
-
-    @staticmethod
-    def _active_items(items: list[ReviewItem]) -> list[ReviewItem]:
-        return [item for item in items if item.is_active]
-
     def process(
         self,
         pr_id: PullRequestId,
@@ -58,6 +40,20 @@ class ReviewPublisherProcessor:
             include_non_blocking_in_formal_body,
         )
 
+    def _active_blocking(
+        self, items: list[ReviewFinding],
+    ) -> list[ReviewFinding]:
+        return [item for item in self._active_items(items) if item.is_blocking]
+
+    def _active_non_blocking(
+        self, items: list[ReviewFinding],
+    ) -> list[ReviewFinding]:
+        return [
+            item for item in self._active_items(items) if not item.is_blocking
+        ]
+
+    def _active_items(self, items: list[ReviewFinding]) -> list[ReviewFinding]:
+        return [item for item in items if item.is_active]
     def _build_comment_path(
         self, pr_id: PullRequestId, review: CodeReview,
     ) -> ProcessedReview:
@@ -124,8 +120,8 @@ class ReviewPublisherProcessor:
     def _render_non_blocking_comment(
         self,
         review: CodeReview,
-        items: list[ReviewItem],
-        suggestions: list[ReviewItem],
+        items: list[ReviewFinding],
+        suggestions: list[ReviewFinding],
     ) -> str | None:
         if not items and not suggestions:
             return None
@@ -139,12 +135,11 @@ class ReviewPublisherProcessor:
         )
         return self._body_renderer.render(comment_review)
 
-    @classmethod
-    def _audit_records(cls, review: CodeReview) -> list[ReviewItem]:
+    def _audit_records(self, review: CodeReview) -> list[ReviewFinding]:
         """Return historical records suitable for the remediation section."""
         return [
             item
             for item in [*review.items, *review.suggestions]
-            if item.status in {ReviewItemStatus.OPEN, ReviewItemStatus.RESOLVED}
+            if item.status in {ReviewFindingStatus.OPEN, ReviewFindingStatus.RESOLVED}
             and item.status_explanation
         ]

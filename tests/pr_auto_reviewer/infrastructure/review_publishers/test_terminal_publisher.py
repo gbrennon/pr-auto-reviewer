@@ -3,13 +3,13 @@
 import json
 from pathlib import Path
 
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.value_objects.code_review import CodeReview
 from pr_auto_reviewer.domain.value_objects.issue_category import IssueCategory
 from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
 from pr_auto_reviewer.domain.value_objects.pull_request_id import PullRequestId
 from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
-from pr_auto_reviewer.infrastructure.review_publishers.terminal_publisher import (
+from pr_auto_reviewer.infrastructure.review_publishers.terminal_review_publisher_adapter import (
     TerminalReviewPublisherAdapter,
 )
 from tests.fakes.fake_review_body_renderer_factory import FakeReviewBodyRendererFactory
@@ -39,7 +39,7 @@ class TestTerminalPublisher:
             reason="lacks error handling",
             summary="lacks error handling",
             items=[
-                ReviewItem(
+                ReviewFinding(
                     severity=ItemSeverity.MAJOR,
                     category=IssueCategory.MAINTAINABILITY,
                     file_path="src/a.py",
@@ -50,7 +50,7 @@ class TestTerminalPublisher:
                     suggested_fix="Add validation.",
                 ),
             ],
-            suggestions=[ReviewItem(
+            suggestions=[ReviewFinding(
                     severity="info",
                     category="general",
                     file_path="src/a.py",
@@ -59,7 +59,7 @@ class TestTerminalPublisher:
                     current_code="def f():",
                     suggested_fix="Add validation.",
                 )],
-            praise=[ReviewItem(
+            praise=[ReviewFinding(
                     severity="info",
                     category="general",
                     file_path="",
@@ -97,7 +97,7 @@ class TestTerminalPublisher:
             verdict=ReviewVerdict.APPROVED,
             reason="ok",
             summary="ok",
-            suggestions=[ReviewItem(
+            suggestions=[ReviewFinding(
                     severity="info",
                     category="general",
                     file_path="",
@@ -123,7 +123,7 @@ class TestTerminalPublisher:
             verdict=ReviewVerdict.APPROVED,
             reason="ok",
             summary="ok",
-            praise=[ReviewItem(
+            praise=[ReviewFinding(
                     severity="info",
                     category="general",
                     file_path="",

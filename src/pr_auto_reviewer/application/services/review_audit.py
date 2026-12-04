@@ -29,7 +29,7 @@ class ReviewAudit:
             return self._history_policy.fail_closed(pr, diff)
         result = self._command_bus.dispatch(
             AuditRemediationCommand(
-                prior_items=list(pr.historical_items()),
+                prior_items=list(pr.historical_findings()),
                 prior_suggestions=list(pr.historical_suggestions()),
                 prior_lifecycles=pr.lifecycles,
                 repo_path=diff.clone_path,

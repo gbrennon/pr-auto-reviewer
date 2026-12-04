@@ -3,7 +3,7 @@
 from pr_auto_reviewer.domain.value_objects.code_review import CodeReview
 from pr_auto_reviewer.domain.value_objects.pull_request_id import PullRequestId
 from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
-from pr_auto_reviewer.infrastructure.review_publishers.terminal_publisher import (
+from pr_auto_reviewer.infrastructure.review_publishers.terminal_review_publisher_adapter import (
     TerminalReviewPublisherAdapter,
 )
 from tests.fakes.fake_review_body_renderer_factory import FakeReviewBodyRendererFactory

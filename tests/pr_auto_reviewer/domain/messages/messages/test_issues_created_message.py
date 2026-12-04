@@ -2,7 +2,7 @@ from ._helpers import *
 
 
 class TestIssuesCreatedMessage:
-    """Tests for issues_created_message(issues, review_items) -> str."""
+    """Tests for issues_created_message(issues, review_findings) -> str."""
 
     def test_formats_single_issue(self) -> None:
         pr_id = PullRequestId(repository="owner/repo", number=42)
@@ -14,13 +14,13 @@ class TestIssuesCreatedMessage:
             source_pr_id=pr_id,
             source_item_id="id-1",
         )
-        item = ReviewItem(
+        item = ReviewFinding(
             id="id-1",
             severity=ItemSeverity.MAJOR,
             category=IssueCategory.BUG,
             file_path="x.py",
             description="broken",
-            status=ReviewItemStatus.OPEN,
+            status=ReviewFindingStatus.OPEN,
         )
 
         result = issues_created_message([issue], [item])
@@ -44,15 +44,15 @@ class TestIssuesCreatedMessage:
             title="[MINOR] docs: Typo",
             body="b2", source_pr_id=pr_id, source_item_id="id-2",
         )
-        item1 = ReviewItem(
+        item1 = ReviewFinding(
             id="id-1", severity=ItemSeverity.CRITICAL,
             category=IssueCategory.SECURITY,
-            file_path="a.py", description="SQL injection", status=ReviewItemStatus.OPEN,
+            file_path="a.py", description="SQL injection", status=ReviewFindingStatus.OPEN,
         )
-        item2 = ReviewItem(
+        item2 = ReviewFinding(
             id="id-2", severity=ItemSeverity.MINOR,
             category=IssueCategory.DOCS,
-            file_path="b.py", description="Typo", status=ReviewItemStatus.OPEN,
+            file_path="b.py", description="Typo", status=ReviewFindingStatus.OPEN,
         )
 
         result = issues_created_message([issue1, issue2], [item1, item2])
@@ -71,9 +71,9 @@ class TestIssuesCreatedMessage:
 
     def test_empty_issues_list(self) -> None:
         issues: list[Issue] = []
-        review_items: list[ReviewItem] = []
+        review_findings: list[ReviewFinding] = []
 
-        result = issues_created_message(issues, review_items)
+        result = issues_created_message(issues, review_findings)
 
         assert "Created 0 issue(s):" in result
 
@@ -87,20 +87,20 @@ class TestIssuesCreatedMessage:
             source_pr_id=pr_id,
             source_item_id="id-1",
         )
-        item = ReviewItem(
+        item = ReviewFinding(
             id="id-1",
             severity=ItemSeverity.MINOR,
             category=IssueCategory.STYLE,
             file_path="src/main.py",
             description="Rename variable",
-            status=ReviewItemStatus.RESOLVED,
+            status=ReviewFindingStatus.RESOLVED,
         )
 
         result = issues_created_message([issue], [item])
 
         assert "status: resolved (no longer relevant)" in result
 
-    def test_missing_review_item_renders_unknown_status(self) -> None:
+    def test_missing_review_finding_renders_unknown_status(self) -> None:
         pr_id = PullRequestId(repository="owner/repo", number=42)
         issue = Issue(
             id=101,
@@ -110,7 +110,7 @@ class TestIssuesCreatedMessage:
             source_pr_id=pr_id,
             source_item_id="missing-id",
         )
-        items: list[ReviewItem] = []
+        items: list[ReviewFinding] = []
 
         result = issues_created_message([issue], items)
 

@@ -7,7 +7,7 @@ from .explorer_agent import ExplorerAgent
 from .issue import Issue
 from .manager_agent import ManagerAgent
 from .pull_request import PullRequest
-from .review_item import ReviewItem
+from .review_finding import ReviewFinding
 from .reviewer_agent import ReviewerAgent
 from .sub_agent import SubAgent
 
@@ -21,7 +21,7 @@ __all__ = [
     "Issue",
     "ManagerAgent",
     "PullRequest",
-    "ReviewItem",
+    "ReviewFinding",
     "ReviewerAgent",
     "SubAgent",
 ]

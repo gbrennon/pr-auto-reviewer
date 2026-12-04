@@ -5,7 +5,7 @@ from ._shared import (
     PullRequestId,
     ReasonFactory,
     ReviewBodyRenderer,
-    ReviewItem,
+    ReviewFinding,
     ReviewVerdict,
     VerdictEventMapperPort,
     dataclass,
@@ -13,4 +13,4 @@ from ._shared import (
 from .processed_review import ProcessedReview
 from .review_publisher_processor import ReviewPublisherProcessor
 
-__all__ = ['CodeReview', 'ProcessedReview', 'PullRequestId', 'ReasonFactory', 'ReviewBodyRenderer', 'ReviewItem', 'ReviewPublisherProcessor', 'ReviewVerdict', 'VerdictEventMapperPort', 'dataclass']
+__all__ = ['CodeReview', 'ProcessedReview', 'PullRequestId', 'ReasonFactory', 'ReviewBodyRenderer', 'ReviewFinding', 'ReviewPublisherProcessor', 'ReviewVerdict', 'VerdictEventMapperPort', 'dataclass']

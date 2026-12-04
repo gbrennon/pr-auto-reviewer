@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from pr_auto_reviewer.domain import CommitSha, PullRequest, PullRequestId
+from pr_auto_reviewer.domain import CommentId, CommitSha, PullRequest, PullRequestId
 from pr_auto_reviewer.infrastructure.persistence.sqlite_persistence import (
     EncryptedSqliteSecretStore,
     EncryptionKeyError,
@@ -16,13 +16,29 @@ from pr_auto_reviewer.infrastructure.persistence.sqlite_persistence import (
 class TestSqlitePersistence:
     """Verify review state and platform secrets are persisted safely."""
 
-    @staticmethod
-    def _pull_request() -> PullRequest:
+    def _pull_request(self) -> PullRequest:
         return PullRequest(
             id=PullRequestId(repository="owner/repo", number=42),
             title="Fix login bug",
             head_sha=CommitSha(value="abc123"),
         )
+
+    def test_claim_comment_is_idempotent(self, tmp_path: Path) -> None:
+        repository = SqlitePullRequestRepository(
+            tmp_path / "state.sqlite3", "test-key",
+        )
+        pull_request = self._pull_request()
+        repository.save(pull_request)
+
+        claimed = repository.claim_comment(
+            pull_request.id, CommentId(value="comment-1"),
+        )
+
+        assert claimed is not None
+        assert CommentId(value="comment-1") in claimed.processed_comment_ids
+        assert repository.claim_comment(
+            pull_request.id, CommentId(value="comment-1"),
+        ) is None
 
     def test_pull_request_round_trip_and_reset(self, tmp_path: Path) -> None:
         repository = SqlitePullRequestRepository(tmp_path / "state.sqlite3", "test-key")

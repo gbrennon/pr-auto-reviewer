@@ -1,14 +1,16 @@
-"""Round-trip tests for the enriched ReviewItem persistence codec."""
+"""Round-trip tests for the enriched ReviewFinding persistence codec."""
 
 from __future__ import annotations
 
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
-from pr_auto_reviewer.infrastructure.persistence import json_file_pr_repository as repo
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
+from pr_auto_reviewer.infrastructure.persistence.review_finding_codec import (
+    ReviewFindingCodec,
+)
 
 
 class TestEnrichedItemRoundtrip:
     def test_enriched_fields_survive_roundtrip(self) -> None:
-        item = ReviewItem(
+        item = ReviewFinding(
             id="item-1",
             severity="major",
             category="correctness",
@@ -19,9 +21,8 @@ class TestEnrichedItemRoundtrip:
             acceptance_criteria="parse([1,2,3]) returns 3 items, no error",
             detection_method="boundary analysis of the loop index",
         )
-        restored = repo.ReviewItemCodec.deserialize(
-            repo.ReviewItemCodec.serialize(item)
-        )
+        codec = ReviewFindingCodec()
+        restored = codec.deserialize(codec.serialize(item))
         assert restored.root_cause == item.root_cause
         assert restored.reproduction == item.reproduction
         assert restored.acceptance_criteria == item.acceptance_criteria
@@ -36,6 +37,6 @@ class TestEnrichedItemRoundtrip:
             "description": "x",
             "status": "open",
         }
-        restored = repo.ReviewItemCodec.deserialize(legacy)
+        restored = ReviewFindingCodec().deserialize(legacy)
         assert restored.root_cause == ""
         assert restored.detection_method == ""

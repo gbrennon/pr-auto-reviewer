@@ -3,7 +3,7 @@ from ._helpers import *
 
 
 class TestFindingVerifierExecute:
-    """Behaviour of FindingVerifierService.execute(command) -> list[ReviewItem]."""
+    """Behaviour of FindingVerifierService.execute(command) -> list[ReviewFinding]."""
 
     def test_minor_items_are_llm_verified_and_kept_when_confirmed(
         self, mock_chat_port, mock_tool_factory,

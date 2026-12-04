@@ -1,9 +1,9 @@
 from pr_auto_reviewer.domain.value_objects.phase_result import PhaseResult
-from pr_auto_reviewer.domain.value_objects.review_item_rejection import (
-    ReviewItemRejection,
+from pr_auto_reviewer.domain.value_objects.review_finding_rejection import (
+    ReviewFindingRejection,
 )
-from pr_auto_reviewer.domain.value_objects.review_item_rejection_kind import (
-    ReviewItemRejectionKind,
+from pr_auto_reviewer.domain.value_objects.review_finding_rejection_kind import (
+    ReviewFindingRejectionKind,
 )
 
 
@@ -19,9 +19,9 @@ class TestPhaseResult:
         assert result.coverage_gaps == ()
 
     def test_evidence_preserves_structured_rejections_and_coverage_gaps(self) -> None:
-        rejection = ReviewItemRejection(
+        rejection = ReviewFindingRejection(
             raw_item_id="candidate-1",
-            kind=ReviewItemRejectionKind.INVALID_PATH,
+            kind=ReviewFindingRejectionKind.INVALID_PATH,
             message="candidate lacked an anchor",
         )
 

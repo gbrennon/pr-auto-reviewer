@@ -20,7 +20,7 @@ make issues REPO=owner/repo PR=42
 
 1. **Load Pull Request**: Fetches the `PullRequest` aggregate from the repository (`pr_repository.find`).
 2. **Retrieve Latest Review**: Reads the raw markdown of the latest review comment (`review_reader.get_latest_review`).
-3. **Parse Review Items**: Parses review items and their IDs from the review body (`review_item_parser.parse`).
+3. **Parse Review Items**: Parses review items and their IDs from the review body (`review_finding_parser.parse`).
 4. **Fetch PR Comments**: Retrieves all comments posted on the PR (`comment_reader.get_comments`).
 5. **Deduplication / Idempotency**: Evaluates each comment. If `pr.is_comment_processed(comment.id)` is true, the comment is skipped to prevent duplicate issue creation.
 6. **Command Parsing**: Inspects unprocessed comments with `issue_command_parser.parse(comment.id, comment.body)`.

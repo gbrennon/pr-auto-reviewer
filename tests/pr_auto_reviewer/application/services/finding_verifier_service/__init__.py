@@ -5,7 +5,7 @@ from ._helpers import (
     IssueCategory,
     ItemSeverity,
     Path,
-    ReviewItem,
+    ReviewFinding,
     VerifyFindingsCommand,
     _item,
     _verifier,
@@ -19,4 +19,4 @@ from .test_parse_verify_turn import TestParseVerifyTurn
 from .test_repro_scenario import TestReproScenario
 from .test_run_verification_conversation import TestRunVerificationConversation
 
-__all__ = ['FindingVerifierService', 'IssueCategory', 'ItemSeverity', 'Path', 'ReviewItem', 'TestExtractFileContext', 'TestFindingVerifierExecute', 'TestFormatFindingsForVerification', 'TestParseVerifyProse', 'TestParseVerifyTurn', 'TestReproScenario', 'TestRunVerificationConversation', 'VerifyFindingsCommand', 'json']
+__all__ = ['FindingVerifierService', 'IssueCategory', 'ItemSeverity', 'Path', 'ReviewFinding', 'TestExtractFileContext', 'TestFindingVerifierExecute', 'TestFormatFindingsForVerification', 'TestParseVerifyProse', 'TestParseVerifyTurn', 'TestReproScenario', 'TestRunVerificationConversation', 'VerifyFindingsCommand', 'json']

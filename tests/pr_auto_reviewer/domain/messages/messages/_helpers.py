@@ -5,8 +5,8 @@ from pr_auto_reviewer.domain import (
     IssueCategory,
     ItemSeverity,
     PullRequestId,
-    ReviewItem,
-    ReviewItemStatus,
+    ReviewFinding,
+    ReviewFindingStatus,
 )
 from pr_auto_reviewer.domain.messages import (
     invalid_items_message,
@@ -18,8 +18,8 @@ __all__ = [
     "IssueCategory",
     "ItemSeverity",
     "PullRequestId",
-    "ReviewItem",
-    "ReviewItemStatus",
+    "ReviewFinding",
+    "ReviewFindingStatus",
     "invalid_items_message",
     "issues_created_message",
 ]

@@ -23,7 +23,6 @@ from .ports import (
     ReviewReaderPort,
     ShowStatusPort,
 )
-from .serializers import IssueBodyBuilder
 from .services import ProcessIssueCommandsService, ReviewPullRequestService
 
 __all__ = [
@@ -31,7 +30,6 @@ __all__ = [
     "CommandBusPort",
     "CommentPublisherPort",
     "CommentReaderPort",
-    "IssueBodyBuilder",
     "IssueTrackerPort",
     "LlmReviewPort",
     "ProcessIssueCommandsPort",

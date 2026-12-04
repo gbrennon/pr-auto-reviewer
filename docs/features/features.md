@@ -43,7 +43,7 @@ This document outlines what is currently implemented and what is planned.
 ### Code Review Features
 
 - **Verdict System** — every review ends in an explicit `APPROVED` or `CHANGES_REQUESTED`; `COMMENTED` is treated as a failure and never published.
-- **Structured Domain Model** — Review output uses typed entities (ReviewItem, ReviewSuggestion, ReviewPraise)
+- **Structured Domain Model** — Review output uses typed entities (ReviewFinding, ReviewSuggestion, ReviewPraise)
 - **Severity Awareness** — AI identifies critical, major, minor, and info-level issues
 - **Blocking vs Non-Blocking** — CRITICAL and MAJOR severity items block merge; SECURITY category always blocks regardless of severity
 - **Inline Comments** — Per-file, per-line annotations in review body

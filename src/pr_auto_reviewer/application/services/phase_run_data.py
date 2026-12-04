@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.value_objects.phase_result import PhaseResult
 
 
@@ -12,7 +12,7 @@ from pr_auto_reviewer.domain.value_objects.phase_result import PhaseResult
 class PhaseRunData:
     """Accumulated validated candidates and phase metadata."""
 
-    items: tuple[ReviewItem, ...]
+    items: tuple[ReviewFinding, ...]
     phase_results: tuple[tuple[str, PhaseResult], ...]
     last_phase_result: PhaseResult | None
     suggestions_phase_result: PhaseResult | None

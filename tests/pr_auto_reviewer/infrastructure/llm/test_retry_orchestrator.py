@@ -4,7 +4,7 @@ from typing import cast
 
 import pytest
 
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.exceptions.llm_unavailable_error import (
     LlmUnavailableError,
 )
@@ -50,7 +50,7 @@ class TestRetryOrchestrator:
         self, verdict: ReviewVerdict = ReviewVerdict.CHANGES_REQUESTED,
     ) -> CodeReview:
         items = [
-            ReviewItem(id="id-1",
+            ReviewFinding(id="id-1",
                 severity=ItemSeverity.MAJOR,
                 category=IssueCategory.BUG,
                 file_path="src/foo.py",

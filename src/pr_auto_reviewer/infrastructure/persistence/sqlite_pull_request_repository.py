@@ -6,8 +6,9 @@ import json
 from pathlib import Path
 
 from ...domain.entities.pull_request import PullRequest
+from ...domain.value_objects.comment_id import CommentId
 from ...domain.value_objects.pull_request_id import PullRequestId
-from .json_file_pr_repository import JsonFilePullRequestRepository
+from .json_file_pull_request_repository import JsonFilePullRequestRepository
 from .sqlite_cipher import SqliteCipher
 from .sqlite_database import SqliteDatabase
 
@@ -31,6 +32,40 @@ class SqlitePullRequestRepository(JsonFilePullRequestRepository):
             return None
         raw = json.loads(self._cipher.decrypt(row[0]))
         return self._deserialize(pr_id, raw)
+    def claim_comment(
+        self, pr_id: PullRequestId, comment_id: CommentId
+    ) -> PullRequest | None:
+        """Atomically claim one unprocessed command comment in SQLite."""
+        with self._database.connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT payload FROM pull_requests "
+                "WHERE repository = ? AND number = ?",
+                (pr_id.repository, pr_id.number),
+            ).fetchone()
+            if row is None:
+                connection.rollback()
+                return None
+            current = self._deserialize(
+                pr_id, json.loads(self._cipher.decrypt(row[0]))
+            )
+            if current.is_comment_processed(comment_id):
+                connection.rollback()
+                return None
+            claimed = current.mark_comment_processed(comment_id)
+            payload = json.dumps(self._serialize(claimed), ensure_ascii=False)
+            connection.execute(
+                "UPDATE pull_requests SET payload = ? "
+                "WHERE repository = ? AND number = ?",
+                (
+                    self._cipher.encrypt(payload),
+                    pr_id.repository,
+                    pr_id.number,
+                ),
+            )
+            connection.commit()
+            return claimed
+
 
     def save(self, pr: PullRequest) -> None:
         """Encrypt and upsert one pull-request aggregate."""

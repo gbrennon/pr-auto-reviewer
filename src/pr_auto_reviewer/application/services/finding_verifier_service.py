@@ -22,8 +22,8 @@ from pr_auto_reviewer.application.services.finding_source_context import (
 from pr_auto_reviewer.application.services.finding_verifier_dependencies import (
     FindingVerifierDependencies,
 )
-from pr_auto_reviewer.application.dtos.review_item_payload_codec import (
-    ReviewItemPayloadCodec,
+from pr_auto_reviewer.application.dtos.review_finding_payload_codec import (
+    ReviewFindingPayloadCodec,
 )
 from pr_auto_reviewer.application.services.synthetic_finding_filter import (
     SyntheticFindingFilter,
@@ -55,7 +55,7 @@ class FindingVerifierService(VerifyFindingsPort):
     def execute(self, request: VerifyFindingsRequest) -> VerifyFindingsResponse:
         """Verify primitive item payloads and return surviving payloads."""
         items = [
-            ReviewItemPayloadCodec.from_payload(payload)
+            ReviewFindingPayloadCodec.from_payload(payload)
             for payload in request.items
         ]
         repo_path = Path(request.repo_path)
@@ -81,5 +81,5 @@ class FindingVerifierService(VerifyFindingsPort):
         self._publisher.publish(repo_path, request.review_session, transcript)
         verified = self._selector.select(survivors, results)
         return VerifyFindingsResponse(
-            items=tuple(ReviewItemPayloadCodec.to_payload(item) for item in verified)
+            items=tuple(ReviewFindingPayloadCodec.to_payload(item) for item in verified)
         )
