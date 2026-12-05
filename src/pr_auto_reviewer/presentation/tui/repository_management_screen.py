@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+from typing import ClassVar
+
 from textual.app import ComposeResult
+from textual.binding import BindingType
+from textual.containers import Horizontal
 from textual.widgets import Button, Input, Select, Static
 
 from pr_auto_reviewer.presentation.tui.navigation import (
@@ -8,6 +12,7 @@ from pr_auto_reviewer.presentation.tui.navigation import (
     NavigationInput,
     NavigationMode,
     NavigationScreen,
+    NavigationScroll,
     NavigationSelect,
 )
 from pr_auto_reviewer.presentation.tui.repository_credential_port import (
@@ -28,14 +33,14 @@ class RepositoryManagementScreen(NavigationScreen):
     """Register repositories and inspect credential fallback sources."""
 
     CSS = """
-    Screen { layout: vertical; overflow-y: auto; }
+    Screen { layout: vertical; }
     .field-label { margin: 1 1 0 1; }
     Input, Select, Button { margin: 0 1; }
     #repository-list { height: auto; border: round $accent; margin: 1; padding: 1; }
     #status, #error { margin: 1; }
     #error { color: $error; }
     """
-    BINDINGS = []
+    BINDINGS: ClassVar[list[BindingType]] = []
 
     def __init__(
         self,
@@ -48,39 +53,43 @@ class RepositoryManagementScreen(NavigationScreen):
         self._credential_settings = credential_settings
 
     def compose(self) -> ComposeResult:
-        yield Static("Repository management", id="title")
-        yield Static("Registered repositories", classes="field-label")
-        yield Static("", id="repository-list")
-        yield Static("Platform", classes="field-label")
-        yield NavigationSelect(
-            [("GitHub", "github"), ("Forgejo", "forgejo")],
-            value="github",
-            id="platform",
-        )
-        yield Static("Repository owner/name", classes="field-label")
-        yield NavigationInput(
-            placeholder="owner/repository", id="repository", mode=self._navigation_mode
-        )
-        yield NavigationButton(
-            "Register repository",
-            id="register",
-            variant="primary",
-            mode=self._navigation_mode,
-        )
-        yield NavigationButton(
-            "Remove repository",
-            id="remove",
-            variant="error",
-            mode=self._navigation_mode,
-        )
-        yield NavigationButton(
-            "Edit repository credentials",
-            id="edit-credentials",
-            mode=self._navigation_mode,
-        )
-        yield NavigationButton("Back", id="back", mode=self._navigation_mode)
-        yield Static("", id="status")
-        yield Static("", id="error")
+        with NavigationScroll(id="repository-content", mode=self._navigation_mode):
+            yield Static("Repository management", id="title")
+            yield Static("Registered repositories", classes="field-label")
+            yield Static("", id="repository-list")
+            yield Static("Platform", classes="field-label")
+            yield NavigationSelect(
+                [("GitHub", "github"), ("Forgejo", "forgejo")],
+                value="github",
+                id="platform",
+            )
+            yield Static("Repository owner/name", classes="field-label")
+            yield NavigationInput(
+                placeholder="owner/repository",
+                id="repository",
+                mode=self._navigation_mode,
+            )
+            with Horizontal(classes="screen-actions"):
+                yield NavigationButton(
+                    "Register repository",
+                    id="register",
+                    variant="primary",
+                    mode=self._navigation_mode,
+                )
+                yield NavigationButton(
+                    "Remove repository",
+                    id="remove",
+                    variant="error",
+                    mode=self._navigation_mode,
+                )
+                yield NavigationButton(
+                    "Edit repository credentials",
+                    id="edit-credentials",
+                    mode=self._navigation_mode,
+                )
+                yield NavigationButton("Back", id="back", mode=self._navigation_mode)
+            yield Static("", id="status")
+            yield Static("", id="error")
 
     def on_mount(self) -> None:
         """Render registered repositories without credential values."""
@@ -114,7 +123,7 @@ class RepositoryManagementScreen(NavigationScreen):
             self._render_repositories()
             self.query_one("#status", Static).update(f"Registered {repository}")
             self.query_one("#error", Static).update("")
-        except Exception as error:
+        except (OSError, RuntimeError, TypeError, ValueError) as error:
             self.query_one("#error", Static).update(f"Repository error: {error}")
 
     def _repository(self) -> str:
