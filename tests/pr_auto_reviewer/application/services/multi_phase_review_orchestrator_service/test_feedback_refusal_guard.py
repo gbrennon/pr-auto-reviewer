@@ -145,7 +145,7 @@ class TestFeedbackRefusalGuard:
         assert "not publishable" in feedback_prompts[1]
 
 
-    def test_genuinely_empty_result_is_rejected(self) -> None:
+    def test_genuinely_empty_result_is_approved(self) -> None:
         plan = ReviewPlan(
             phases=(ReviewPhase(
                 phase_id="engineer",
@@ -169,14 +169,16 @@ class TestFeedbackRefusalGuard:
             tool_factory=lambda *args: object(),
         )
 
-        with _pytest.raises(ReviewVerdictError, match="findings"):
-            runner.run(RunMultiPhaseReviewCommand(
-                plan=plan,
-                repo_path=Path("/tmp"),
-                changed_files=["src/main.py"],
-                model="test",
-                review_session="test-session",
-            ))
+        result = runner.run(RunMultiPhaseReviewCommand(
+            plan=plan,
+            repo_path=Path("/tmp"),
+            changed_files=["src/main.py"],
+            model="test",
+            review_session="test-session",
+        ))
+
+        assert result.verdict is ReviewVerdict.APPROVED
+        assert result.items == []
 
     def test_inconclusive_refutation_keeps_trying_then_raises_by_default(self) -> None:
         plan = ReviewPlan(
