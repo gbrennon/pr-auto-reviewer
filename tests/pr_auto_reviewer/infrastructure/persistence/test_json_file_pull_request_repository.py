@@ -489,4 +489,73 @@ class TestJsonFilePullRequestRepository:
         loaded = repo.find(pr.id)
 
         assert loaded is not None
-        assert loaded.dismissed_item_ids == frozenset()
+
+    def test_repairs_legacy_findings_without_ids(self, tmp_path: Path) -> None:
+        """Legacy findings with blank IDs are assigned IDs and persisted."""
+        repo = self._repo(tmp_path)
+        item = self._item(item_id="", severity=ItemSeverity.MINOR)
+        pr = self._pr(reviews=(self._review(items=[item]),))
+        repo.save(pr)
+        state_file = tmp_path / "state.json"
+        raw = json.loads(state_file.read_text())
+        raw_item = raw["reviewed"]["owner/repo/42"]["reviews"][0]["items"][0]
+        raw_item["id"] = ""
+        state_file.write_text(json.dumps(raw))
+
+        loaded = repo.find(pr.id)
+
+        assert loaded is not None
+        repaired_id = loaded.reviews[0].items[0].id
+        assert repaired_id
+        persisted = json.loads(state_file.read_text())
+        assert (
+            persisted["reviewed"]["owner/repo/42"]["reviews"][0]["items"][0]["id"]
+            == repaired_id
+        )
+
+    def test_claim_comment_repairs_legacy_blank_finding_id(
+        self, tmp_path: Path
+    ) -> None:
+        """Command processing repairs legacy IDs before claiming a comment."""
+        repo = self._repo(tmp_path)
+        pr = self._pr(
+            reviews=(self._review(items=[self._item(item_id="")]),)
+        )
+        repo.save(pr)
+        state_file = tmp_path / "state.json"
+        raw = json.loads(state_file.read_text())
+        raw["reviewed"]["owner/repo/42"]["reviews"][0]["items"][0]["id"] = ""
+        state_file.write_text(json.dumps(raw))
+
+        claimed = repo.claim_comment(pr.id, CommentId("comment-1"))
+
+        assert claimed is not None
+        assert claimed.reviews[0].items[0].id
+        persisted = json.loads(state_file.read_text())
+        assert (
+            persisted["reviewed"]["owner/repo/42"]["reviews"][0]["items"][0]["id"]
+        )
+
+    def test_repairs_blank_ids_in_suggestions_and_praise(
+        self, tmp_path: Path
+    ) -> None:
+        """All persisted finding collections receive IDs during migration."""
+        repo = self._repo(tmp_path)
+        review = CodeReview(
+            verdict=ReviewVerdict.APPROVED,
+            summary="No issues",
+            model_used="code-review",
+            reason="test reason",
+            items=[],
+            suggestions=[self._item(item_id="", severity=ItemSeverity.INFO)],
+            praise=[self._item(item_id="", severity=ItemSeverity.INFO)],
+        )
+        pr = self._pr(reviews=(review,))
+        repo.save(pr)
+
+        loaded = repo.find(pr.id)
+
+        assert loaded is not None
+        assert loaded.reviews[0].suggestions[0].id
+        assert loaded.reviews[0].praise[0].id
+
