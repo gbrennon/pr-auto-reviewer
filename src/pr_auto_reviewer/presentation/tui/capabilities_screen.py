@@ -6,6 +6,7 @@ from textual.widgets import Static
 from pr_auto_reviewer.application.dtos.responses.daemon_status_snapshot import (
     DaemonStatusSnapshot,
 )
+from pr_auto_reviewer.presentation.tui.navigation import NavigationScroll
 from pr_auto_reviewer.presentation.tui.snapshot_detail_screen import (
     SnapshotDetailScreen,
 )
@@ -15,9 +16,14 @@ class CapabilitiesScreen(SnapshotDetailScreen):
     """Show API roles, scopes, and active suspension details."""
 
     def compose(self) -> ComposeResult:
-        yield Static("API capabilities", classes="detail-title")
-        yield Static("No API capabilities", id="capabilities", classes="detail-panel")
-        yield Static("", id="error")
+        with NavigationScroll(id="capabilities-content", mode=self._navigation_mode):
+            yield Static("API capabilities", classes="detail-title")
+            yield Static(
+                "No API capabilities",
+                id="capabilities",
+                classes="detail-panel",
+            )
+            yield Static("", id="error")
 
     def _render_snapshot(self, snapshot: DaemonStatusSnapshot) -> None:
         if not snapshot.capabilities:
