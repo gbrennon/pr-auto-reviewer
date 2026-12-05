@@ -11,17 +11,15 @@ from pathlib import Path
 from pr_auto_reviewer.application.ports.outbound.local_repository_port import (
     LocalRepositoryPort,
 )
-
-from pr_auto_reviewer.infrastructure.client.remote_host_backoff import (
-    RemoteHostBackoff,
-)
-
 from pr_auto_reviewer.domain.exceptions.repository_fetch_error import (
     RepositoryFetchError,
 )
 from pr_auto_reviewer.domain.value_objects.clone_protocol import CloneProtocol
 from pr_auto_reviewer.domain.value_objects.git_credentials import GitCredentials
 from pr_auto_reviewer.domain.value_objects.pull_request_id import PullRequestId
+from pr_auto_reviewer.infrastructure.client.remote_host_backoff import (
+    RemoteHostBackoff,
+)
 
 logger = logging.getLogger(__name__)
 
