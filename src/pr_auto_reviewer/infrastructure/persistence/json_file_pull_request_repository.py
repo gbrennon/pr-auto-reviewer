@@ -4,13 +4,12 @@ Implements PullRequestRepositoryPort. Replaces the STATE_FILE bash script approa
 with atomic writes and structured deserialization.
 """
 
-from dataclasses import replace
-
 import fcntl
 import json
 import logging
 import os
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 
 from ...application.ports.outbound.pull_request_repository_port import (
@@ -24,7 +23,6 @@ from ...domain.value_objects.comment_id import CommentId
 from ...domain.value_objects.commit_sha import CommitSha
 from ...domain.value_objects.pull_request_id import PullRequestId
 from ...domain.value_objects.review_finding_lifecycle import ReviewFindingLifecycle
-
 from .code_review_codec import CodeReviewCodec
 from .review_finding_lifecycle_codec import ReviewFindingLifecycleCodec
 from .state_key import StateKey
