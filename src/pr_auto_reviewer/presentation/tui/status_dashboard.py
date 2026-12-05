@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import datetime
+from typing import ClassVar
 
 from textual.app import App, ComposeResult
 from textual.containers import Vertical
@@ -23,8 +24,12 @@ from pr_auto_reviewer.presentation.tui.navigation import (
 )
 from pr_auto_reviewer.presentation.tui.repositories_screen import RepositoriesScreen
 from pr_auto_reviewer.presentation.tui.settings_screen import SettingsScreen
-from pr_auto_reviewer.presentation.tui.settings_services_port import SettingsServicesPort
-from pr_auto_reviewer.presentation.tui.status_error_formatter import StatusErrorFormatter
+from pr_auto_reviewer.presentation.tui.settings_services_port import (
+    SettingsServicesPort,
+)
+from pr_auto_reviewer.presentation.tui.status_error_formatter import (
+    StatusErrorFormatter,
+)
 
 
 class StatusDashboard(App[None]):
@@ -40,7 +45,7 @@ class StatusDashboard(App[None]):
     #error { color: $error; }
     """
     COMMAND_PALETTE_BINDING = "ctrl+shift+p"
-    BINDINGS = [
+    BINDINGS: ClassVar[list[tuple[str, str, str]]] = [
         ("q", "quit", "Quit"),
         ("r", "refresh", "Refresh"),
         ("p", "toggle_pause", "Pause"),
@@ -194,7 +199,7 @@ class StatusDashboard(App[None]):
             return
         try:
             snapshot = self._status_provider()
-        except Exception as error:
+        except (OSError, RuntimeError, TypeError, ValueError) as error:
             self._snapshot = None
             self.query_one("#state", Static).update("ERROR")
             self.query_one("#error", Static).update(
