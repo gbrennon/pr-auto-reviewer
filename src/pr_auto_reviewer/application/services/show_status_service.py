@@ -5,6 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import Self, cast
 
+from pr_auto_reviewer.application.dtos.daemon_status_snapshot_serializer import (
+    DaemonStatusSnapshotSerializer,
+)
 from pr_auto_reviewer.application.dtos.requests.show_status_request import (
     ShowStatusRequest,
 )
@@ -23,9 +26,6 @@ from pr_auto_reviewer.application.ports.outbound.daemon_runtime_state_port impor
 )
 from pr_auto_reviewer.application.ports.outbound.process_liveness_port import (
     ProcessLivenessPort,
-)
-from pr_auto_reviewer.application.dtos.daemon_status_snapshot_serializer import (
-    DaemonStatusSnapshotSerializer,
 )
 
 
