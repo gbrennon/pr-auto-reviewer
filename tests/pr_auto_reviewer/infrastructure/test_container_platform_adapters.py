@@ -9,12 +9,12 @@ from typing import cast
 import pytest
 
 from pr_auto_reviewer.infrastructure.config import Config
+from pr_auto_reviewer.infrastructure.container._platform_clients import (
+    wire_platform_clients,
+)
 from pr_auto_reviewer.infrastructure.container.platform_adapters import (
     PlatformAdapters,
     wire_platform_adapters,
-)
-from pr_auto_reviewer.infrastructure.container._platform_clients import (
-    wire_platform_clients,
 )
 from pr_auto_reviewer.infrastructure.forgejo.comment_publisher import (
     ForgejoCommentPublisher,
