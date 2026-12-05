@@ -27,7 +27,7 @@ class TestTokenVerifierDelegatesToClients:
 
         verifier.verify(pr_id)
 
-        manager_preflight = getattr(owner, "_preflight_verifier")
+        manager_preflight = owner._preflight_verifier
         assert len(manager_preflight.calls) == 1
         assert manager_preflight.calls[0]["role"] == "manager"
 
@@ -40,7 +40,7 @@ class TestTokenVerifierDelegatesToClients:
 
         verifier.verify(pr_id)
 
-        reviewer_preflight = getattr(reviewer, "_preflight_verifier")
+        reviewer_preflight = reviewer._preflight_verifier
         assert len(reviewer_preflight.calls) == 1
         assert reviewer_preflight.calls[0]["role"] == "reviewer"
 
