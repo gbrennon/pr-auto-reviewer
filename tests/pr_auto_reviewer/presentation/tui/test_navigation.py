@@ -2,11 +2,14 @@ from typing import cast
 
 import pytest
 from textual.app import App, ComposeResult
+from textual.widgets import Static
 
 from pr_auto_reviewer.presentation.tui.navigation import (
+    NavigationButton,
     NavigationInput,
     NavigationMode,
     NavigationScreen,
+    NavigationScroll,
     NavigationSelect,
 )
 
@@ -62,6 +65,31 @@ class NavigationSelectTestApp(App[None]):
         yield NavigationInput(value="", mode=self.mode, id="input")
         yield NavigationInput(value="", mode=self.mode, id="second")
 
+
+class NavigationScrollTestApp(App[None]):
+    COMMAND_PALETTE_BINDING = "ctrl+shift+p"
+    def __init__(self, mode: NavigationMode) -> None:
+        super().__init__()
+        self.mode = mode
+
+    def compose(self) -> ComposeResult:
+        with NavigationScroll(mode=self.mode, id="scroll"):
+            yield Static("\n".join(f"line {index}" for index in range(30)))
+        yield NavigationButton("Next", mode=self.mode, id="next")
+
+
+class NavigationScrollScreen(NavigationScreen):
+    def compose(self) -> ComposeResult:
+        with NavigationScroll(id="scroll", mode=self._navigation_mode):
+            yield Static("\n".join(f"line {index}" for index in range(30)))
+
+
+class NavigationScrollScreenApp(App[None]):
+    def on_mount(self) -> None:
+        self.push_screen(NavigationScrollScreen(NavigationMode.ARROWS))
+
+    def compose(self) -> ComposeResult:
+        yield Static("root")
 
 class TestNavigationInput:
     @pytest.mark.asyncio
@@ -142,6 +170,104 @@ class TestNavigationInput:
             await pilot.press("enter")
 
             assert select.value == "forgejo"
+
+
+class TestNavigationScroll:
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("mode", "next_key", "previous_key"),
+        (
+            (NavigationMode.VIM, "j", "k"),
+            (NavigationMode.EMACS, "ctrl+n", "ctrl+p"),
+        ),
+    )
+    async def test_navigation_keys_scroll_when_focused(
+        self,
+        mode: NavigationMode,
+        next_key: str,
+        previous_key: str,
+    ) -> None:
+        async with NavigationScrollTestApp(mode).run_test(size=(30, 8)) as pilot:
+            scroll = pilot.app.query_one("#scroll", NavigationScroll)
+            scroll.focus()
+            await pilot.pause()
+            initial = scroll.scroll_target_y
+
+            await pilot.press("enter")
+            assert scroll.is_navigation_active
+
+            await pilot.press(next_key)
+            await pilot.pause()
+            assert scroll.scroll_target_y > initial
+            scrolled = scroll.scroll_target_y
+
+            await pilot.press(previous_key)
+            await pilot.pause()
+            assert scroll.scroll_target_y < scrolled
+
+            await pilot.press("escape")
+            assert not scroll.is_navigation_active
+            assert pilot.app.focused is scroll
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("mode", "next_key", "previous_key"),
+        (
+            (NavigationMode.VIM, "j", "k"),
+            (NavigationMode.EMACS, "ctrl+n", "ctrl+p"),
+        ),
+    )
+    async def test_navigation_keys_move_focus_until_entered(
+        self,
+        mode: NavigationMode,
+        next_key: str,
+        previous_key: str,
+    ) -> None:
+        async with NavigationScrollTestApp(mode).run_test(size=(30, 8)) as pilot:
+            scroll = pilot.app.query_one("#scroll", NavigationScroll)
+            next_button = pilot.app.query_one("#next", NavigationButton)
+            scroll.focus()
+            await pilot.pause()
+
+            await pilot.press(next_key)
+            assert pilot.app.focused is next_button
+            assert scroll.scroll_target_y == 0
+            scroll.focus()
+            await pilot.pause()
+            await pilot.press("enter")
+            assert scroll.is_navigation_active
+            await pilot.press("escape")
+            assert pilot.app.focused is scroll
+            assert not scroll.is_navigation_active
+
+    @pytest.mark.asyncio
+    async def test_arrow_mode_preserves_native_scroll_keys(self) -> None:
+        async with NavigationScrollTestApp(NavigationMode.ARROWS).run_test(
+            size=(30, 8)
+        ) as pilot:
+            scroll = pilot.app.query_one("#scroll", NavigationScroll)
+            scroll.focus()
+            await pilot.pause()
+            initial = scroll.scroll_target_y
+
+            await pilot.press("j")
+            await pilot.pause()
+            assert scroll.scroll_target_y == initial
+
+            await pilot.press("down")
+            await pilot.pause()
+            assert scroll.scroll_target_y > initial
+
+    @pytest.mark.asyncio
+    async def test_screen_propagates_navigation_mode_to_scroll(self) -> None:
+        async with NavigationScrollScreenApp().run_test(size=(30, 8)) as pilot:
+            screen = pilot.app.screen
+            scroll = screen.query_one("#scroll", NavigationScroll)
+
+            screen.set_navigation_mode(NavigationMode.VIM)
+
+            assert scroll.navigation_mode is NavigationMode.VIM
+
 
 
 @pytest.mark.asyncio
