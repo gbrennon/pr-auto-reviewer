@@ -41,6 +41,7 @@ from pr_auto_reviewer.infrastructure.command_bus.in_memory_command_bus import (
 )
 from pr_auto_reviewer.infrastructure.config import load_config
 from pr_auto_reviewer.infrastructure.container import Container
+from pr_auto_reviewer.infrastructure.service_logs import SystemdServiceLogReader
 from pr_auto_reviewer.infrastructure.temp_file_cleaner import clean_temp_files
 from pr_auto_reviewer.presentation.cli.cli_runner import CliRunner
 from pr_auto_reviewer.presentation.polling_daemon import (
@@ -86,4 +87,9 @@ def show_status() -> str:
     return root.show_status()
 
 
-__all__ = ['CliRunner', 'Container', 'ConversationLoggerPort', 'InMemoryCommandBus', 'IssueCommandParser', 'ListAllowedRepositories', 'NotifierPort', 'PollingDaemon', 'PollingDaemonConfig', 'PrListerPort', 'ProcessIssueCommandsPort', 'ProcessIssueCommandsService', 'RepoListerPort', 'RepoUpdateTracker', 'ReviewFindingParser', 'ReviewPullRequestPort', 'ReviewPullRequestService', 'ReviewReaderPort', 'TokenVerifierPort', 'annotations', 'bootstrap', 'clean_temp_files', 'dataclass', 'load_config', 'logger', 'logging', 'run_daemon', 'show_status', 'status_snapshot']
+def read_service_logs() -> str:
+    """Return recent logs from the running reviewer service."""
+    return SystemdServiceLogReader("pr-auto-reviewer.service").read()
+
+
+__all__ = ['CliRunner', 'Container', 'ConversationLoggerPort', 'InMemoryCommandBus', 'IssueCommandParser', 'ListAllowedRepositories', 'NotifierPort', 'PollingDaemon', 'PollingDaemonConfig', 'PrListerPort', 'ProcessIssueCommandsPort', 'ProcessIssueCommandsService', 'RepoListerPort', 'RepoUpdateTracker', 'ReviewFindingParser', 'ReviewPullRequestPort', 'ReviewPullRequestService', 'ReviewReaderPort', 'TokenVerifierPort', 'annotations', 'bootstrap', 'clean_temp_files', 'dataclass', 'load_config', 'logger', 'logging', 'read_service_logs', 'run_daemon', 'show_status', 'status_snapshot']
