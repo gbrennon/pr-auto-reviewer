@@ -8,6 +8,7 @@ from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.services.deterministic_review_finding_policy import (
     DeterministicReviewFindingPolicy,
 )
+from pr_auto_reviewer.domain.services.review_finding_factory import ReviewFindingFactory
 from pr_auto_reviewer.domain.services.suggestion_scope_policy import (
     SuggestionScopePolicy,
 )
@@ -32,7 +33,8 @@ class ReviewResultEnricher:
             if materialized is not None:
                 kept.append(materialized)
         scoped = replace(review, suggestions=kept)
-        return self._deterministic.merge(scoped, diff.diff_content)
+        enriched = self._deterministic.merge(scoped, diff.diff_content)
+        return ReviewFindingFactory.ensure_unique_ids(enriched)
 
     def _materialize_suggestion(
         self, suggestion: ReviewFinding, diff: PullRequestDiff
