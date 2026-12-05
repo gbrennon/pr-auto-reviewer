@@ -7,7 +7,9 @@ from pr_auto_reviewer.application.dtos.responses.daemon_status_snapshot import (
     DaemonStatusSnapshot,
 )
 from pr_auto_reviewer.presentation.cli.settings_cli import SettingsSnapshot
-from pr_auto_reviewer.presentation.tui.general_settings_screen import GeneralSettingsScreen
+from pr_auto_reviewer.presentation.tui.general_settings_screen import (
+    GeneralSettingsScreen,
+)
 from pr_auto_reviewer.presentation.tui.global_credentials_screen import (
     GlobalCredentialsScreen,
 )
