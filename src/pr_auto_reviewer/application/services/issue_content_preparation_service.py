@@ -213,7 +213,7 @@ class IssueContentPreparationService(IssueContentPreparationPort):
             raw_response = self._chat_port.send(
                 messages, purpose=ConversationPurpose.ISSUE_CONTENT
             )
-        except Exception as error:
+        except (OSError, RuntimeError, TypeError, ValueError) as error:
             self._logger.warning(
                 f"Sub-agent issue content preparation failed for item "
                 f"{item.id} on {pr_id}: {error}"
