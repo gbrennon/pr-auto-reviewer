@@ -27,10 +27,7 @@ class SnapshotDetailScreen(NavigationScreen):
     .detail-panel { border: round $accent; margin: 1; padding: 1; height: auto; }
     #error { color: $error; margin: 1; }
     """
-    BINDINGS: ClassVar[list[Binding]] = [
-        Binding("q", "back", "Back", priority=True),
-        Binding("escape", "back", "Back", priority=True),
-    ]
+    BINDINGS: ClassVar[list[Binding]] = []
 
     def __init__(
         self,
@@ -65,9 +62,3 @@ class SnapshotDetailScreen(NavigationScreen):
 
     def _render_snapshot(self, snapshot: DaemonStatusSnapshot) -> None:
         raise NotImplementedError
-
-
-
-
-
-
