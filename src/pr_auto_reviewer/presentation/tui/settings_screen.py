@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import ClassVar
 
 from textual.app import ComposeResult
+from textual.binding import BindingType
+from textual.containers import Horizontal
 from textual.widgets import Button, Static
 
 from pr_auto_reviewer.presentation.tui.general_settings_screen import (
@@ -15,6 +18,7 @@ from pr_auto_reviewer.presentation.tui.navigation import (
     NavigationButton,
     NavigationMode,
     NavigationScreen,
+    NavigationScroll,
 )
 from pr_auto_reviewer.presentation.tui.repository_credentials_screen import (
     RepositoryCredentialsScreen,
@@ -29,13 +33,13 @@ class SettingsScreen(NavigationScreen):
     """Settings home screen with explicit actions and injected presentation tokens."""
 
     CSS = """
-    Screen { layout: vertical; overflow-y: auto; }
+    Screen { layout: vertical; }
     #settings-title { margin: 1; text-style: bold; }
     #settings-help { margin: 0 1; }
     .settings-action { margin: 1 1 0 1; height: 3; }
     #action-status, #error { margin: 1; }
     """
-    BINDINGS = []
+    BINDINGS: ClassVar[list[BindingType]] = []
 
     def __init__(
         self,
@@ -50,32 +54,33 @@ class SettingsScreen(NavigationScreen):
         self._theme = theme or TuiTheme()
 
     def compose(self) -> ComposeResult:
-        yield Static("Settings", id="settings-title")
-        yield Static(
-            "Choose an action. Credential values are write-only.",
-            id="settings-help",
-        )
-        yield NavigationButton(
-            "General settings",
-            id="general-settings",
-            classes="settings-action",
-            mode=self._navigation_mode,
-        )
-        yield NavigationButton(
-            "Global credentials",
-            id="global-credentials",
-            classes="settings-action",
-            mode=self._navigation_mode,
-        )
-        yield NavigationButton(
-            "Repository credentials",
-            id="repository-credentials",
-            classes="settings-action",
-            mode=self._navigation_mode,
-        )
-        yield Static("", id="action-status")
-        yield Static("", id="error")
-
+        with NavigationScroll(id="settings-content", mode=self._navigation_mode):
+            yield Static("Settings", id="settings-title")
+            yield Static(
+                "Choose an action. Credential values are write-only.",
+                id="settings-help",
+            )
+            with Horizontal(classes="screen-actions"):
+                yield NavigationButton(
+                    "General settings",
+                    id="general-settings",
+                    classes="settings-action",
+                    mode=self._navigation_mode,
+                )
+                yield NavigationButton(
+                    "Global credentials",
+                    id="global-credentials",
+                    classes="settings-action",
+                    mode=self._navigation_mode,
+                )
+                yield NavigationButton(
+                    "Repository credentials",
+                    id="repository-credentials",
+                    classes="settings-action",
+                    mode=self._navigation_mode,
+                )
+            yield Static("", id="action-status")
+            yield Static("", id="error")
     def on_mount(self) -> None:
         """Apply the shared theme to the settings home screen."""
         self.styles.background = self._theme.screen
@@ -106,5 +111,5 @@ class SettingsScreen(NavigationScreen):
                         self._on_navigation_mode_changed,
                     )
                 )
-        except Exception as error:
+        except (OSError, RuntimeError, TypeError, ValueError) as error:
             self.query_one("#error", Static).update(f"Settings error: {error}")
