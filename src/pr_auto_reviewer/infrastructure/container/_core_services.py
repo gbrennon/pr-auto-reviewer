@@ -75,14 +75,14 @@ from pr_auto_reviewer.application.services.multi_phase_review_orchestrator_servi
 from pr_auto_reviewer.application.services.multi_phase_review_runner import (
     MultiPhaseReviewRunner,
 )
+from pr_auto_reviewer.application.services.next_phase_briefing_service import (
+    NextPhaseBriefingService,
+)
 from pr_auto_reviewer.application.services.phase_assessment_service import (
     PhaseAssessmentService,
 )
 from pr_auto_reviewer.application.services.phase_turn_observer_service import (
     PhaseTurnObserverService,
-)
-from pr_auto_reviewer.application.services.next_phase_briefing_service import (
-    NextPhaseBriefingService,
 )
 from pr_auto_reviewer.application.services.remediation_audit_service import (
     RemediationAuditService,
@@ -96,10 +96,6 @@ from pr_auto_reviewer.application.services.verification_conversation import (
 )
 from pr_auto_reviewer.application.services.verification_response_parser import (
     VerificationResponseParser,
-)
-from pr_auto_reviewer.infrastructure.dto_mappers import (
-    RunAgentConversationDtoMapper,
-    RunMultiPhaseReviewDtoMapper,
 )
 from pr_auto_reviewer.domain.entities.advisor_agent import AdvisorAgent
 from pr_auto_reviewer.domain.entities.architect_agent import ArchitectAgent
@@ -178,6 +174,10 @@ from pr_auto_reviewer.infrastructure.context.review_context_factory import (
 )
 from pr_auto_reviewer.infrastructure.conversation_logger import (
     MarkdownConversationLogger,
+)
+from pr_auto_reviewer.infrastructure.dto_mappers import (
+    RunAgentConversationDtoMapper,
+    RunMultiPhaseReviewDtoMapper,
 )
 from pr_auto_reviewer.infrastructure.event_logger_adapter import (
     EventLoggerAdapter,
