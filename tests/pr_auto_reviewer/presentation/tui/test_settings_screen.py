@@ -49,13 +49,11 @@ class TestSettingsScreen:
             assert [
                 button.id for button in screen.query(Button)
             ] == [
-                "repository-management",
                 "general-settings",
                 "global-credentials",
                 "repository-credentials",
             ]
             for button_id in (
-                "repository-management",
                 "general-settings",
                 "global-credentials",
                 "repository-credentials",
@@ -194,8 +192,8 @@ class TestSettingsScreen:
         )
 
         async with StatusDashboard(lambda: snapshot, settings=settings).run_test() as pilot:
-            await pilot.press("e")
-            await pilot.click("#repository-management")
+            await pilot.press("g")
+            await pilot.click("#manage-repositories")
             screen = pilot.app.screen
             assert isinstance(screen, RepositoryManagementScreen)
             rendered = str(screen.query_one("#repository-list").render())
@@ -214,8 +212,8 @@ class TestSettingsScreen:
         settings.repositories = ["forgejo:owner/repo", "github:acme/widget"]
 
         async with StatusDashboard(lambda: snapshot, settings=settings).run_test() as pilot:
-            await pilot.press("e")
-            await pilot.click("#repository-management")
+            await pilot.press("g")
+            await pilot.click("#manage-repositories")
             remove = pilot.app.screen.query_one("#remove", Button)
             remove.focus(scroll_visible=True)
             await pilot.press("enter")
@@ -313,7 +311,9 @@ class TestSettingsScreen:
             assert pilot.app.focused is second
             await pilot.press("q")
 
-            await pilot.click("#repository-management")
+            await pilot.press("q")
+            await pilot.press("g")
+            await pilot.click("#manage-repositories")
             repository_management = pilot.app.screen
             first = repository_management.query_one("#platform")
             second = repository_management.query_one("#repository")

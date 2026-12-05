@@ -7,7 +7,7 @@ import pytest
 
 from pr_auto_reviewer.presentation.cli.command_line_interface import SERVICE_NAME, main
 from pr_auto_reviewer.presentation.cli.settings_cli import SettingsCli
-
+from pr_auto_reviewer.presentation.composition_root import read_service_logs
 
 class TestCliServiceCommands:
     """E2E tests for pr-auto-reviewer service subcommands."""
@@ -83,6 +83,7 @@ class TestCliServiceCommands:
 
         assert dashboard.call_args.args == (snapshot,)
         assert isinstance(dashboard.call_args.kwargs["settings"], SettingsCli)
+        assert dashboard.call_args.kwargs["log_provider"] is read_service_logs
         dashboard.return_value.run.assert_called_once_with()
 
     def test_logs_command_dispatches_journalctl(self) -> None:
