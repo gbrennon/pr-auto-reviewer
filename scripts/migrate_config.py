@@ -7,9 +7,9 @@ import json
 import os
 import shlex
 import tomllib
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Sequence, cast
+from typing import cast
 
 from pr_auto_reviewer.infrastructure.config.app_paths import AppPaths
 from pr_auto_reviewer.infrastructure.config.repository_entries_parser import (
@@ -26,7 +26,6 @@ from pr_auto_reviewer.infrastructure.config.toml_settings_store import (
 from pr_auto_reviewer.infrastructure.persistence.encrypted_sqlite_secret_store import (
     EncryptedSqliteSecretStore,
 )
-
 
 _STALE_SETTING_NAMES = (
     "LLM_BACKEND",
