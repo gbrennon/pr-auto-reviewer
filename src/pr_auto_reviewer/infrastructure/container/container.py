@@ -63,11 +63,11 @@ from pr_auto_reviewer.infrastructure.client.remote_host_backoff import (
 )
 from pr_auto_reviewer.infrastructure.config import Config, load_config
 from pr_auto_reviewer.infrastructure.container._core_services import wire_core_services
-from pr_auto_reviewer.infrastructure.container.platform_adapters import (
-    wire_platform_adapters,
-)
 from pr_auto_reviewer.infrastructure.container._platform_clients import (
     wire_platform_clients,
+)
+from pr_auto_reviewer.infrastructure.container.platform_adapters import (
+    wire_platform_adapters,
 )
 from pr_auto_reviewer.infrastructure.conversation_logger import (
     MarkdownConversationLogger,
