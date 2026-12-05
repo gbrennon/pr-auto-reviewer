@@ -11,7 +11,6 @@ from pr_auto_reviewer.infrastructure.client.remote_host_backoff import (
 )
 
 
-
 class RequestsHttpClient:
     def __init__(
         self,
