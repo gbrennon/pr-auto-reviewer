@@ -38,7 +38,11 @@ class RepositoriesScreen(SnapshotDetailScreen):
 
     def compose(self) -> ComposeResult:
         yield Static("Repositories", classes="detail-title")
-        yield NavigationInput(placeholder="Filter repositories...", id="repository-filter")
+        yield NavigationInput(
+            placeholder="Filter repositories...",
+            id="repository-filter",
+            mode=self._navigation_mode,
+        )
         yield Static(
             "No allowed repositories",
             id="allowed-repositories",
