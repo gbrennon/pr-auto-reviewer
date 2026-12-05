@@ -62,6 +62,7 @@ The log screen remains a dedicated screen opened from the dashboard. It will use
 - bounded refresh and pause controls;
 - empty, unavailable, and error states;
 - readable structured entries rather than raw undifferentiated text where the existing provider supplies enough data.
+All detail screens, including logs, must be keyboard-navigable. In Vim navigation mode they use the project's Vim keymaps for focus movement and actions without requiring mouse interaction; this requirement is implemented in the later screen slices.
 
 ### Settings
 
