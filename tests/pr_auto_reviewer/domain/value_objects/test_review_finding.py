@@ -92,7 +92,7 @@ class TestReviewFinding:
             id="test-immut",
         )
         with pytest.raises(FrozenInstanceError):
-            setattr(item, "description", "changed")
+            item.description = "changed"
 
     def test_hash_consistency(self) -> None:
         item = ReviewFinding(
