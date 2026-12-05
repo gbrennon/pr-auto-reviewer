@@ -5,7 +5,9 @@ from __future__ import annotations
 from dataclasses import replace
 
 from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
-from pr_auto_reviewer.domain.value_objects.review_finding_status import ReviewFindingStatus
+from pr_auto_reviewer.domain.value_objects.review_finding_status import (
+    ReviewFindingStatus,
+)
 
 
 class FailClosedProjection:
