@@ -27,6 +27,7 @@ _ARGUMENT_KEY_ALIASES = (
     "file_path",
     "file",
     "directory",
+    "code",
 )
 _GIT_READONLY_SUBCOMMANDS = frozenset({
     "diff",
@@ -91,6 +92,14 @@ class ExplorationToolService:
         Returns:
             A dict with status and result/error fields.
         """
+        if operation == "run_snippet" and isinstance(args, dict):
+            code = args.get("code")
+            if isinstance(code, str) and code.strip():
+                return self.run_snippet(code)
+            return {
+                "status": "error",
+                "error": "run_snippet requires a non-empty code argument",
+            }
         if isinstance(args, dict):
             args = next(iter(args.values()), "")
         if operation == "read_file":
@@ -100,18 +109,6 @@ class ExplorationToolService:
         if operation == "list_directory":
             return self.list_directory(args)
         if operation == "run_snippet":
-            if not isinstance(args, str):
-                logger.warning(
-                    "run_snippet received dict-shaped args; rejecting"
-                )
-                return {
-                    "status": "error",
-                    "error": (
-                        "run_snippet expects the raw Python source as a "
-                        "plain string, not a JSON object. Resend with "
-                        '{"action": "run_snippet", "args": "<python code>"}'
-                    ),
-                }
             return self.run_snippet(args)
         if operation == "run_git":
             return self.run_git(args)
