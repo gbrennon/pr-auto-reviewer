@@ -32,7 +32,9 @@ class CodeReviewCodec:
             "praise": [self._finding_codec.serialize(p) for p in review.praise],
         }
 
-    def deserialize(self, raw: dict) -> CodeReview:
+    def deserialize(
+        self, raw: dict, *, allow_empty_ids: bool = False
+    ) -> CodeReview:
         try:
             if not isinstance(raw, dict):
                 raise TypeError("review payload must be an object")
@@ -40,9 +42,11 @@ class CodeReviewCodec:
             reason = self._required_text(raw, "reason")
             summary = self._required_text(raw, "summary")
             model_used = self._required_text(raw, "model_used")
-            items = self._deserialize_collection(raw, "items")
-            suggestions = self._deserialize_collection(raw, "suggestions")
-            praise = self._deserialize_collection(raw, "praise")
+            items = self._deserialize_collection(raw, "items", allow_empty_ids)
+            suggestions = self._deserialize_collection(
+                raw, "suggestions", allow_empty_ids
+            )
+            praise = self._deserialize_collection(raw, "praise", allow_empty_ids)
             return CodeReview(
                 verdict=verdict,
                 reason=reason,
@@ -77,9 +81,12 @@ class CodeReviewCodec:
         return verdict
 
     def _deserialize_collection(
-        self, raw: dict, field: str
+        self, raw: dict, field: str, allow_empty_ids: bool
     ) -> list[ReviewFinding]:
         collection = raw[field]
         if not isinstance(collection, list):
             raise TypeError(f"{field} must be a list")
-        return [self._finding_codec.deserialize(item) for item in collection]
+        return [
+            self._finding_codec.deserialize(item, allow_empty_id=allow_empty_ids)
+            for item in collection
+        ]
