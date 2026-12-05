@@ -11,6 +11,7 @@ from typing import Any
 from .settings_cli import SettingsCli
 from ..composition_root import (
     bootstrap,
+    read_service_logs,
     run_daemon,
     show_status,
     status_snapshot,
@@ -167,6 +168,7 @@ class CommandLineInterface:
             status_snapshot,
             settings=settings,
             navigation_mode=NavigationMode.parse(settings.navigation_mode()),
+            log_provider=read_service_logs,
         ).run()
 
 
