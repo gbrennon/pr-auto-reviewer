@@ -211,7 +211,7 @@ class TestPullRequest:
             head_sha=CommitSha(value="abc"),
         )
         with pytest.raises(FrozenInstanceError):
-            setattr(pr, "id", PullRequestId(repository="x", number=2))
+            pr.id = PullRequestId(repository="x", number=2)
 
     def test_immutable_field_reassignment(self) -> None:
         pr = PullRequest(
@@ -220,7 +220,7 @@ class TestPullRequest:
             head_sha=CommitSha(value="abc"),
         )
         with pytest.raises(FrozenInstanceError):
-            setattr(pr, "head_sha", CommitSha(value="def"))
+            pr.head_sha = CommitSha(value="def")
 
     def test_unresolved_blocking_ids_defaults_to_empty(self) -> None:
         pr = PullRequest(
