@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import ClassVar
+
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.widgets import Button, Input, Select, Static
@@ -36,7 +38,7 @@ class RepositoryManagementScreen(NavigationScreen):
     #status, #error { margin: 1; }
     #error { color: $error; }
     """
-    BINDINGS = [
+    BINDINGS: ClassVar[list[Binding]] = [
         Binding("q", "back", "Back", priority=True),
         Binding("escape", "back", "Back", priority=True),
     ]
@@ -116,7 +118,7 @@ class RepositoryManagementScreen(NavigationScreen):
             self._render_repositories()
             self.query_one("#status", Static).update(f"Registered {repository}")
             self.query_one("#error", Static).update("")
-        except Exception as error:
+        except (OSError, RuntimeError, TypeError, ValueError) as error:
             self.query_one("#error", Static).update(f"Repository error: {error}")
 
     def _repository(self) -> str:
