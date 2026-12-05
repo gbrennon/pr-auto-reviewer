@@ -6,8 +6,8 @@ from dataclasses import replace
 
 from ..entities.review_finding import ReviewFinding
 from ..value_objects.review_finding_status import ReviewFindingStatus
-from .review_history_entry_identity import ReviewHistoryEntryIdentity
 from .review_finding_factory import ReviewFindingFactory
+from .review_history_entry_identity import ReviewHistoryEntryIdentity
 
 
 class ReviewHistoryEntryMerger:
