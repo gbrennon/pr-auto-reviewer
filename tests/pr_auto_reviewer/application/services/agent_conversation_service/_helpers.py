@@ -16,9 +16,6 @@ from pr_auto_reviewer.application.services.agent_conversation_service import (
 from pr_auto_reviewer.application.services.turn_parser_service import (
     TurnParserService,
 )
-from pr_auto_reviewer.infrastructure.dto_mappers import (
-    RunAgentConversationDtoMapper,
-)
 from pr_auto_reviewer.domain.exceptions.llm_unavailable_error import (
     LlmUnavailableError,
 )
@@ -51,6 +48,9 @@ from pr_auto_reviewer.domain.value_objects.turn_kind import TurnKind
 from pr_auto_reviewer.domain.value_objects.turn_parse_result import TurnParseResult
 from pr_auto_reviewer.infrastructure.command_bus.in_memory_command_bus import (
     InMemoryCommandBus,
+)
+from pr_auto_reviewer.infrastructure.dto_mappers import (
+    RunAgentConversationDtoMapper,
 )
 from pr_auto_reviewer.infrastructure.llm.review_response_parser import (
     ReviewResponseParser,
