@@ -6,11 +6,11 @@ from pathlib import Path
 
 from pytest import MonkeyPatch
 
-from scripts.migrate_config import ConfigMigration
 from pr_auto_reviewer.infrastructure.config.toml_settings_store import TomlSettingsStore
 from pr_auto_reviewer.infrastructure.persistence.encrypted_sqlite_secret_store import (
     EncryptedSqliteSecretStore,
 )
+from scripts.migrate_config import ConfigMigration
 
 
 class TestConfigMigration:
