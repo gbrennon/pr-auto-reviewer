@@ -5,14 +5,12 @@ from typing import ClassVar
 
 from textual.app import ComposeResult
 from textual.binding import Binding
-from textual.containers import Horizontal
 from textual.widgets import Button, Static
 
 from pr_auto_reviewer.presentation.tui.navigation import (
     NavigationButton,
     NavigationMode,
     NavigationScreen,
-    NavigationScroll,
 )
 from pr_auto_reviewer.presentation.tui.status_error_formatter import (
     StatusErrorFormatter,
@@ -24,7 +22,7 @@ class LogScreen(NavigationScreen):
     """Show recent service logs with explicit keyboard actions."""
 
     CSS = """
-    Screen { layout: vertical; }
+    Screen { layout: vertical; overflow-y: auto; }
     #logs-title { margin: 1; text-style: bold; }
     #logs { margin: 1; padding: 1; height: auto; min-height: 8; }
     #error { margin: 1; }
@@ -45,17 +43,15 @@ class LogScreen(NavigationScreen):
         self._error_formatter = StatusErrorFormatter()
 
     def compose(self) -> ComposeResult:
-        with NavigationScroll(id="log-content", mode=self._navigation_mode):
-            yield Static("Service logs", id="logs-title")
-            with Horizontal(classes="screen-actions"):
-                yield NavigationButton(
-                    "Refresh logs",
-                    id="refresh-logs",
-                    mode=self._navigation_mode,
-                )
-                yield NavigationButton("Back", id="back", mode=self._navigation_mode)
-            yield Static("No logs loaded", id="logs")
-            yield Static("", id="error")
+        yield Static("Service logs", id="logs-title")
+        yield NavigationButton(
+            "Refresh logs",
+            id="refresh-logs",
+            mode=self._navigation_mode,
+        )
+        yield NavigationButton("Back", id="back", mode=self._navigation_mode)
+        yield Static("No logs loaded", id="logs")
+        yield Static("", id="error")
 
     def on_mount(self) -> None:
         """Apply theme tokens and load the initial log content."""

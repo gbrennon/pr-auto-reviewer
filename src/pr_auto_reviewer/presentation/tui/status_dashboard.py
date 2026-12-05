@@ -22,7 +22,6 @@ from pr_auto_reviewer.presentation.tui.navigation import (
     NavigationInput,
     NavigationMode,
     NavigationScreen,
-    NavigationScroll,
 )
 from pr_auto_reviewer.presentation.tui.navigation_controller import NavigationController
 from pr_auto_reviewer.presentation.tui.navigation_help_screen import (
@@ -95,11 +94,10 @@ class StatusDashboard(App[None]):
         """Apply the active navigation mode to the dashboard and open screens."""
         self._navigation_mode = mode
         self._navigation_controller = NavigationController(mode)
-        for scroll in self.query(NavigationScroll):
-            scroll.set_navigation_mode(mode)
         for screen in self.screen_stack:
             if isinstance(screen, NavigationScreen):
                 screen.set_navigation_mode(mode)
+
     def on_key(self, event: Key) -> bool:
         """Dispatch global navigation before screen-specific bindings."""
         focused = self.screen.focused
@@ -182,7 +180,7 @@ class StatusDashboard(App[None]):
 
     def compose(self) -> ComposeResult:
         yield Header(show_clock=True)
-        with NavigationScroll(id="main", mode=self._navigation_mode):
+        with Vertical(id="main"):
             with Vertical(classes="panel"):
                 yield Label("State", classes="panel-title")
                 yield Static("Loading", id="state")

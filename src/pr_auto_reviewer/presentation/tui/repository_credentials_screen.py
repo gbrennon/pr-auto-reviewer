@@ -4,15 +4,12 @@ from typing import ClassVar
 
 from textual.app import ComposeResult
 from textual.binding import BindingType
-from textual.containers import Horizontal
 from textual.widgets import Button, Input, Select, Static
 
 from pr_auto_reviewer.presentation.tui.navigation import (
-    NavigationButton,
     NavigationInput,
     NavigationMode,
     NavigationScreen,
-    NavigationScroll,
     NavigationSelect,
 )
 from pr_auto_reviewer.presentation.tui.repository_credential_port import (
@@ -24,7 +21,7 @@ class RepositoryCredentialsScreen(NavigationScreen):
     """Set or clear optional full-repository role credentials."""
 
     CSS = """
-    Screen { layout: vertical; }
+    Screen { layout: vertical; overflow-y: auto; }
     .field-label { margin: 1 1 0 1; }
     Input, Select, Button { margin: 0 1; }
     #help, #status, #error { margin: 1; }
@@ -41,43 +38,34 @@ class RepositoryCredentialsScreen(NavigationScreen):
         self._settings = settings
 
     def compose(self) -> ComposeResult:
-        with NavigationScroll(id="credentials-content", mode=self._navigation_mode):
-            yield Static("Repository credentials", id="title")
-            yield Static(
-                "Leave either role blank to use that role's global fallback. "
-                "Leave both blank to clear repository-specific credentials.",
-                id="help",
-            )
-            yield Static("Platform", classes="field-label")
-            yield NavigationSelect(
-                [("GitHub", "github"), ("Forgejo", "forgejo")],
-                value="github",
-                id="platform",
-            )
-            yield Static("Repository owner/name", classes="field-label")
-            yield NavigationInput(
-                placeholder="owner/repository",
-                id="repository",
-                mode=self._navigation_mode,
-            )
-            yield Static("Manager token (optional)", classes="field-label")
-            yield NavigationInput(
-                password=True, id="manager-token", mode=self._navigation_mode
-            )
-            yield Static("Reviewer token (optional)", classes="field-label")
-            yield NavigationInput(
-                password=True, id="reviewer-token", mode=self._navigation_mode
-            )
-            with Horizontal(classes="screen-actions"):
-                yield NavigationButton(
-                    "Save repository credentials",
-                    id="save",
-                    variant="primary",
-                    mode=self._navigation_mode,
-                )
-                yield NavigationButton("Back", id="back", mode=self._navigation_mode)
-            yield Static("", id="status")
-            yield Static("", id="error")
+        yield Static("Repository credentials", id="title")
+        yield Static(
+            "Leave either role blank to use that role's global fallback. "
+            "Leave both blank to clear repository-specific credentials.",
+            id="help",
+        )
+        yield Static("Platform", classes="field-label")
+        yield NavigationSelect(
+            [("GitHub", "github"), ("Forgejo", "forgejo")],
+            value="github",
+            id="platform",
+        )
+        yield Static("Repository owner/name", classes="field-label")
+        yield NavigationInput(
+            placeholder="owner/repository", id="repository", mode=self._navigation_mode
+        )
+        yield Static("Manager token (optional)", classes="field-label")
+        yield NavigationInput(
+            password=True, id="manager-token", mode=self._navigation_mode
+        )
+        yield Static("Reviewer token (optional)", classes="field-label")
+        yield NavigationInput(
+            password=True, id="reviewer-token", mode=self._navigation_mode
+        )
+        yield Button("Save repository credentials", id="save", variant="primary")
+        yield Button("Back", id="back")
+        yield Static("", id="status")
+        yield Static("", id="error")
 
     def action_back(self) -> None:
         """Return to the settings home."""

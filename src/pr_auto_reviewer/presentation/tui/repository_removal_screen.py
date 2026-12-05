@@ -4,14 +4,11 @@ from typing import ClassVar
 
 from textual.app import ComposeResult
 from textual.binding import BindingType
-from textual.containers import Horizontal
 from textual.widgets import Button, Select, Static
 
 from pr_auto_reviewer.presentation.tui.navigation import (
-    NavigationButton,
     NavigationMode,
     NavigationScreen,
-    NavigationScroll,
     NavigationSelect,
 )
 from pr_auto_reviewer.presentation.tui.repository_management_port import (
@@ -23,7 +20,7 @@ class RepositoryRemovalScreen(NavigationScreen):
     """Select a registered repository before removing it."""
 
     CSS = """
-    Screen { layout: vertical; }
+    Screen { layout: vertical; overflow-y: auto; }
     .field-label { margin: 1 1 0 1; }
     Select, Button { margin: 0 1; }
     #help, #status, #error { margin: 1; }
@@ -40,24 +37,17 @@ class RepositoryRemovalScreen(NavigationScreen):
         self._settings = settings
 
     def compose(self) -> ComposeResult:
-        with NavigationScroll(id="repository-content", mode=self._navigation_mode):
-            yield Static("Remove repository", id="title")
-            yield Static(
-                "Select a registered repository to remove it from the allow list.",
-                id="help",
-            )
-            yield Static("Repository", classes="field-label")
-            yield NavigationSelect([], id="repository")
-            with Horizontal(classes="screen-actions"):
-                yield NavigationButton(
-                    "Remove repository",
-                    id="remove",
-                    variant="error",
-                    mode=self._navigation_mode,
-                )
-                yield NavigationButton("Back", id="back", mode=self._navigation_mode)
-            yield Static("", id="status")
-            yield Static("", id="error")
+        yield Static("Remove repository", id="title")
+        yield Static(
+            "Select a registered repository to remove it from the allow list.",
+            id="help",
+        )
+        yield Static("Repository", classes="field-label")
+        yield NavigationSelect([], id="repository")
+        yield Button("Remove repository", id="remove", variant="error")
+        yield Button("Back", id="back")
+        yield Static("", id="status")
+        yield Static("", id="error")
 
     def on_mount(self) -> None:
         """Load registered repositories into the selector."""

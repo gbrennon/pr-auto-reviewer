@@ -28,7 +28,7 @@ class QuitConfirmationScreen(ModalScreen[bool]):
     def compose(self) -> ComposeResult:
         with Vertical(id="quit-dialog"):
             yield Label("Quit pr-auto-reviewer?", id="quit-title")
-            with Horizontal(id="quit-actions", classes="screen-actions"):
+            with Horizontal(id="quit-actions"):
                 yield NavigationButton(
                     "Cancel", id="quit-cancel", mode=self._navigation_mode
                 )
