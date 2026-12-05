@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import datetime
-from typing import ClassVar
 
 from textual.app import App, ComposeResult
 from textual.containers import Vertical
@@ -21,6 +20,14 @@ from pr_auto_reviewer.presentation.tui.navigation import (
     NavigationInput,
     NavigationMode,
     NavigationScreen,
+)
+from pr_auto_reviewer.presentation.tui.navigation_controller import NavigationController
+from pr_auto_reviewer.presentation.tui.navigation_help_screen import (
+    NavigationHelpScreen,
+)
+from pr_auto_reviewer.presentation.tui.navigation_intent import NavigationIntent
+from pr_auto_reviewer.presentation.tui.quit_confirmation_screen import (
+    QuitConfirmationScreen,
 )
 from pr_auto_reviewer.presentation.tui.repositories_screen import RepositoriesScreen
 from pr_auto_reviewer.presentation.tui.settings_screen import SettingsScreen
@@ -45,8 +52,7 @@ class StatusDashboard(App[None]):
     #error { color: $error; }
     """
     COMMAND_PALETTE_BINDING = "ctrl+shift+p"
-    BINDINGS: ClassVar[list[tuple[str, str, str]]] = [
-        ("q", "quit", "Quit"),
+    BINDINGS = [
         ("r", "refresh", "Refresh"),
         ("p", "toggle_pause", "Pause"),
         ("i", "show_review", "Active review"),
@@ -65,11 +71,16 @@ class StatusDashboard(App[None]):
         settings: SettingsServicesPort | None = None,
         navigation_mode: NavigationMode = NavigationMode.ARROWS,
         log_provider: Callable[[], str] | None = None,
+        navigation_controller: NavigationController | None = None,
     ) -> None:
         super().__init__()
         self._status_provider = status_provider
         self._settings = settings
         self._log_provider = log_provider
+        self._navigation_controller = navigation_controller or NavigationController(
+            navigation_mode
+        )
+        self._emacs_quit_prefix = False
         self._sort_key = self._SORT_KEYS[0]
         self._snapshot: DaemonStatusSnapshot | None = None
         self._paused = False
@@ -80,33 +91,90 @@ class StatusDashboard(App[None]):
     def set_navigation_mode(self, mode: NavigationMode) -> None:
         """Apply the active navigation mode to the dashboard and open screens."""
         self._navigation_mode = mode
+        self._navigation_controller = NavigationController(mode)
         for screen in self.screen_stack:
             if isinstance(screen, NavigationScreen):
                 screen.set_navigation_mode(mode)
 
-    def on_key(self, event: Key) -> None:
-        """Move focus globally for the configured keyboard navigation mode."""
-        focused = self.focused
-        if isinstance(focused, NavigationInput) and focused.is_vim_insert_mode:
-            return
+    def on_key(self, event: Key) -> bool:
+        """Dispatch global navigation before screen-specific bindings."""
+        focused = self.screen.focused
+        insert_mode = (
+            isinstance(focused, NavigationInput) and focused.is_vim_insert_mode
+        )
+        if self._navigation_mode is NavigationMode.EMACS and self._emacs_quit_prefix:
+            self._emacs_quit_prefix = False
+            if event.key == "ctrl+c":
+                return self._dispatch_navigation(NavigationIntent.QUIT, event)
+        if (
+            self._navigation_mode is NavigationMode.EMACS
+            and event.key == "ctrl+x"
+            and not insert_mode
+        ):
+            self._emacs_quit_prefix = True
+            event.stop()
+            event.prevent_default()
+            return True
+        intent = self._navigation_controller.intent_for(
+            event.key, insert_mode=insert_mode
+        )
+        if intent is not NavigationIntent.NONE:
+            return self._dispatch_navigation(intent, event)
+        if insert_mode:
+            return False
+        if self._navigation_mode is NavigationMode.EMACS:
+            if event.key == "ctrl+n":
+                self.screen.focus_next()
+            elif event.key == "ctrl+p":
+                self.screen.focus_previous()
+            else:
+                return False
+            event.stop()
+            event.prevent_default()
+            return True
         if self._navigation_mode is NavigationMode.VIM:
             if event.key == "j":
                 self.screen.focus_next()
             elif event.key == "k":
                 self.screen.focus_previous()
             else:
-                return
-        elif self._navigation_mode is NavigationMode.EMACS:
-            if event.key == "ctrl+n":
-                self.screen.focus_next()
-            elif event.key == "ctrl+p":
-                self.screen.focus_previous()
-            else:
-                return
-        else:
-            return
+                return False
+            event.stop()
+            event.prevent_default()
+            return True
+        if (
+            self._navigation_mode is NavigationMode.VIM
+            and isinstance(focused, NavigationInput)
+            and event.key != "i"
+            and len(event.key) == 1
+            and event.key.isprintable()
+        ):
+            event.stop()
+            event.prevent_default()
+            return True
+        return False
+
+    def _dispatch_navigation(self, intent: NavigationIntent, event: Key) -> bool:
+        if intent is NavigationIntent.BACK:
+            if len(self.screen_stack) <= 1:
+                return False
+            event.stop()
+            event.prevent_default()
+            self.pop_screen()
+            return True
         event.stop()
         event.prevent_default()
+        if intent is NavigationIntent.HELP:
+            self.push_screen(NavigationHelpScreen(self._navigation_controller))
+        elif intent is NavigationIntent.QUIT:
+            self.push_screen(
+                QuitConfirmationScreen(self._navigation_mode), self._finish_quit
+            )
+        return True
+
+    def _finish_quit(self, confirmed: bool | None) -> None:
+        if confirmed is True:
+            self.exit()
 
     def compose(self) -> ComposeResult:
         yield Header(show_clock=True)
@@ -116,7 +184,10 @@ class StatusDashboard(App[None]):
                 yield Static("Loading", id="state")
             with Vertical(classes="panel"):
                 yield Label("Daemon details", classes="panel-title")
-                yield Static("PID: unavailable\nMode: unavailable\nCycle: unavailable", id="daemon-details")
+                yield Static(
+                    "PID: unavailable\nMode: unavailable\nCycle: unavailable",
+                    id="daemon-details",
+                )
             with Vertical(classes="panel"):
                 yield Label("Active review", classes="panel-title")
                 yield Static("No active review", id="active-review-summary")
@@ -140,7 +211,6 @@ class StatusDashboard(App[None]):
     def on_mount(self) -> None:
         self.set_interval(1.0, self.refresh_status)
         self.refresh_status()
-
 
     def action_refresh(self) -> None:
         """Force an immediate status refresh."""
@@ -170,7 +240,9 @@ class StatusDashboard(App[None]):
 
     def action_show_review(self) -> None:
         """Open the live active-review screen."""
-        self.push_screen(ActiveReviewScreen(self._status_provider, self._navigation_mode))
+        self.push_screen(
+            ActiveReviewScreen(self._status_provider, self._navigation_mode)
+        )
 
     def action_show_repositories(self) -> None:
         """Open the allowed-repositories screen."""
@@ -184,7 +256,9 @@ class StatusDashboard(App[None]):
 
     def action_show_capabilities(self) -> None:
         """Open the API-capabilities screen."""
-        self.push_screen(CapabilitiesScreen(self._status_provider, self._navigation_mode))
+        self.push_screen(
+            CapabilitiesScreen(self._status_provider, self._navigation_mode)
+        )
 
     def action_show_logs(self) -> None:
         """Open the recent service log screen."""
@@ -199,7 +273,7 @@ class StatusDashboard(App[None]):
             return
         try:
             snapshot = self._status_provider()
-        except (OSError, RuntimeError, TypeError, ValueError) as error:
+        except Exception as error:
             self._snapshot = None
             self.query_one("#state", Static).update("ERROR")
             self.query_one("#error", Static).update(
@@ -235,7 +309,9 @@ class StatusDashboard(App[None]):
             if status.state is DaemonState.IDLE:
                 try:
                     started = datetime.fromisoformat(status.updated_at)
-                    elapsed = int((datetime.now(started.tzinfo) - started).total_seconds())
+                    elapsed = int(
+                        (datetime.now(started.tzinfo) - started).total_seconds()
+                    )
                     waiting = f"\nStopwatch: {max(0, elapsed)}s waiting"
                 except ValueError:
                     waiting = ""
@@ -249,14 +325,15 @@ class StatusDashboard(App[None]):
         self.query_one("#daemon-details", Static).update(details)
 
     def _render_active_review(self, snapshot: DaemonStatusSnapshot) -> None:
-        review = snapshot.runtime_status.current_review if snapshot.runtime_status else None
+        review = (
+            snapshot.runtime_status.current_review if snapshot.runtime_status else None
+        )
         if review is None:
             self.query_one("#active-review-summary", Static).update("No active review")
             return
         self.query_one("#active-review-summary", Static).update(
             self._active_review_display.summary(review)
         )
-
 
     def _update_refresh_time(self) -> None:
         self.query_one("#last-refresh", Static).update(
@@ -274,6 +351,3 @@ class StatusDashboard(App[None]):
         if status.state is DaemonState.REVIEWING:
             return "REVIEWING"
         return "IDLE / WAITING"
-
-
-
