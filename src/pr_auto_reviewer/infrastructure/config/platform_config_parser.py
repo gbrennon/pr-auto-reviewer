@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from pr_auto_reviewer.infrastructure.config.forgejo_api_url_normalizer import ForgejoApiUrlNormalizer
+from pr_auto_reviewer.infrastructure.config.forgejo_api_url_normalizer import (
+    ForgejoApiUrlNormalizer,
+)
 from pr_auto_reviewer.infrastructure.config.platform_settings import PlatformSettings
 from pr_auto_reviewer.infrastructure.git_platform.git_provider import GitProvider
 
