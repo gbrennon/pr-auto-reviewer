@@ -9,8 +9,13 @@ from textual.widgets import Static
 from pr_auto_reviewer.application.dtos.responses.daemon_status_snapshot import (
     DaemonStatusSnapshot,
 )
-from pr_auto_reviewer.presentation.tui.navigation import NavigationMode, NavigationScreen
-from pr_auto_reviewer.presentation.tui.status_error_formatter import StatusErrorFormatter
+from pr_auto_reviewer.presentation.tui.navigation import (
+    NavigationMode,
+    NavigationScreen,
+)
+from pr_auto_reviewer.presentation.tui.status_error_formatter import (
+    StatusErrorFormatter,
+)
 
 
 class SnapshotDetailScreen(NavigationScreen):
@@ -22,10 +27,7 @@ class SnapshotDetailScreen(NavigationScreen):
     .detail-panel { border: round $accent; margin: 1; padding: 1; height: auto; }
     #error { color: $error; margin: 1; }
     """
-    BINDINGS: ClassVar[list[Binding]] = [
-        Binding("q", "back", "Back", priority=True),
-        Binding("escape", "back", "Back", priority=True),
-    ]
+    BINDINGS: ClassVar[list[Binding]] = []
 
     def __init__(
         self,
@@ -60,9 +62,3 @@ class SnapshotDetailScreen(NavigationScreen):
 
     def _render_snapshot(self, snapshot: DaemonStatusSnapshot) -> None:
         raise NotImplementedError
-
-
-
-
-
-
