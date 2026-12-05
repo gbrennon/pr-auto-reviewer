@@ -22,11 +22,11 @@ from pr_auto_reviewer.application.services.agent_conversation_dependencies impor
 from pr_auto_reviewer.application.services.agent_conversation_evidence_builder import (
     ConversationEvidenceBuilder,
 )
-from pr_auto_reviewer.application.services.phase_result_builder import (
-    PhaseResultBuilder,
-)
 from pr_auto_reviewer.application.services.agent_conversation_transcript_recorder import (
     ConversationTranscriptRecorder,
+)
+from pr_auto_reviewer.application.services.phase_result_builder import (
+    PhaseResultBuilder,
 )
 from pr_auto_reviewer.domain.exceptions.llm_unavailable_error import LlmUnavailableError
 from pr_auto_reviewer.domain.exceptions.max_turns_exceeded_error import (
