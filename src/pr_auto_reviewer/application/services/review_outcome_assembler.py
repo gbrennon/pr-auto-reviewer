@@ -85,9 +85,7 @@ class ReviewOutcomeAssembler:
         ):
             review = replace(review, verdict=ReviewVerdict.CHANGES_REQUESTED)
         if not review.items:
-            raise ReviewVerdictError(
-                "Review completed without findings; no publishable review exists."
-            )
+            return _PhaseRunOutcome(review=review, sufficiency=sufficiency)
         self._publish(FindingsAggregatedEvent(code_review=review))
         return _PhaseRunOutcome(review=review, sufficiency=sufficiency)
 
