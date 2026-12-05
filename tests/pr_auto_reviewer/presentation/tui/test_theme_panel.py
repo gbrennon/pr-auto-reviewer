@@ -17,11 +17,11 @@ async def test_theme_panel_renders_title_and_updates_content() -> None:
     async with PanelApp().run_test() as pilot:
         panel = pilot.app.query_one("#status", ThemePanel)
 
-        assert str(cast(Any, panel.query_one(".theme-panel-title")).renderable) == "Status"
-        assert str(cast(Any, panel.query_one(".theme-panel-content", Static)).renderable) == "Ready"
+        assert str(cast(Any, panel.query_one(".theme-panel-title")).render()) == "Status"
+        assert str(cast(Any, panel.query_one(".theme-panel-content", Static)).render()) == "Ready"
 
         panel.update_content("Paused")
         assert (
-            str(cast(Any, panel.query_one(".theme-panel-content", Static)).renderable)
+            str(cast(Any, panel.query_one(".theme-panel-content", Static)).render())
             == "Paused"
         )
