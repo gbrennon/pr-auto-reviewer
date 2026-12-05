@@ -2,7 +2,9 @@ from dataclasses import replace
 
 from pr_auto_reviewer.domain.services.review_history_policy import ReviewHistoryPolicy
 from pr_auto_reviewer.domain.value_objects.review_audit_result import ReviewAuditResult
-from pr_auto_reviewer.domain.value_objects.review_finding_status import ReviewFindingStatus
+from pr_auto_reviewer.domain.value_objects.review_finding_status import (
+    ReviewFindingStatus,
+)
 
 from ._helpers import *
 

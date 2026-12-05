@@ -26,13 +26,13 @@ from .repository_context import RepositoryContext
 from .review_audit_result import ReviewAuditResult
 from .review_execution_context import ReviewExecutionContext
 from .review_execution_result import ReviewExecutionResult
-from .review_interaction_context import ReviewInteractionContext
 from .review_finding_lifecycle import ReviewFindingLifecycle
 from .review_finding_rejection import ReviewFindingRejection
 from .review_finding_rejection_kind import ReviewFindingRejectionKind
 from .review_finding_status import ReviewFindingStatus
 from .review_finding_sufficiency import ReviewFindingSufficiency
 from .review_finding_transition import ReviewFindingTransition
+from .review_interaction_context import ReviewInteractionContext
 from .review_phase import ReviewPhase
 from .review_plan import ReviewPlan
 from .review_verdict import ReviewVerdict
@@ -73,13 +73,13 @@ __all__ = [
     "ReviewAuditResult",
     "ReviewExecutionContext",
     "ReviewExecutionResult",
-    "ReviewInteractionContext",
     "ReviewFindingLifecycle",
     "ReviewFindingRejection",
     "ReviewFindingRejectionKind",
     "ReviewFindingStatus",
     "ReviewFindingSufficiency",
     "ReviewFindingTransition",
+    "ReviewInteractionContext",
     "ReviewPhase",
     "ReviewPlan",
     "ReviewVerdict",

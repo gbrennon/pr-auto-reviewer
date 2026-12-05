@@ -9,7 +9,9 @@ from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.value_objects.code_review import CodeReview
 from pr_auto_reviewer.domain.value_objects.issue_category import IssueCategory
 from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
-from pr_auto_reviewer.domain.value_objects.review_finding_status import ReviewFindingStatus
+from pr_auto_reviewer.domain.value_objects.review_finding_status import (
+    ReviewFindingStatus,
+)
 from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
 from tests.fakes.fake_review_body_renderer_factory import FakeReviewBodyRendererFactory
 

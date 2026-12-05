@@ -52,8 +52,8 @@ class FakeGithubPrLister(PrListerPort):
 
     def simulate_error_list_open(self) -> None:
         """Simulate an error in list_open for testing."""
-        raise Exception("Simulated Forgejo API error")
+        raise RuntimeError("Simulated Forgejo API error")
 
     def simulate_error_get_pr(self) -> None:
         """Simulate an error in get_pr for testing."""
-        raise Exception("Simulated Forgejo API error")
+        raise RuntimeError("Simulated Forgejo API error")

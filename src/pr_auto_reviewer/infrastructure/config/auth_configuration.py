@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Mapping
 
 from pr_auto_reviewer.infrastructure.config.auth_profile import AuthProfile
 

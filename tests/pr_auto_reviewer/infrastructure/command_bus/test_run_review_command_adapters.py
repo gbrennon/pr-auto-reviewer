@@ -25,7 +25,6 @@ from pr_auto_reviewer.application.ports.outbound.agent_conversation_command_runn
 from pr_auto_reviewer.application.ports.outbound.multi_phase_review_command_runner_port import (
     MultiPhaseReviewCommandRunnerPort,
 )
-from pr_auto_reviewer.infrastructure.dto_mappers import RunAgentConversationDtoMapper
 from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.entities.reviewer_agent import ReviewerAgent
 from pr_auto_reviewer.domain.messages.commands.run_agent_conversation_command import (
@@ -51,6 +50,7 @@ from pr_auto_reviewer.infrastructure.command_bus.run_agent_conversation_command_
 from pr_auto_reviewer.infrastructure.command_bus.run_multi_phase_review_command_adapter import (
     RunMultiPhaseReviewCommandAdapter,
 )
+from pr_auto_reviewer.infrastructure.dto_mappers import RunAgentConversationDtoMapper
 
 
 def _runner(recorded: list[RunAgentConversationCommand]):

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import ClassVar
 
 from textual.app import ComposeResult
 from textual.binding import Binding
@@ -14,6 +15,7 @@ from pr_auto_reviewer.presentation.tui.navigation import (
     NavigationSelect,
 )
 
+
 class GeneralSettingsScreen(NavigationScreen):
     """Edit non-credential settings with explicit labels."""
 
@@ -25,7 +27,7 @@ class GeneralSettingsScreen(NavigationScreen):
     #action-status, #error { margin: 1; }
     #error { color: $error; }
     """
-    BINDINGS = [
+    BINDINGS: ClassVar[list[Binding]] = [
         Binding("q", "back", "Back", priority=True),
         Binding("escape", "back", "Back", priority=True),
     ]
@@ -104,7 +106,7 @@ class GeneralSettingsScreen(NavigationScreen):
             self._render_settings()
             self.query_one("#action-status", Static).update(message)
             self.query_one("#error", Static).update("")
-        except Exception as error:
+        except (OSError, RuntimeError, TypeError, ValueError) as error:
             self.query_one("#error", Static).update(f"Settings error: {error}")
 
     def _render_settings(self) -> None:

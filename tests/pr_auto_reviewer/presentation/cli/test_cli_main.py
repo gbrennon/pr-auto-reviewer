@@ -9,6 +9,7 @@ from pr_auto_reviewer.presentation.cli.command_line_interface import SERVICE_NAM
 from pr_auto_reviewer.presentation.cli.settings_cli import SettingsCli
 from pr_auto_reviewer.presentation.composition_root import read_service_logs
 
+
 class TestCliServiceCommands:
     """E2E tests for pr-auto-reviewer service subcommands."""
 

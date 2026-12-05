@@ -7,8 +7,6 @@ from ._helpers import (
     Path,
     ReviewFinding,
     VerifyFindingsCommand,
-    _item,
-    _verifier,
     json,
 )
 from .test_extract_file_context import TestExtractFileContext

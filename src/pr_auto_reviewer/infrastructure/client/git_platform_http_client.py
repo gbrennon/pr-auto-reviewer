@@ -28,11 +28,11 @@ from pr_auto_reviewer.infrastructure.client.api_access_capability_store import (
 from pr_auto_reviewer.infrastructure.client.http_request_counter import (
     HttpRequestCounter,
 )
-from pr_auto_reviewer.infrastructure.client.remote_host_backoff import (
-    RemoteHostBackoff,
-)
 from pr_auto_reviewer.infrastructure.client.rate_limit_snapshot import (
     RateLimitSnapshot,
+)
+from pr_auto_reviewer.infrastructure.client.remote_host_backoff import (
+    RemoteHostBackoff,
 )
 from pr_auto_reviewer.infrastructure.config.app_paths import AppPaths
 

@@ -9,8 +9,8 @@ from ..value_objects.code_review import CodeReview
 from ..value_objects.review_audit_result import ReviewAuditResult
 from ..value_objects.review_verdict import ReviewVerdict
 from ..value_objects.sub_review_guardrails import SubReviewGuardrails
-from .review_history_entry_merger import ReviewHistoryEntryMerger
 from .review_finding_factory import ReviewFindingFactory
+from .review_history_entry_merger import ReviewHistoryEntryMerger
 
 
 class ReviewHistoryMerger:

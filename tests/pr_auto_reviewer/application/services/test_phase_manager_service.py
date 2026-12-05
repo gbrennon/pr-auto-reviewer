@@ -9,11 +9,11 @@ import pytest
 from pr_auto_reviewer.application.dtos.requests.brief_next_phase_request import (
     BriefNextPhaseRequest,
 )
-from pr_auto_reviewer.application.services.phase_manager_service import (
-    PhaseManagerService as PhaseManagerFacade,
-)
 from pr_auto_reviewer.application.services.next_phase_briefing_service import (
     NextPhaseBriefingService,
+)
+from pr_auto_reviewer.application.services.phase_manager_service import (
+    PhaseManagerService as PhaseManagerFacade,
 )
 from pr_auto_reviewer.domain.entities.architect_agent import ArchitectAgent
 from pr_auto_reviewer.domain.exceptions.llm_response_malformed_error import (
@@ -22,10 +22,10 @@ from pr_auto_reviewer.domain.exceptions.llm_response_malformed_error import (
 from pr_auto_reviewer.domain.exceptions.llm_unavailable_error import (
     LlmUnavailableError,
 )
-from pr_auto_reviewer.domain.value_objects.review_phase import ReviewPhase
 from pr_auto_reviewer.domain.value_objects.review_interaction_context import (
     ReviewInteractionContext,
 )
+from pr_auto_reviewer.domain.value_objects.review_phase import ReviewPhase
 from tests.fakes import (
     FakeContextPromptRenderer,
 )
@@ -215,8 +215,8 @@ class TestPhaseManager:
 
         assert (
             "warning",
-            "Manager brief for phase Architecture Review cited unevidenced "
-            "identifiers; genericized before use",
+            ("Manager brief for phase Architecture Review cited unevidenced "
+            "identifiers; genericized before use"),
         ) in logger.calls
         assert (
             "info",

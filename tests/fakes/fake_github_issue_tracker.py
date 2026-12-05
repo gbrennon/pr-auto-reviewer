@@ -44,4 +44,4 @@ class FakeGithubIssueTracker(IssueTrackerPort):
 
     def simulate_error(self, repository: str, title: str, body: str) -> None:
         """Simulate a create error for testing error handling."""
-        raise Exception("Simulated API error")
+        raise RuntimeError("Simulated API error")

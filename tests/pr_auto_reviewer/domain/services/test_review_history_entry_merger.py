@@ -4,7 +4,9 @@ from pr_auto_reviewer.domain.services.review_history_entry_merger import (
 )
 from pr_auto_reviewer.domain.value_objects.issue_category import IssueCategory
 from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
-from pr_auto_reviewer.domain.value_objects.review_finding_status import ReviewFindingStatus
+from pr_auto_reviewer.domain.value_objects.review_finding_status import (
+    ReviewFindingStatus,
+)
 
 
 def _item(

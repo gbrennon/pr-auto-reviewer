@@ -31,7 +31,7 @@ class TestForgejoIssueTracker:
 
     def test_create_raises_on_error(self, patched_private_client, monkeypatch):
         def fail_post(path, body, *, repo=None):
-            raise Exception("500 Error")
+            raise RuntimeError("500 Error")
 
         monkeypatch.setattr(patched_private_client, "post", fail_post)
         adapter = ForgejoIssueTracker(patched_private_client)

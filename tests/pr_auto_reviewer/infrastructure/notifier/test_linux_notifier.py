@@ -1,7 +1,8 @@
 """Tests for LinuxNotifier using injected fake callable."""
 
-import pytest
 from typing import Any
+
+import pytest
 
 from pr_auto_reviewer.infrastructure.notifier.linux_notifier import LinuxNotifier
 

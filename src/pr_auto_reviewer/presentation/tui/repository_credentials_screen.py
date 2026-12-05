@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import ClassVar
+
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.widgets import Button, Input, Select, Static
@@ -10,7 +12,10 @@ from pr_auto_reviewer.presentation.tui.navigation import (
     NavigationScreen,
     NavigationSelect,
 )
-from pr_auto_reviewer.presentation.tui.repository_credential_port import RepositoryCredentialPort
+from pr_auto_reviewer.presentation.tui.repository_credential_port import (
+    RepositoryCredentialPort,
+)
+
 
 class RepositoryCredentialsScreen(NavigationScreen):
     """Set or clear optional full-repository role credentials."""
@@ -22,7 +27,7 @@ class RepositoryCredentialsScreen(NavigationScreen):
     #help, #status, #error { margin: 1; }
     #error { color: $error; }
     """
-    BINDINGS = [
+    BINDINGS: ClassVar[list[Binding]] = [
         Binding("q", "back", "Back", priority=True),
         Binding("escape", "back", "Back", priority=True),
     ]
@@ -82,5 +87,5 @@ class RepositoryCredentialsScreen(NavigationScreen):
                 f"Repository credentials {action} for {platform}:{repository}"
             )
             self.query_one("#error", Static).update("")
-        except Exception as error:
+        except (OSError, RuntimeError, TypeError, ValueError) as error:
             self.query_one("#error", Static).update(f"Credential error: {error}")

@@ -51,4 +51,4 @@ class TestOpenPullRequest:
         )
 
         with pytest.raises(AttributeError):
-            setattr(pr, "is_draft", True)
+            pr.is_draft = True
