@@ -14,7 +14,9 @@ from pr_auto_reviewer.domain.value_objects.issue_command_action import (
 )
 from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
 from pr_auto_reviewer.domain.value_objects.pull_request_id import PullRequestId
-from pr_auto_reviewer.domain.value_objects.review_finding_status import ReviewFindingStatus
+from pr_auto_reviewer.domain.value_objects.review_finding_status import (
+    ReviewFindingStatus,
+)
 
 
 class TestIssueCreatedMessage:
