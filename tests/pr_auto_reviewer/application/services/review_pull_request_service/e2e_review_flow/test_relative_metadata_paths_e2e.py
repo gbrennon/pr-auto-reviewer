@@ -65,7 +65,9 @@ from pr_auto_reviewer.infrastructure.command_bus.in_memory_command_bus import (
 from pr_auto_reviewer.infrastructure.command_bus.run_multi_phase_review_command_adapter import (
     RunMultiPhaseReviewCommandAdapter,
 )
-from pr_auto_reviewer.infrastructure.review_publishers.reason_factory import ReasonFactory
+from pr_auto_reviewer.infrastructure.review_publishers.reason_factory import (
+    ReasonFactory,
+)
 from tests.pr_auto_reviewer.application.services.fake_logger import FakeLoggerPort
 
 
