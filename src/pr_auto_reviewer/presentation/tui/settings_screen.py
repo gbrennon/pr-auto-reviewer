@@ -1,10 +1,8 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import ClassVar
 
 from textual.app import ComposeResult
-from textual.binding import Binding
 from textual.widgets import Button, Static
 
 from pr_auto_reviewer.presentation.tui.general_settings_screen import (
@@ -37,10 +35,7 @@ class SettingsScreen(NavigationScreen):
     .settings-action { margin: 1 1 0 1; height: 3; }
     #action-status, #error { margin: 1; }
     """
-    BINDINGS: ClassVar[list[Binding]] = [
-        Binding("q", "back", "Back", priority=True),
-        Binding("escape", "back", "Back", priority=True),
-    ]
+    BINDINGS = []
 
     def __init__(
         self,
@@ -111,5 +106,5 @@ class SettingsScreen(NavigationScreen):
                         self._on_navigation_mode_changed,
                     )
                 )
-        except (OSError, RuntimeError, TypeError, ValueError) as error:
+        except Exception as error:
             self.query_one("#error", Static).update(f"Settings error: {error}")
