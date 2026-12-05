@@ -7,8 +7,6 @@ from ._helpers import (
     ReviewResponseParser,
     ReviewVerdict,
     ReviewVerdictError,
-    _prose_flat_content,
-    _prose_issues_content,
     json_loads,
     pytest,
 )
