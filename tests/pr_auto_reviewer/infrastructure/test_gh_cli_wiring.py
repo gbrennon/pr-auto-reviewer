@@ -4,8 +4,8 @@ from pr_auto_reviewer.infrastructure.config import Config
 from pr_auto_reviewer.infrastructure.container._platform_clients import (
     wire_platform_clients,
 )
-from pr_auto_reviewer.infrastructure.github.gh_cli_client import GhCliClient
 from pr_auto_reviewer.infrastructure.git_platform.git_provider import GitProvider
+from pr_auto_reviewer.infrastructure.github.gh_cli_client import GhCliClient
 
 
 class TestGhCliWiring:
