@@ -25,6 +25,7 @@ from pr_auto_reviewer.domain.value_objects.conversation_prompt import (
 from pr_auto_reviewer.domain.value_objects.review_execution_context import (
     ReviewExecutionContext,
 )
+from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
 
 from .multi_phase_review_dependencies import MultiPhaseReviewDependencies
 from .phase_run_outcome import _PhaseRunOutcome
@@ -79,9 +80,11 @@ class ReviewAttemptRunner:
         if not outcome.has_items:
             if outcome.requires_feedback:
                 return self._run_feedback(command, outcome, callback)
-            raise ReviewVerdictError(
-                "Review completed without findings; no publishable review exists."
-            )
+            if outcome.review.verdict is not ReviewVerdict.APPROVED:
+                raise ReviewVerdictError(
+                    "Review completed without findings; no publishable review exists."
+                )
+            return outcome.review
         if not outcome.requires_feedback:
             return outcome.review
         return self._run_feedback(command, outcome, callback)
