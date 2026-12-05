@@ -40,5 +40,5 @@ class TestFakeGithubPrLister:
         try:
             fake.simulate_error_list_open()
             assert False, "Should have raised an exception"
-        except Exception as e:
-            assert "Simulated Forgejo API error" in str(e)
+        except RuntimeError as error:
+            assert "Simulated Forgejo API error" in str(error)
