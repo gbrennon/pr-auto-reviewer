@@ -2,8 +2,10 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import datetime
+from typing import ClassVar
 
 from textual.app import App, ComposeResult
+from textual.binding import BindingType
 from textual.containers import Vertical
 from textual.events import Key
 from textual.widgets import Footer, Header, Label, Static
@@ -20,6 +22,7 @@ from pr_auto_reviewer.presentation.tui.navigation import (
     NavigationInput,
     NavigationMode,
     NavigationScreen,
+    NavigationScroll,
 )
 from pr_auto_reviewer.presentation.tui.navigation_controller import NavigationController
 from pr_auto_reviewer.presentation.tui.navigation_help_screen import (
@@ -52,7 +55,7 @@ class StatusDashboard(App[None]):
     #error { color: $error; }
     """
     COMMAND_PALETTE_BINDING = "ctrl+shift+p"
-    BINDINGS = [
+    BINDINGS: ClassVar[list[BindingType]] = [
         ("r", "refresh", "Refresh"),
         ("p", "toggle_pause", "Pause"),
         ("i", "show_review", "Active review"),
@@ -92,10 +95,11 @@ class StatusDashboard(App[None]):
         """Apply the active navigation mode to the dashboard and open screens."""
         self._navigation_mode = mode
         self._navigation_controller = NavigationController(mode)
+        for scroll in self.query(NavigationScroll):
+            scroll.set_navigation_mode(mode)
         for screen in self.screen_stack:
             if isinstance(screen, NavigationScreen):
                 screen.set_navigation_mode(mode)
-
     def on_key(self, event: Key) -> bool:
         """Dispatch global navigation before screen-specific bindings."""
         focused = self.screen.focused
@@ -178,7 +182,7 @@ class StatusDashboard(App[None]):
 
     def compose(self) -> ComposeResult:
         yield Header(show_clock=True)
-        with Vertical(id="main"):
+        with NavigationScroll(id="main", mode=self._navigation_mode):
             with Vertical(classes="panel"):
                 yield Label("State", classes="panel-title")
                 yield Static("Loading", id="state")
@@ -273,7 +277,7 @@ class StatusDashboard(App[None]):
             return
         try:
             snapshot = self._status_provider()
-        except Exception as error:
+        except (OSError, RuntimeError, TypeError, ValueError) as error:
             self._snapshot = None
             self.query_one("#state", Static).update("ERROR")
             self.query_one("#error", Static).update(
