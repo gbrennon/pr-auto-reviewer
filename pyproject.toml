@@ -35,6 +35,9 @@ dev = [
     "vcrpy>=8.3.0",
 ]
 
+[tool.ruff]
+exclude = ["tests/fixtures/semgrep/**"]
+
 [tool.coverage.run]
 omit = [
     "**/__init__.py",
