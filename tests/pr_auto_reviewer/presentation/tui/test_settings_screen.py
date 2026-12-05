@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import pytest
+from textual.containers import Horizontal
 from textual.widgets import Button, Input, Select
 
 from pr_auto_reviewer.application.dtos.responses.daemon_status_snapshot import (
@@ -71,6 +72,49 @@ class TestSettingsScreen:
                 assert pilot.app.focused is button
                 assert screen.can_view_entire(button)
 
+
+    @pytest.mark.asyncio
+    async def test_all_action_groups_use_shared_horizontal_layout(self) -> None:
+        snapshot = DaemonStatusSnapshot(
+            runtime_status=None,
+            daemon_alive=False,
+            allowed_repositories=(),
+            capabilities=(),
+        )
+        settings = FakeSettings()
+        settings.repositories = ["forgejo:owner/repo"]
+
+        async with StatusDashboard(
+            lambda: snapshot, settings=settings
+        ).run_test() as pilot:
+            await pilot.press("e")
+
+            def assert_actions(expected_ids: list[str]) -> None:
+                actions = pilot.app.screen.query_one(
+                    ".screen-actions", Horizontal
+                )
+                buttons = list(actions.query(NavigationButton))
+                assert [button.id for button in buttons] == expected_ids
+                assert all(button.parent is actions for button in buttons)
+
+            assert_actions(
+                ["general-settings", "global-credentials", "repository-credentials"]
+            )
+            await pilot.click("#general-settings")
+            assert_actions(["save-setting", "unset-setting", "back"])
+            await pilot.press("escape")
+            await pilot.click("#global-credentials")
+            assert_actions(["save", "back"])
+            await pilot.press("escape")
+            await pilot.click("#repository-credentials")
+            assert_actions(["save", "back"])
+            await pilot.press("escape")
+            await pilot.press("escape")
+            await pilot.press("g")
+            await pilot.click("#manage-repositories")
+            assert_actions(["register", "remove", "edit-credentials", "back"])
+            await pilot.click("#remove")
+            assert_actions(["remove", "back"])
     @pytest.mark.asyncio
     async def test_general_settings_iterates_known_keys_and_masks_secrets(self) -> None:
         snapshot = DaemonStatusSnapshot(
@@ -241,7 +285,9 @@ class TestSettingsScreen:
             lambda: snapshot, settings=settings
         ).run_test() as pilot:
             await pilot.press("g")
-            await pilot.click("#manage-repositories")
+            manage = pilot.app.screen.query_one("#manage-repositories", Button)
+            manage.focus(scroll_visible=True)
+            await pilot.press("enter")
             remove = pilot.app.screen.query_one("#remove", Button)
             remove.focus(scroll_visible=True)
             await pilot.press("enter")
