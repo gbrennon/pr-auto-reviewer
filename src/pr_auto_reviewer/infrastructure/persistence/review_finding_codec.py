@@ -45,11 +45,19 @@ class ReviewFindingCodec:
             "status_explanation": item.status_explanation,
         }
 
-    def deserialize(self, raw_item: dict) -> ReviewFinding:
+    def deserialize(
+        self, raw_item: dict, *, allow_empty_id: bool = False
+    ) -> ReviewFinding:
         try:
             if not isinstance(raw_item, dict):
                 raise TypeError("review item payload must be an object")
-            item_id = self._required_text(raw_item, "id")
+            item_id = (
+                raw_item.get("id", "")
+                if allow_empty_id
+                else self._required_text(raw_item, "id")
+            )
+            if not isinstance(item_id, str):
+                raise TypeError("id must be a string")
             description = self._required_text(
                 raw_item, "description"
             )
