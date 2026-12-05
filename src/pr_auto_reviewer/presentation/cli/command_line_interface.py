@@ -8,7 +8,6 @@ import subprocess
 import sys
 from typing import Any
 
-from .settings_cli import SettingsCli
 from ..composition_root import (
     bootstrap,
     read_service_logs,
@@ -18,6 +17,7 @@ from ..composition_root import (
 )
 from ..tui.navigation import NavigationMode
 from ..tui.status_dashboard import StatusDashboard
+from .settings_cli import SettingsCli
 
 SERVICE_NAME = "pr-auto-reviewer.service"
 
