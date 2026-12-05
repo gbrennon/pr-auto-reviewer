@@ -4,9 +4,29 @@ from ._helpers import *
 class TestExecute:
     """Exercises the dispatcher."""
 
+    def test_execute_run_snippet_uses_code_from_dict_args(self, repo) -> None:
+        result = _service(repo).execute(
+            "run_snippet",
+            {"language": "python", "code": "print('snippet ok')"},
+        )
+
+        assert result["status"] == "ok"
+        assert result["stdout"] == "snippet ok\n"
+
+    def test_execute_tool_run_snippet_uses_code_from_dict_args(self, repo) -> None:
+        result = _service(repo).execute_tool(
+            ToolCall(
+                tool_name="run_snippet",
+                arguments={"language": "python", "code": "print('snippet ok')"},
+            )
+        )
+
+        assert result.status == "ok"
+        assert result.data is not None
+        assert result.data["stdout"] == "snippet ok\n"
+
     def test_execute_when_dict_args_then_normalized(self, repo) -> None:
         result = _service(repo).execute("read_file", {"path": "src/app.py"})
-
         assert result["status"] == "ok"
 
     def test_execute_when_search_dispatch(self, repo) -> None:

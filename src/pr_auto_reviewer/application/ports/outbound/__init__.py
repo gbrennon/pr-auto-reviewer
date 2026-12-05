@@ -32,6 +32,7 @@ from .repository_context_port import RepositoryContextPort
 from .response_parser_port import ResponseParserPort
 from .review_publisher_port import ReviewPublisherPort
 from .review_reader_port import ReviewReaderPort
+from .service_log_reader_port import ServiceLogReaderPort
 from .tool_execution_factory_port import ToolExecutionFactoryPort
 from .tool_execution_port import ToolExecutionPort
 from .verdict_event_mapper_port import VerdictEventMapperPort
@@ -68,6 +69,7 @@ __all__ = [
     "ReviewPublisherPort",
     "ReviewReaderPort",
     "ToolExecutionFactoryPort",
+    "ServiceLogReaderPort",
     "ToolExecutionPort",
     "VerdictEventMapperPort",
 ]
