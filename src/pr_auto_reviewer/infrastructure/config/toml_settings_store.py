@@ -9,7 +9,7 @@ import tempfile
 import tomllib
 from collections.abc import Mapping
 from pathlib import Path
-from typing import TextIO, TypeAlias, cast
+from typing import TextIO, cast
 
 from pr_auto_reviewer.infrastructure.config.settings_key_mapping import (
     aliases_for,
@@ -17,7 +17,7 @@ from pr_auto_reviewer.infrastructure.config.settings_key_mapping import (
     setting_key,
 )
 
-TomlValue: TypeAlias = str | int | float | bool | list[object] | dict[str, object]
+type TomlValue = str | int | float | bool | list[object] | dict[str, object]
 
 _SECRET_SETTING_NAMES = frozenset(
     {
@@ -170,8 +170,7 @@ class TomlSettingsStore:
         ]
         if prefix:
             stream.write(f"[{'.'.join(self._format_key(part) for part in prefix)}]\n")
-        for name, value in scalar_items:
-            stream.write(f"{self._format_key(name)} = {self._toml_literal(value)}\n")
+        stream.writelines(f"{self._format_key(name)} = {self._toml_literal(value)}\n" for name, value in scalar_items)
         if prefix and (scalar_items or table_items):
             stream.write("\n")
         for index, (name, value) in enumerate(table_items):
