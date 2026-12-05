@@ -2,11 +2,10 @@
 
 from dataclasses import dataclass
 
-from pr_auto_reviewer.infrastructure.forgejo.fj_cli_client import FjCliClient
-
 from pr_auto_reviewer.infrastructure.client.remote_host_backoff import (
     RemoteHostBackoff,
 )
+from pr_auto_reviewer.infrastructure.forgejo.fj_cli_client import FjCliClient
 
 
 class _Clock:
