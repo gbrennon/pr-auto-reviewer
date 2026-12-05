@@ -12,7 +12,9 @@ from pr_auto_reviewer.presentation.tui.navigation import (
     NavigationMode,
     NavigationScreen,
 )
-from pr_auto_reviewer.presentation.tui.status_error_formatter import StatusErrorFormatter
+from pr_auto_reviewer.presentation.tui.status_error_formatter import (
+    StatusErrorFormatter,
+)
 from pr_auto_reviewer.presentation.tui.theme import TuiTheme
 
 

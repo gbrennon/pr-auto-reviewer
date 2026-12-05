@@ -3,11 +3,11 @@
 from pr_auto_reviewer.application.dtos.requests.verify_findings_request import (
     VerifyFindingsRequest,
 )
-from pr_auto_reviewer.application.ports.inbound.verify_findings_port import (
-    VerifyFindingsPort,
-)
 from pr_auto_reviewer.application.dtos.review_finding_payload_codec import (
     ReviewFindingPayloadCodec,
+)
+from pr_auto_reviewer.application.ports.inbound.verify_findings_port import (
+    VerifyFindingsPort,
 )
 from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.messages.commands.verify_findings_command import (

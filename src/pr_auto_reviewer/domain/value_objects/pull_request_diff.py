@@ -1,7 +1,7 @@
 """PullRequestDiff — immutable snapshot of what changed in a PR at a specific commit."""
 
-from dataclasses import dataclass, field
 import re
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from .commit_sha import CommitSha

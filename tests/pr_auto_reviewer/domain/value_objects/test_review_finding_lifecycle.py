@@ -160,7 +160,7 @@ class TestReviewFindingLifecycle:
         lifecycle = ReviewFindingLifecycle.first_appearance("item-1", "sha-1")
 
         with pytest.raises(FrozenInstanceError):
-            setattr(lifecycle, "status", ReviewFindingStatus.OPEN)
+            lifecycle.status = ReviewFindingStatus.OPEN
 
 
 class TestPullRequestLifecycle:

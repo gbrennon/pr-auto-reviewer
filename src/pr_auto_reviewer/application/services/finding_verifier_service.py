@@ -10,6 +10,9 @@ from pr_auto_reviewer.application.dtos.requests.verify_findings_request import (
 from pr_auto_reviewer.application.dtos.responses.verify_findings_response import (
     VerifyFindingsResponse,
 )
+from pr_auto_reviewer.application.dtos.review_finding_payload_codec import (
+    ReviewFindingPayloadCodec,
+)
 from pr_auto_reviewer.application.ports.inbound.verify_findings_port import (
     VerifyFindingsPort,
 )
@@ -21,9 +24,6 @@ from pr_auto_reviewer.application.services.finding_source_context import (
 )
 from pr_auto_reviewer.application.services.finding_verifier_dependencies import (
     FindingVerifierDependencies,
-)
-from pr_auto_reviewer.application.dtos.review_finding_payload_codec import (
-    ReviewFindingPayloadCodec,
 )
 from pr_auto_reviewer.application.services.synthetic_finding_filter import (
     SyntheticFindingFilter,

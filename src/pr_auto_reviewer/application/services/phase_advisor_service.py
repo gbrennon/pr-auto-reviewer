@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from pr_auto_reviewer.application.dtos.phase_result_payload_codec import (
+    PhaseResultPayloadCodec,
+)
 from pr_auto_reviewer.application.dtos.requests.assess_phase_request import (
     AssessPhaseRequest,
 )
@@ -13,9 +16,6 @@ from pr_auto_reviewer.application.ports.inbound.assess_phase_port import (
 )
 from pr_auto_reviewer.application.ports.outbound.phase_assessment_port import (
     PhaseAssessmentPort,
-)
-from pr_auto_reviewer.application.dtos.phase_result_payload_codec import (
-    PhaseResultPayloadCodec,
 )
 from pr_auto_reviewer.domain.entities.architect_agent import ArchitectAgent
 from pr_auto_reviewer.domain.entities.engineer_agent import EngineerAgent

@@ -146,7 +146,7 @@ class ProcessIssueCommandsService(ProcessIssueCommandsPort):
     def _publish_comment(self, pr: PullRequest, body: str) -> None:
         try:
             self._comment_publisher.post(pr.id, body)
-        except Exception as error:
+        except (OSError, RuntimeError, TypeError, ValueError) as error:
             self._logger.err(
                 f"Failed to publish command response for {pr.id}: {error}"
             )

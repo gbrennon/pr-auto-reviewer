@@ -21,11 +21,11 @@ from pr_auto_reviewer.infrastructure.templates.conversation_renderers.review_pha
 from pr_auto_reviewer.infrastructure.templates.conversation_renderers.review_phase.repeated_tool_call_message_renderer import (
     RepeatedToolCallMessageRenderer,
 )
-from pr_auto_reviewer.infrastructure.templates.conversation_renderers.review_phase.unparseable_response_message_renderer import (
-    UnparseableResponseMessageRenderer,
-)
 from pr_auto_reviewer.infrastructure.templates.conversation_renderers.review_phase.suggestions_praise_message_renderer import (
     SuggestionsPraiseMessageRenderer,
+)
+from pr_auto_reviewer.infrastructure.templates.conversation_renderers.review_phase.unparseable_response_message_renderer import (
+    UnparseableResponseMessageRenderer,
 )
 
 __all__ = [

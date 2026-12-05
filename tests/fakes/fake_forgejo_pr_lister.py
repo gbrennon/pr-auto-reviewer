@@ -69,12 +69,12 @@ class FakeForgejoPrListerWithError:
         """Simulate listing PRs, optionally failing."""
         self.list_open_calls.append(repository)
         if self._should_fail:
-            raise Exception("Simulated Forgejo API error")
+            raise RuntimeError("Simulated Forgejo API error")
         return []
 
     def get_pr(self, repository: str, pr_number: int) -> Any | None:
         """Simulate fetching PR, optionally failing."""
         self.get_pr_calls.append((repository, pr_number))
         if self._should_fail:
-            raise Exception("Simulated Forgejo API error")
+            raise RuntimeError("Simulated Forgejo API error")
         return None

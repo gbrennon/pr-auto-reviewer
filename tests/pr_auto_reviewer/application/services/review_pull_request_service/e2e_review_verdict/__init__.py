@@ -21,7 +21,6 @@ from ._helpers import (
     ReviewPullRequestRequest,
     ReviewPullRequestService,
     ReviewVerdict,
-    _load_fixture,
     annotations,
     json,
     pytest,

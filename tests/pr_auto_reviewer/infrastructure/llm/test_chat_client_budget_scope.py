@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from contextvars import copy_context
-
 import pytest
 
 from pr_auto_reviewer.domain.exceptions.review_budget_exhausted_error import (
@@ -15,14 +13,14 @@ from pr_auto_reviewer.domain.value_objects.conversation_message import (
 from pr_auto_reviewer.domain.value_objects.conversation_purpose import (
     ConversationPurpose,
 )
-from tests.pr_auto_reviewer.infrastructure.llm.fake_streaming_response import (
-    FakeStreamingResponse,
-)
 from pr_auto_reviewer.infrastructure.llm.chat_client_settings import (
     ChatClientSettings,
 )
 from pr_auto_reviewer.infrastructure.llm.openai_compatible_chat_client import (
     OpenAiCompatibleChatClient,
+)
+from tests.pr_auto_reviewer.infrastructure.llm.fake_streaming_response import (
+    FakeStreamingResponse,
 )
 
 

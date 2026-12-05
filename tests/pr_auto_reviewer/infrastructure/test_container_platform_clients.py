@@ -14,6 +14,9 @@ from pr_auto_reviewer.infrastructure.client.preflight.preflight_verifier import 
 from pr_auto_reviewer.infrastructure.client.preflight.requests_http_client import (
     RequestsHttpClient,
 )
+from pr_auto_reviewer.infrastructure.client.remote_host_backoff import (
+    RemoteHostBackoff,
+)
 from pr_auto_reviewer.infrastructure.client.token_resolver import TokenResolver
 from pr_auto_reviewer.infrastructure.config import Config
 from pr_auto_reviewer.infrastructure.config.org_token_entry import (
@@ -27,10 +30,6 @@ from pr_auto_reviewer.infrastructure.container._platform_clients import (
     wire_platform_clients,
 )
 from pr_auto_reviewer.infrastructure.git_platform.git_provider import GitProvider
-
-from pr_auto_reviewer.infrastructure.client.remote_host_backoff import (
-    RemoteHostBackoff,
-)
 from pr_auto_reviewer.infrastructure.token_verifier import TokenVerifier
 
 # ── defaults for every config value not being varied ──────────────────────
@@ -467,7 +466,7 @@ class TestWirePlatformClients:
 
         result = wire_platform_clients(config)
 
-        assert getattr(result.token_verifier, "_persist") is False
+        assert result.token_verifier._persist is False
 
     @pytest.mark.parametrize(
         "platform_mode,output_mode",
@@ -492,7 +491,7 @@ class TestWirePlatformClients:
 
         result = wire_platform_clients(config)
 
-        assert getattr(result.token_verifier, "_persist") is True
+        assert result.token_verifier._persist is True
 
     def test_both_token_verifier_uses_owner_and_reviewer_clients(
         self,
@@ -500,8 +499,8 @@ class TestWirePlatformClients:
     ) -> None:
         result = wire_platform_clients(both_config)
 
-        assert getattr(result.token_verifier, "_manager_client") is result.http_client
-        assert getattr(result.token_verifier, "_reviewer_client") is result.reviewer_client
+        assert result.token_verifier._manager_client is result.http_client
+        assert result.token_verifier._reviewer_client is result.reviewer_client
 
     # ── org token overrides ───────────────────────────────────────────────
 
@@ -519,7 +518,7 @@ class TestWirePlatformClients:
         result = wire_platform_clients(config)
 
         resolver = self._token_resolver(result.http_client)
-        assert getattr(resolver, "_overrides") is overrides
+        assert resolver._overrides is overrides
         assert resolver.resolve("manager", "my-org/repo") == "custom-token"
 
     # ── custom API URLs ───────────────────────────────────────────────────

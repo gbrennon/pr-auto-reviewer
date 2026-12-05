@@ -70,7 +70,9 @@ from pr_auto_reviewer.infrastructure.persistence.json_daemon_runtime_state_store
 )
 from pr_auto_reviewer.infrastructure.process_liveness import SystemProcessLiveness
 from pr_auto_reviewer.infrastructure.python_logger_adapter import NOTICE_LEVEL
-from pr_auto_reviewer.presentation.tui.status_snapshot_mapper import StatusSnapshotMapper
+from pr_auto_reviewer.presentation.tui.status_snapshot_mapper import (
+    StatusSnapshotMapper,
+)
 from pr_auto_reviewer.presentation.tui.status_text_formatter import StatusTextFormatter
 
 from ._shared import (

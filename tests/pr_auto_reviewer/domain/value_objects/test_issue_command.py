@@ -35,7 +35,7 @@ class TestIssueCommand:
     def test_immutability(self) -> None:
         cmd = IssueCommand(comment_id="12345", item_ids=("id-1",))
         with pytest.raises(FrozenInstanceError):
-            setattr(cmd, "item_ids", ("id-2",))
+            cmd.item_ids = "id-2",
         assert isinstance(cmd.item_ids, tuple)
 
     def test_hash_consistency(self) -> None:

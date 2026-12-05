@@ -7,6 +7,7 @@ import re
 from ..value_objects.issue_command import IssueCommand
 from ..value_objects.issue_command_action import IssueCommandAction
 
+
 class IssueCommandParser:
     """Pure domain service for parsing PR review commands."""
 

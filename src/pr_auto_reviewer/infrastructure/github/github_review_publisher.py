@@ -14,11 +14,11 @@ from pr_auto_reviewer.infrastructure.client.git_platform_http_client import (
 from pr_auto_reviewer.infrastructure.review_publishers._review_processor import (
     ReviewPublisherProcessor,
 )
-from pr_auto_reviewer.infrastructure.review_publishers.review_body_renderer import (
-    ReviewBodyRenderer,
-)
 from pr_auto_reviewer.infrastructure.review_publishers.github_verdict_event_mapper import (
     GithubVerdictEventMapper,
+)
+from pr_auto_reviewer.infrastructure.review_publishers.review_body_renderer import (
+    ReviewBodyRenderer,
 )
 from pr_auto_reviewer.infrastructure.review_publishers.review_publishing_service import (
     ReviewPublishingService,

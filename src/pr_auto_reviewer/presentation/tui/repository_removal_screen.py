@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import ClassVar
+
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.widgets import Button, Select, Static
@@ -13,6 +15,7 @@ from pr_auto_reviewer.presentation.tui.repository_management_port import (
     RepositoryManagementPort,
 )
 
+
 class RepositoryRemovalScreen(NavigationScreen):
     """Select a registered repository before removing it."""
 
@@ -23,7 +26,7 @@ class RepositoryRemovalScreen(NavigationScreen):
     #help, #status, #error { margin: 1; }
     #error { color: $error; }
     """
-    BINDINGS = [
+    BINDINGS: ClassVar[list[Binding]] = [
         Binding("q", "back", "Back", priority=True),
         Binding("escape", "back", "Back", priority=True),
     ]
@@ -68,7 +71,7 @@ class RepositoryRemovalScreen(NavigationScreen):
             self._render_repositories()
             self.query_one("#status", Static).update(f"Removed {repository}")
             self.query_one("#error", Static).update("")
-        except Exception as error:
+        except (OSError, RuntimeError, TypeError, ValueError) as error:
             self.query_one("#error", Static).update(f"Repository error: {error}")
 
     def _selected_repository(self) -> str:

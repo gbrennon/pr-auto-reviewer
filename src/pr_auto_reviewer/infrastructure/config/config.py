@@ -12,11 +12,11 @@ from dotenv import dotenv_values
 from pr_auto_reviewer.infrastructure.config.advisor_granularity import (
     AdvisorGranularity,
 )
-from pr_auto_reviewer.infrastructure.config.auth_configuration import (
-    AuthConfigParser,
-)
 from pr_auto_reviewer.infrastructure.config.app_paths import (
     AppPaths,
+)
+from pr_auto_reviewer.infrastructure.config.auth_configuration import (
+    AuthConfigParser,
 )
 from pr_auto_reviewer.infrastructure.config.config_builder_composition import (
     ConfigBuilderComposition,

@@ -11,8 +11,8 @@ from pr_auto_reviewer.application.services.issue_content_preparation_service imp
 )
 from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.value_objects.issue_category import IssueCategory
-from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
 from pr_auto_reviewer.domain.value_objects.issue_content import IssueContent
+from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
 from pr_auto_reviewer.domain.value_objects.pull_request_id import PullRequestId
 from tests.fakes import FakeConversationPromptRenderer
 from tests.fakes.fake_logger import FakeLogger

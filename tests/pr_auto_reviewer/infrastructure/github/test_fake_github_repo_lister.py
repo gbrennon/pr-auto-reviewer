@@ -39,5 +39,5 @@ class TestFakeGithubRepoLister:
         try:
             fake.simulate_error_list_repos()
             assert False, "Should have raised an exception"
-        except Exception as e:
-            assert "Simulated GitHub API error" in str(e)
+        except RuntimeError as error:
+            assert "Simulated GitHub API error" in str(error)

@@ -42,7 +42,9 @@ from pr_auto_reviewer.domain.value_objects.review_finding_rejection import (
 from pr_auto_reviewer.domain.value_objects.review_finding_rejection_kind import (
     ReviewFindingRejectionKind,
 )
-from pr_auto_reviewer.domain.value_objects.review_finding_status import ReviewFindingStatus
+from pr_auto_reviewer.domain.value_objects.review_finding_status import (
+    ReviewFindingStatus,
+)
 from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
 from pr_auto_reviewer.infrastructure.command_bus.aggregate_review_findings_command_adapter import (
     AggregateReviewFindingsCommandAdapter,

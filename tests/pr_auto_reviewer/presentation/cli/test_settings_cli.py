@@ -4,8 +4,10 @@ from pathlib import Path
 
 import pytest
 
+from pr_auto_reviewer.infrastructure.config.org_token_overrides import (
+    encode_repository_key,
+)
 from pr_auto_reviewer.presentation.cli.settings_cli import SettingsCli
-from pr_auto_reviewer.infrastructure.config.org_token_overrides import encode_repository_key
 
 
 class TestSettingsCli:

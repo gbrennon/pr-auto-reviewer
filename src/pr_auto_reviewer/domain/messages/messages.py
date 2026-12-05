@@ -6,6 +6,7 @@ from ..entities.issue import Issue
 from ..entities.review_finding import ReviewFinding
 from ..value_objects.issue_command_action import IssueCommandAction
 
+
 def invalid_items_message(
     invalid: Sequence[str | int], available: Sequence[ReviewFinding]
 ) -> str:

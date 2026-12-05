@@ -3,7 +3,6 @@ from ._helpers import *
 from ._helpers import (
     ExplorationToolService,
     ToolCall,
-    _service,
     git_pr_repo,
     git_repo,
     pytest,

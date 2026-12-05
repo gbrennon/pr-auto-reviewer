@@ -6,6 +6,9 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from pr_auto_reviewer.application.dtos.phase_result_payload_codec import (
+    PhaseResultPayloadCodec,
+)
 from pr_auto_reviewer.application.dtos.requests.assess_phase_request import (
     AssessPhaseRequest,
 )
@@ -17,9 +20,6 @@ from pr_auto_reviewer.application.services.phase_assessment_service import (
 )
 from pr_auto_reviewer.application.services.phase_turn_observer_service import (
     PhaseTurnObserverService,
-)
-from pr_auto_reviewer.application.dtos.phase_result_payload_codec import (
-    PhaseResultPayloadCodec,
 )
 from pr_auto_reviewer.domain.entities.engineer_agent import EngineerAgent
 from pr_auto_reviewer.domain.exceptions.llm_response_malformed_error import (
@@ -38,10 +38,10 @@ from pr_auto_reviewer.domain.value_objects.conversation_purpose import (
     ConversationPurpose,
 )
 from pr_auto_reviewer.domain.value_objects.phase_result import PhaseResult
-from pr_auto_reviewer.domain.value_objects.review_phase import ReviewPhase
 from pr_auto_reviewer.domain.value_objects.review_interaction_context import (
     ReviewInteractionContext,
 )
+from pr_auto_reviewer.domain.value_objects.review_phase import ReviewPhase
 from pr_auto_reviewer.domain.value_objects.sub_agent_grade import (
     SubAgentGrade,
 )

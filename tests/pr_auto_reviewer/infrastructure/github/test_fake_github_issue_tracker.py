@@ -42,5 +42,5 @@ class TestFakeGithubIssueTracker:
         try:
             fake.simulate_error("owner/repo", "Test Title", "Test Body")
             assert False, "Should have raised an exception"
-        except Exception as e:
-            assert "Simulated API error" in str(e)
+        except RuntimeError as error:
+            assert "Simulated API error" in str(error)

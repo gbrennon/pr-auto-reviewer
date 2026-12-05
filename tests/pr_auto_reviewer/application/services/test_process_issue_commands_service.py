@@ -484,8 +484,12 @@ class TestProcessIssueCommandsService:
             bus = InMemoryCommandBus()
             dispatched: list[RegisterIssueCommand] = []
 
-            def handle_register(command: RegisterIssueCommand) -> Issue:
-                dispatched.append(command)
+            def handle_register(
+                command: RegisterIssueCommand,
+                *,
+                commands: list[RegisterIssueCommand] = dispatched,
+            ) -> Issue:
+                commands.append(command)
                 return Issue(
                     id=1,
                     repository=command.pr_id.repository,

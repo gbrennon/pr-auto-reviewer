@@ -108,4 +108,4 @@ class TestForgejoPrLister:
         d = {pr: 1}
         assert d[pr] == 1
         with pytest.raises(FrozenInstanceError):
-            setattr(pr, "title", "mutated")
+            pr.title = "mutated"

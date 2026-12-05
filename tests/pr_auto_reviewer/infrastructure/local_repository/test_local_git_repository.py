@@ -12,23 +12,21 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+import requests
 
 from pr_auto_reviewer.domain.exceptions.repository_fetch_error import (
     RepositoryFetchError,
 )
 from pr_auto_reviewer.domain.value_objects.git_credentials import GitCredentials
 from pr_auto_reviewer.domain.value_objects.pull_request_id import PullRequestId
-from pr_auto_reviewer.infrastructure.local_repository.local_git_repository import (
-    LocalGitRepository,
-)
-
-import requests
-
 from pr_auto_reviewer.infrastructure.client.git_platform_http_client import (
     GitPlatformHttpClient,
 )
 from pr_auto_reviewer.infrastructure.client.remote_host_backoff import (
     RemoteHostBackoff,
+)
+from pr_auto_reviewer.infrastructure.local_repository.local_git_repository import (
+    LocalGitRepository,
 )
 
 
