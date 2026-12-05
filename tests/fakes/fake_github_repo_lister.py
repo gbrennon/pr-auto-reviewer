@@ -35,8 +35,8 @@ class FakeGithubRepoLister:
 
     def simulate_error_list_repos(self) -> None:
         """Simulate an error in list_repos for testing."""
-        raise Exception("Simulated GitHub API error")
+        raise RuntimeError("Simulated GitHub API error")
 
     def simulate_error_get_repo(self) -> None:
         """Simulate an error in get_repo for testing."""
-        raise Exception("Simulated GitHub API error")
+        raise RuntimeError("Simulated GitHub API error")
