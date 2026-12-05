@@ -19,8 +19,6 @@ from ._helpers import (
     ReviewPullRequestRequest,
     ReviewPullRequestService,
     ReviewVerdict,
-    _load,
-    _run_review,
     annotations,
     pytest,
 )
