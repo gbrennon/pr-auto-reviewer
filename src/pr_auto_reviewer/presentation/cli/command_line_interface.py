@@ -16,6 +16,7 @@ from ..composition_root import (
     status_snapshot,
 )
 from ..tui.navigation import NavigationMode
+from ..tui.navigation_controller import NavigationController
 from ..tui.status_dashboard import StatusDashboard
 from .settings_cli import SettingsCli
 
@@ -70,7 +71,9 @@ class CommandLineInterface:
         review_parser.add_argument("--force", action="store_true")
         review_parser.add_argument("-v", "--verbose", action="store_true")
 
-        process_parser = subparsers.add_parser("process-commands", help="Process issue commands")
+        process_parser = subparsers.add_parser(
+            "process-commands", help="Process issue commands"
+        )
         process_parser.add_argument("-r", "--repo", required=True)
         process_parser.add_argument("-p", "--pr", required=True, type=int)
         process_parser.add_argument("-v", "--verbose", action="store_true")
@@ -116,7 +119,9 @@ class CommandLineInterface:
             os.environ["POLL_INTERVAL"] = str(args.interval)
         os.environ["RUN_ONCE"] = "true" if args.once else "false"
         cls._set_env_if_truthy("REPOS_FILTER", args.repo)
-        cls._set_env_if_truthy("FORCE_PR", str(args.force_pr) if args.force_pr else None)
+        cls._set_env_if_truthy(
+            "FORCE_PR", str(args.force_pr) if args.force_pr else None
+        )
         cls._set_env_if_truthy("DEBUG", "1" if args.verbose else None)
 
     def _handle_watch(self, args: argparse.Namespace) -> None:
@@ -168,6 +173,9 @@ class CommandLineInterface:
             status_snapshot,
             settings=settings,
             navigation_mode=NavigationMode.parse(settings.navigation_mode()),
+            navigation_controller=NavigationController(
+                NavigationMode.parse(settings.navigation_mode())
+            ),
             log_provider=read_service_logs,
         ).run()
 
