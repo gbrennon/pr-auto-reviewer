@@ -67,7 +67,7 @@ class TestCodeReview:
     def test_immutability(self) -> None:
         review = CodeReview(verdict=ReviewVerdict.APPROVED, summary="OK", items=[], reason="test reason", model_used="test model")
         with pytest.raises(FrozenInstanceError):
-            setattr(review, "summary", "changed")
+            review.summary = "changed"
 
     def test_hash_consistency(self) -> None:
         review = CodeReview(verdict=ReviewVerdict.APPROVED, summary="OK", items=[], reason="test reason", model_used="test model")
