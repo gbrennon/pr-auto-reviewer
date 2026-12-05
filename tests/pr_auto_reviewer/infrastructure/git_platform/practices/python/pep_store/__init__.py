@@ -1,6 +1,6 @@
 """Re-exported members of the former single-module file."""
 from ._helpers import *
-from ._helpers import _SAMPLE_PEPS, Any, PepStore, _make_store, annotations
+from ._helpers import Any, PepStore, annotations
 from .test_pep_store_caching import TestPepStoreCaching
 from .test_pep_store_error_handling import TestPepStoreErrorHandling
 from .test_pep_store_filtering import TestPepStoreFiltering
