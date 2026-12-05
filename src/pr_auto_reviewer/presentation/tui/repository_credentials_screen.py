@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import ClassVar
 
 from textual.app import ComposeResult
-from textual.binding import Binding
+from textual.binding import BindingType
 from textual.widgets import Button, Input, Select, Static
 
 from pr_auto_reviewer.presentation.tui.navigation import (
@@ -27,10 +27,7 @@ class RepositoryCredentialsScreen(NavigationScreen):
     #help, #status, #error { margin: 1; }
     #error { color: $error; }
     """
-    BINDINGS: ClassVar[list[Binding]] = [
-        Binding("q", "back", "Back", priority=True),
-        Binding("escape", "back", "Back", priority=True),
-    ]
+    BINDINGS: ClassVar[list[BindingType]] = []
 
     def __init__(
         self,
@@ -39,6 +36,7 @@ class RepositoryCredentialsScreen(NavigationScreen):
     ) -> None:
         super().__init__(navigation_mode)
         self._settings = settings
+
     def compose(self) -> ComposeResult:
         yield Static("Repository credentials", id="title")
         yield Static(
@@ -53,11 +51,17 @@ class RepositoryCredentialsScreen(NavigationScreen):
             id="platform",
         )
         yield Static("Repository owner/name", classes="field-label")
-        yield NavigationInput(placeholder="owner/repository", id="repository", mode=self._navigation_mode)
+        yield NavigationInput(
+            placeholder="owner/repository", id="repository", mode=self._navigation_mode
+        )
         yield Static("Manager token (optional)", classes="field-label")
-        yield NavigationInput(password=True, id="manager-token", mode=self._navigation_mode)
+        yield NavigationInput(
+            password=True, id="manager-token", mode=self._navigation_mode
+        )
         yield Static("Reviewer token (optional)", classes="field-label")
-        yield NavigationInput(password=True, id="reviewer-token", mode=self._navigation_mode)
+        yield NavigationInput(
+            password=True, id="reviewer-token", mode=self._navigation_mode
+        )
         yield Button("Save repository credentials", id="save", variant="primary")
         yield Button("Back", id="back")
         yield Static("", id="status")

@@ -4,7 +4,7 @@ from collections.abc import Callable
 from typing import ClassVar
 
 from textual.app import ComposeResult
-from textual.binding import Binding
+from textual.binding import BindingType
 from textual.widgets import Button, Static
 
 from pr_auto_reviewer.presentation.tui.general_settings_screen import (
@@ -37,10 +37,7 @@ class SettingsScreen(NavigationScreen):
     .settings-action { margin: 1 1 0 1; height: 3; }
     #action-status, #error { margin: 1; }
     """
-    BINDINGS: ClassVar[list[Binding]] = [
-        Binding("q", "back", "Back", priority=True),
-        Binding("escape", "back", "Back", priority=True),
-    ]
+    BINDINGS: ClassVar[list[BindingType]] = []
 
     def __init__(
         self,

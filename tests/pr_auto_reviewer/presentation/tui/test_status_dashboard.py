@@ -30,6 +30,9 @@ from pr_auto_reviewer.presentation.tui.general_settings_screen import (
     GeneralSettingsScreen,
 )
 from pr_auto_reviewer.presentation.tui.navigation import NavigationMode
+from pr_auto_reviewer.presentation.tui.quit_confirmation_screen import (
+    QuitConfirmationScreen,
+)
 from pr_auto_reviewer.presentation.tui.repositories_screen import RepositoriesScreen
 from pr_auto_reviewer.presentation.tui.settings_models import RepositoryCredentialStatus
 from pr_auto_reviewer.presentation.tui.status_dashboard import StatusDashboard
@@ -69,7 +72,10 @@ class FakeSettings:
         self.global_credentials.append((platform, role, token))
 
     def save_repository_credentials(
-        self, repository: str, manager_token: str, reviewer_token: str,
+        self,
+        repository: str,
+        manager_token: str,
+        reviewer_token: str,
     ) -> None:
         self.repository_credentials.append((repository, manager_token, reviewer_token))
 
@@ -87,9 +93,9 @@ class FakeSettings:
     def remove_repository(self, repository: str) -> None:
         self.repositories.remove(repository)
 
+
 class TestStatusDashboard:
     @pytest.mark.asyncio
-
     @pytest.mark.asyncio
     @pytest.mark.asyncio
     async def test_settings_panel_shows_secret_storage_setup_error(self) -> None:
@@ -106,7 +112,9 @@ class TestStatusDashboard:
             secret_error="PR_AUTO_REVIEWER_ENCRYPTION_KEY is required",
         )
 
-        async with StatusDashboard(lambda: snapshot, settings=settings).run_test() as pilot:
+        async with StatusDashboard(
+            lambda: snapshot, settings=settings
+        ).run_test() as pilot:
             await pilot.press("e")
             await pilot.click("#general-settings")
             screen = pilot.app.screen
@@ -114,7 +122,7 @@ class TestStatusDashboard:
             rendered = str(screen.query_one("#settings-list").render())
             assert "Secret storage unavailable" in rendered
             assert "PR_AUTO_REVIEWER_ENCRYPTION_KEY is required" in rendered
-            await pilot.press("q")
+            await pilot.press("escape")
 
     @pytest.mark.asyncio
     async def test_changes_navigation_mode_from_settings_panel(self) -> None:
@@ -126,7 +134,9 @@ class TestStatusDashboard:
         )
         settings = FakeSettings()
 
-        async with StatusDashboard(lambda: snapshot, settings=settings).run_test() as pilot:
+        async with StatusDashboard(
+            lambda: snapshot, settings=settings
+        ).run_test() as pilot:
             await pilot.press("e")
             await pilot.click("#general-settings")
             screen = pilot.app.screen
@@ -134,7 +144,7 @@ class TestStatusDashboard:
             screen.query_one("#navigation-mode").value = "vim"
             await pilot.pause()
             assert ("TUI_NAVIGATION_MODE", "vim") in settings.writes
-            await pilot.press("q")
+            await pilot.press("backspace")
 
     @pytest.mark.asyncio
     async def test_supports_refresh_pause_and_settings_actions(self) -> None:
@@ -146,9 +156,13 @@ class TestStatusDashboard:
         )
         settings = FakeSettings()
 
-        async with StatusDashboard(lambda: snapshot, settings=settings).run_test(size=(120, 40)) as pilot:
+        async with StatusDashboard(lambda: snapshot, settings=settings).run_test(
+            size=(120, 40)
+        ) as pilot:
             await pilot.press("p")
-            assert "paused" in str(pilot.app.query_one("#action-status").render()).lower()
+            assert (
+                "paused" in str(pilot.app.query_one("#action-status").render()).lower()
+            )
             await pilot.press("p")
             assert "live" in str(pilot.app.query_one("#action-status").render()).lower()
             await pilot.press("e")
@@ -165,18 +179,19 @@ class TestStatusDashboard:
                 ("poll_interval", "new-secret"),
             ]
             assert "new-secret" not in str(screen.render())
-            await pilot.press("q")
+            await pilot.press("escape")
 
     @pytest.mark.asyncio
-
     @pytest.mark.asyncio
     async def test_renders_provider_error_without_crashing(self) -> None:
         def failing_provider() -> DaemonStatusSnapshot:
             raise RuntimeError("status store unavailable")
 
         async with StatusDashboard(failing_provider).run_test() as pilot:
-            assert "status store unavailable" in str(pilot.app.query_one("#error").render())
-            await pilot.press("q")
+            assert "status store unavailable" in str(
+                pilot.app.query_one("#error").render()
+            )
+            await pilot.press("escape")
 
     @pytest.mark.asyncio
     async def test_automatically_refreshes_from_provider_on_timer(self) -> None:
@@ -201,7 +216,7 @@ class TestStatusDashboard:
         async with StatusDashboard(lambda: next(snapshots)).run_test() as pilot:
             await pilot.pause(delay=1.1)
             assert "IDLE / WAITING" in str(pilot.app.query_one("#state").render())
-            await pilot.press("q")
+            await pilot.press("escape")
 
     @pytest.mark.asyncio
     async def test_refreshes_widget_content_from_new_snapshot(self) -> None:
@@ -224,7 +239,9 @@ class TestStatusDashboard:
         snapshots = iter((initial, updated))
 
         async with StatusDashboard(lambda: next(snapshots)).run_test() as pilot:
-            titles = [str(widget.render()) for widget in pilot.app.query(".panel-title")]
+            titles = [
+                str(widget.render()) for widget in pilot.app.query(".panel-title")
+            ]
             assert titles == [
                 "State",
                 "Daemon details",
@@ -234,7 +251,9 @@ class TestStatusDashboard:
                 "Errors",
                 "Refresh time",
             ]
-            assert "Stopwatch:" not in str(pilot.app.query_one("#daemon-details").render())
+            assert "Stopwatch:" not in str(
+                pilot.app.query_one("#daemon-details").render()
+            )
             assert "STOPPED" in str(pilot.app.query_one("#state").render())
             assert "Poll interval: unavailable" in str(
                 pilot.app.query_one("#daemon-details").render()
@@ -245,7 +264,7 @@ class TestStatusDashboard:
                 pilot.app.query_one("#daemon-details").render()
             )
             assert "Stopwatch:" in str(pilot.app.query_one("#daemon-details").render())
-            await pilot.press("q")
+            await pilot.press("escape")
 
     @pytest.mark.asyncio
     async def test_renders_live_error_status_and_message(self) -> None:
@@ -272,7 +291,7 @@ class TestStatusDashboard:
             assert "ERROR / RETRYING" in state_text
             assert "IDLE / WAITING" not in state_text
             assert "repository fetch failed" in error_text
-            await pilot.press("q")
+            await pilot.press("escape")
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
@@ -337,7 +356,9 @@ class TestStatusDashboard:
             assert pilot.app.focused is second
 
     @pytest.mark.asyncio
-    async def test_renders_snapshot_panels_with_review_and_capability_details(self) -> None:
+    async def test_renders_snapshot_panels_with_review_and_capability_details(
+        self,
+    ) -> None:
         review = ActiveReviewProgress(
             repository="github:acme/widget",
             pr_number=7,
@@ -385,7 +406,9 @@ class TestStatusDashboard:
         async with StatusDashboard(lambda: snapshot).run_test() as pilot:
             assert "PID: 1234" in str(pilot.app.query_one("#daemon-details").render())
             assert "Cycle: 9" in str(pilot.app.query_one("#daemon-details").render())
-            assert "github:acme/widget" in str(pilot.app.query_one("#active-review-summary").render())
+            assert "github:acme/widget" in str(
+                pilot.app.query_one("#active-review-summary").render()
+            )
             assert not pilot.app.query("#allowed-repositories")
             assert not pilot.app.query("#capabilities")
 
@@ -404,14 +427,14 @@ class TestStatusDashboard:
             assert "github:acme/widget" in str(
                 pilot.app.screen.query_one("#allowed-repositories").render()
             )
-            await pilot.press("q")
+            await pilot.press("escape")
 
             await pilot.press("c")
             assert isinstance(pilot.app.screen, CapabilitiesScreen)
             capabilities = str(pilot.app.screen.query_one("#capabilities").render())
             assert "reviewer" in capabilities
             assert "17s" in capabilities
-            await pilot.press("q")
+            await pilot.press("escape")
 
     @pytest.mark.asyncio
     async def test_shows_starting_progress_before_phase_event(self) -> None:
@@ -464,7 +487,7 @@ class TestStatusDashboard:
                 "#action-status",
             ):
                 assert pilot.app.query_one(panel_id).region.width > 0
-            await pilot.press("q")
+            await pilot.press("escape")
 
     @pytest.mark.asyncio
     async def test_opens_command_palette_with_terminal_safe_key(self) -> None:
@@ -480,7 +503,7 @@ class TestStatusDashboard:
             await pilot.pause()
             assert pilot.app.screen.id == "--command-palette"
             await pilot.press("escape")
-            await pilot.press("q")
+            await pilot.press("escape")
 
     @pytest.mark.asyncio
     async def test_opens_command_palette_with_ctrl_o(self) -> None:
@@ -496,4 +519,23 @@ class TestStatusDashboard:
             await pilot.pause()
             assert pilot.app.screen.id == "--command-palette"
             await pilot.press("escape")
-            await pilot.press("q")
+            await pilot.press("escape")
+
+
+@pytest.mark.asyncio
+async def test_emacs_quit_sequence_opens_confirmation_modal() -> None:
+    snapshot = DaemonStatusSnapshot(
+        runtime_status=None,
+        daemon_alive=False,
+        allowed_repositories=(),
+        capabilities=(),
+    )
+
+    async with StatusDashboard(
+        lambda: snapshot,
+        navigation_mode=NavigationMode.EMACS,
+    ).run_test() as pilot:
+        await pilot.press("ctrl+x")
+        await pilot.press("ctrl+c")
+
+        assert isinstance(pilot.app.screen, QuitConfirmationScreen)
