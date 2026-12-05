@@ -7,14 +7,13 @@ import getpass
 import json
 import os
 import tempfile
-from pathlib import Path
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Sequence, cast
+from typing import cast
 
 from dotenv import dotenv_values
-from pr_auto_reviewer.infrastructure.config.app_paths import AppPaths
-from pr_auto_reviewer.presentation.tui.settings_models import RepositoryCredentialStatus
 
+from pr_auto_reviewer.infrastructure.config.app_paths import AppPaths
 from pr_auto_reviewer.infrastructure.config.org_token_overrides import (
     encode_repository_key,
 )
@@ -32,7 +31,7 @@ from pr_auto_reviewer.infrastructure.config.toml_settings_store import (
 from pr_auto_reviewer.infrastructure.persistence.sqlite_persistence import (
     EncryptedSqliteSecretStore,
 )
-
+from pr_auto_reviewer.presentation.tui.settings_models import RepositoryCredentialStatus
 
 ENCRYPTION_KEY_SETTING_NAME = "PR_AUTO_REVIEWER_ENCRYPTION_KEY"
 
@@ -203,7 +202,7 @@ class SettingsCli:
         """Return registered repositories and non-secret credential sources."""
         try:
             secret_names = set(self._secrets().names())
-        except Exception as error:
+        except (OSError, RuntimeError, TypeError, ValueError) as error:
             return tuple(
                 RepositoryCredentialStatus(
                     repository,
