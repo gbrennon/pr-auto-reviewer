@@ -1,4 +1,6 @@
-from pr_auto_reviewer.application.services.review_result_enricher import ReviewResultEnricher
+from pr_auto_reviewer.application.services.review_result_enricher import (
+    ReviewResultEnricher,
+)
 from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.value_objects.code_review import CodeReview
 from pr_auto_reviewer.domain.value_objects.commit_sha import CommitSha
