@@ -4,10 +4,10 @@ from .finding_identity import FindingIdentity
 from .finding_merge_policy import FindingMergePolicy
 from .issue_command_parser import IssueCommandParser
 from .repository_allow_list import RepositoryAllowList
-from .review_history_policy import ReviewHistoryPolicy
 from .review_finding_factory import ReviewFindingFactory
 from .review_finding_parser import ReviewFindingParser
 from .review_finding_sufficiency_policy import ReviewFindingSufficiencyPolicy
+from .review_history_policy import ReviewHistoryPolicy
 
 __all__ = [
     "BlockingReviewPolicy",
@@ -16,8 +16,8 @@ __all__ = [
     "FindingMergePolicy",
     "IssueCommandParser",
     "RepositoryAllowList",
-    "ReviewHistoryPolicy",
     "ReviewFindingFactory",
     "ReviewFindingParser",
     "ReviewFindingSufficiencyPolicy",
+    "ReviewHistoryPolicy",
 ]
