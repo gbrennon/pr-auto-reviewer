@@ -35,7 +35,7 @@ class CodeReviewCodec:
     def deserialize(self, raw: dict) -> CodeReview:
         try:
             if not isinstance(raw, dict):
-                raise ValueError("review payload must be an object")
+                raise TypeError("review payload must be an object")
             verdict = self._resolve_verdict(raw["verdict"])
             reason = self._required_text(raw, "reason")
             summary = self._required_text(raw, "summary")
@@ -81,5 +81,5 @@ class CodeReviewCodec:
     ) -> list[ReviewFinding]:
         collection = raw[field]
         if not isinstance(collection, list):
-            raise ValueError(f"{field} must be a list")
+            raise TypeError(f"{field} must be a list")
         return [self._finding_codec.deserialize(item) for item in collection]
