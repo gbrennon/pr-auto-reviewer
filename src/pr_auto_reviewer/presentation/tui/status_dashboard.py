@@ -12,18 +12,19 @@ from pr_auto_reviewer.application.dtos.responses.daemon_status_snapshot import (
     DaemonStatusSnapshot,
 )
 from pr_auto_reviewer.domain.value_objects.daemon_state import DaemonState
+from pr_auto_reviewer.presentation.tui.active_review_display import ActiveReviewDisplay
+from pr_auto_reviewer.presentation.tui.active_review_screen import ActiveReviewScreen
+from pr_auto_reviewer.presentation.tui.capabilities_screen import CapabilitiesScreen
+from pr_auto_reviewer.presentation.tui.log_screen import LogScreen
 from pr_auto_reviewer.presentation.tui.navigation import (
     NavigationInput,
     NavigationMode,
     NavigationScreen,
 )
+from pr_auto_reviewer.presentation.tui.repositories_screen import RepositoriesScreen
 from pr_auto_reviewer.presentation.tui.settings_screen import SettingsScreen
 from pr_auto_reviewer.presentation.tui.settings_services_port import SettingsServicesPort
-from pr_auto_reviewer.presentation.tui.status_screens import (
-    ActiveReviewScreen,
-    CapabilitiesScreen,
-    RepositoriesScreen,
-)
+from pr_auto_reviewer.presentation.tui.status_error_formatter import StatusErrorFormatter
 
 
 class StatusDashboard(App[None]):
@@ -46,6 +47,7 @@ class StatusDashboard(App[None]):
         ("i", "show_review", "Active review"),
         ("g", "show_repositories", "Repositories"),
         ("c", "show_capabilities", "Capabilities"),
+        ("l", "show_logs", "Logs"),
         ("e", "toggle_settings", "Settings"),
         ("f1", "command_palette", "Commands"),
         ("ctrl+o", "command_palette", "Commands"),
@@ -57,14 +59,18 @@ class StatusDashboard(App[None]):
         status_provider: Callable[[], DaemonStatusSnapshot],
         settings: SettingsServicesPort | None = None,
         navigation_mode: NavigationMode = NavigationMode.ARROWS,
+        log_provider: Callable[[], str] | None = None,
     ) -> None:
         super().__init__()
         self._status_provider = status_provider
         self._settings = settings
+        self._log_provider = log_provider
         self._sort_key = self._SORT_KEYS[0]
         self._snapshot: DaemonStatusSnapshot | None = None
         self._paused = False
         self._navigation_mode = navigation_mode
+        self._active_review_display = ActiveReviewDisplay()
+        self._error_formatter = StatusErrorFormatter()
 
     def set_navigation_mode(self, mode: NavigationMode) -> None:
         """Apply the active navigation mode to the dashboard and open screens."""
@@ -111,7 +117,10 @@ class StatusDashboard(App[None]):
                 yield Static("No active review", id="active-review-summary")
             with Vertical(classes="panel"):
                 yield Label("Navigation", classes="panel-title")
-                yield Static("i Active review   g Repositories   c Capabilities", id="screen-help")
+                yield Static(
+                    "i Active review   g Repositories   c Capabilities   l Logs",
+                    id="screen-help",
+                )
             with Vertical(classes="panel"):
                 yield Label("Refresh status", classes="panel-title")
                 yield Static("Live refresh enabled", id="action-status")
@@ -160,11 +169,24 @@ class StatusDashboard(App[None]):
 
     def action_show_repositories(self) -> None:
         """Open the allowed-repositories screen."""
-        self.push_screen(RepositoriesScreen(self._status_provider, self._navigation_mode))
+        self.push_screen(
+            RepositoriesScreen(
+                self._status_provider,
+                self._settings,
+                self._navigation_mode,
+            )
+        )
 
     def action_show_capabilities(self) -> None:
         """Open the API-capabilities screen."""
         self.push_screen(CapabilitiesScreen(self._status_provider, self._navigation_mode))
+
+    def action_show_logs(self) -> None:
+        """Open the recent service log screen."""
+        if self._log_provider is None:
+            self.query_one("#action-status", Static).update("Logs unavailable")
+            return
+        self.push_screen(LogScreen(self._log_provider, self._navigation_mode))
 
     def refresh_status(self, force: bool = False) -> None:
         """Refresh dashboard rows from the application snapshot."""
@@ -175,17 +197,22 @@ class StatusDashboard(App[None]):
         except Exception as error:
             self._snapshot = None
             self.query_one("#state", Static).update("ERROR")
-            self.query_one("#error", Static).update(f"Error: {error}")
+            self.query_one("#error", Static).update(
+                self._error_formatter.format(str(error))
+            )
             self._update_refresh_time()
             return
         self._snapshot = snapshot
         self.query_one("#state", Static).update(self._state_text(snapshot))
         self._render_daemon_details(snapshot)
         self._render_active_review(snapshot)
-        self.query_one("#error", Static).update(
+        error = (
             snapshot.runtime_status.last_error
             if snapshot.runtime_status and snapshot.runtime_status.last_error
-            else "None"
+            else ""
+        )
+        self.query_one("#error", Static).update(
+            self._error_formatter.format(error) if error else "None"
         )
         self._update_refresh_time()
 
@@ -221,10 +248,8 @@ class StatusDashboard(App[None]):
         if review is None:
             self.query_one("#active-review-summary", Static).update("No active review")
             return
-        phase = review.phase_name or "starting"
         self.query_one("#active-review-summary", Static).update(
-            f"Active: {review.repository} · PR #{review.pr_number} · "
-            f"{phase} · turn {review.current_turn}/{review.max_turns}"
+            self._active_review_display.summary(review)
         )
 
 
