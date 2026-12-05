@@ -442,7 +442,7 @@ class ReviewResponseParser:
         """Return a six-character lowercase hexadecimal suggestion ID."""
         return _uuid.uuid4().hex[:6]
 
-    def _first_group(self, pattern: "re.Pattern[str]", text: str) -> str:
+    def _first_group(self, pattern: re.Pattern[str], text: str) -> str:
         """Return the first capture group of *pattern* in *text*, else ``""``."""
         match = pattern.search(text)
         return match.group(1).strip() if match else ""
