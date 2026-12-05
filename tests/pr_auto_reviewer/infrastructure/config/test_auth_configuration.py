@@ -3,8 +3,8 @@
 import pytest
 
 from pr_auto_reviewer.infrastructure.config.auth_configuration import (
-    AuthConfiguration,
     AuthConfigParser,
+    AuthConfiguration,
 )
 
 
