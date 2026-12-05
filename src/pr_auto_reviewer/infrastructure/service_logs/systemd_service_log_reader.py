@@ -15,21 +15,25 @@ class SystemdServiceLogReader(ServiceLogReaderPort):
 
     def read(self, limit: int = 200) -> str:
         """Return recent journal entries or raise a descriptive runtime error."""
-        result = subprocess.run(
-            [
-                "journalctl",
-                "--user",
-                "-u",
-                self._service_name,
-                "--no-pager",
-                "-n",
-                str(limit),
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        try:
+            result = subprocess.run(
+                [
+                    "journalctl",
+                    "--user",
+                    "-u",
+                    self._service_name,
+                    "--no-pager",
+                    "-n",
+                    str(limit),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        except OSError as error:
+            raise RuntimeError(f"Failed to read service logs: {error}") from error
         if result.returncode != 0:
             detail = (result.stderr or result.stdout).strip()
-            raise RuntimeError(detail or "journalctl returned a non-zero status")
+            detail = detail or f"journalctl failed with exit code {result.returncode}"
+            raise RuntimeError(f"Failed to read service logs: {detail}")
         return result.stdout
