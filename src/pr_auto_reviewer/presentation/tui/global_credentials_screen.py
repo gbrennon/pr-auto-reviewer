@@ -1,9 +1,6 @@
 from __future__ import annotations
 
-from typing import ClassVar
-
 from textual.app import ComposeResult
-from textual.binding import Binding
 from textual.widgets import Button, Input, Select, Static
 
 from pr_auto_reviewer.presentation.tui.global_credential_port import (
@@ -27,12 +24,11 @@ class GlobalCredentialsScreen(NavigationScreen):
     #help, #status, #error { margin: 1; }
     #error { color: $error; }
     """
-    BINDINGS: ClassVar[list[Binding]] = [
-        Binding("q", "back", "Back", priority=True),
-        Binding("escape", "back", "Back", priority=True),
-    ]
+    BINDINGS = []
 
-    def __init__(self, settings: GlobalCredentialPort, navigation_mode: NavigationMode) -> None:
+    def __init__(
+        self, settings: GlobalCredentialPort, navigation_mode: NavigationMode
+    ) -> None:
         super().__init__(navigation_mode)
         self._settings = settings
 
@@ -80,5 +76,5 @@ class GlobalCredentialsScreen(NavigationScreen):
                 f"Global {platform} {role} credential {action}"
             )
             self.query_one("#error", Static).update("")
-        except (OSError, RuntimeError, TypeError, ValueError) as error:
+        except Exception as error:
             self.query_one("#error", Static).update(f"Credential error: {error}")
