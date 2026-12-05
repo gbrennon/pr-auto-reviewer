@@ -11,7 +11,11 @@ from pr_auto_reviewer.presentation.tui.general_settings_screen import GeneralSet
 from pr_auto_reviewer.presentation.tui.global_credentials_screen import (
     GlobalCredentialsScreen,
 )
-from pr_auto_reviewer.presentation.tui.navigation import NavigationInput, NavigationMode
+from pr_auto_reviewer.presentation.tui.navigation import (
+    NavigationButton,
+    NavigationInput,
+    NavigationMode,
+)
 from pr_auto_reviewer.presentation.tui.repository_credentials_screen import (
     RepositoryCredentialsScreen,
 )
@@ -46,6 +50,10 @@ class TestSettingsScreen:
             await pilot.press("e")
             screen = pilot.app.screen
             assert isinstance(screen, SettingsScreen)
+            assert all(
+                isinstance(button, NavigationButton)
+                for button in screen.query(Button)
+            )
             assert [
                 button.id for button in screen.query(Button)
             ] == [
