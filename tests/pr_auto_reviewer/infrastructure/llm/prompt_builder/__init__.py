@@ -7,10 +7,6 @@ from ._helpers import (
     PullRequestDiff,
     PullRequestId,
     RepositoryContext,
-    _annotate_diff,
-    _trim_diff,
-    _trim_file_contents,
-    _trim_repo_structure,
     pytest,
 )
 from .test_annotate_diff import TestAnnotateDiff
