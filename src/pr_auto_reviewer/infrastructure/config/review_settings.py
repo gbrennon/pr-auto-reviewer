@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from pr_auto_reviewer.infrastructure.config.advisor_granularity import AdvisorGranularity
+from pr_auto_reviewer.infrastructure.config.advisor_granularity import (
+    AdvisorGranularity,
+)
 
 
 @dataclass(frozen=True)
