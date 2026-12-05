@@ -191,7 +191,9 @@ class TestCliRunnerE2E:
 
 
         # Parse the PR diff using the actual parser to get real ReviewFindings
-        from pr_auto_reviewer.domain.services.review_finding_parser import ReviewFindingParser
+        from pr_auto_reviewer.domain.services.review_finding_parser import (
+            ReviewFindingParser,
+        )
         parser = ReviewFindingParser()
         # Use a review body format that the parser can handle,
         # not the git diff format (the pr18_diff fixture is git diff).
