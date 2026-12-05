@@ -5,15 +5,24 @@ from textual.binding import Binding
 from textual.widgets import Button, Input, Select, Static
 
 from pr_auto_reviewer.presentation.tui.navigation import (
+    NavigationButton,
     NavigationInput,
     NavigationMode,
     NavigationScreen,
     NavigationSelect,
 )
-from pr_auto_reviewer.presentation.tui.repository_credential_port import RepositoryCredentialPort
-from pr_auto_reviewer.presentation.tui.repository_management_port import RepositoryManagementPort
-from pr_auto_reviewer.presentation.tui.repository_credentials_screen import RepositoryCredentialsScreen
-from pr_auto_reviewer.presentation.tui.repository_removal_screen import RepositoryRemovalScreen
+from pr_auto_reviewer.presentation.tui.repository_credential_port import (
+    RepositoryCredentialPort,
+)
+from pr_auto_reviewer.presentation.tui.repository_credentials_screen import (
+    RepositoryCredentialsScreen,
+)
+from pr_auto_reviewer.presentation.tui.repository_management_port import (
+    RepositoryManagementPort,
+)
+from pr_auto_reviewer.presentation.tui.repository_removal_screen import (
+    RepositoryRemovalScreen,
+)
 
 
 class RepositoryManagementScreen(NavigationScreen):
@@ -54,10 +63,24 @@ class RepositoryManagementScreen(NavigationScreen):
         )
         yield Static("Repository owner/name", classes="field-label")
         yield NavigationInput(placeholder="owner/repository", id="repository", mode=self._navigation_mode)
-        yield Button("Register repository", id="register", variant="primary")
-        yield Button("Remove repository", id="remove", variant="error")
-        yield Button("Edit repository credentials", id="edit-credentials")
-        yield Button("Back", id="back")
+        yield NavigationButton(
+            "Register repository",
+            id="register",
+            variant="primary",
+            mode=self._navigation_mode,
+        )
+        yield NavigationButton(
+            "Remove repository",
+            id="remove",
+            variant="error",
+            mode=self._navigation_mode,
+        )
+        yield NavigationButton(
+            "Edit repository credentials",
+            id="edit-credentials",
+            mode=self._navigation_mode,
+        )
+        yield NavigationButton("Back", id="back", mode=self._navigation_mode)
         yield Static("", id="status")
         yield Static("", id="error")
 
