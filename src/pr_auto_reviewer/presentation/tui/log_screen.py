@@ -12,7 +12,9 @@ from pr_auto_reviewer.presentation.tui.navigation import (
     NavigationMode,
     NavigationScreen,
 )
-from pr_auto_reviewer.presentation.tui.status_error_formatter import StatusErrorFormatter
+from pr_auto_reviewer.presentation.tui.status_error_formatter import (
+    StatusErrorFormatter,
+)
 from pr_auto_reviewer.presentation.tui.theme import TuiTheme
 
 
@@ -27,8 +29,6 @@ class LogScreen(NavigationScreen):
     """
     BINDINGS: ClassVar[list[Binding]] = [
         Binding("r", "refresh_logs", "Refresh", priority=True),
-        Binding("q", "back", "Back", priority=True),
-        Binding("escape", "back", "Back", priority=True),
     ]
 
     def __init__(
