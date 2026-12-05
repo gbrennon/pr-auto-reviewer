@@ -5,8 +5,6 @@ from pr_auto_reviewer.domain.value_objects.review_interaction_context import (
 )
 
 
-
-
 class TestReviewInteractionContext:
     def test_defaults_are_empty(self) -> None:
         assert ReviewInteractionContext() == ReviewInteractionContext("", "")
