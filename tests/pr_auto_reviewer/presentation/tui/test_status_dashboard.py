@@ -28,11 +28,9 @@ from pr_auto_reviewer.presentation.tui.general_settings_screen import GeneralSet
 from pr_auto_reviewer.presentation.tui.navigation import NavigationMode
 from pr_auto_reviewer.presentation.tui.settings_models import RepositoryCredentialStatus
 from pr_auto_reviewer.presentation.tui.status_dashboard import StatusDashboard
-from pr_auto_reviewer.presentation.tui.status_screens import (
-    ActiveReviewScreen,
-    CapabilitiesScreen,
-    RepositoriesScreen,
-)
+from pr_auto_reviewer.presentation.tui.active_review_screen import ActiveReviewScreen
+from pr_auto_reviewer.presentation.tui.capabilities_screen import CapabilitiesScreen
+from pr_auto_reviewer.presentation.tui.repositories_screen import RepositoriesScreen
 
 
 class FocusNavigationScreen(Screen[None]):
@@ -441,9 +439,10 @@ class TestStatusDashboard:
         async with StatusDashboard(lambda: snapshot).run_test() as pilot:
             await pilot.press("i")
             active_review = str(pilot.app.screen.query_one("#active-review").render())
-            assert "Phase: starting (starting)" in active_review
-            assert "Agent: starting" in active_review
-            assert "Turn: starting" in active_review
+            assert "Phase: Initializing" in active_review
+            assert "Agent: Not assigned" in active_review
+            assert "Turn: Not started" in active_review
+            assert "starting" not in active_review
 
     @pytest.mark.asyncio
     async def test_dashboard_panels_render_at_constrained_size(self) -> None:
