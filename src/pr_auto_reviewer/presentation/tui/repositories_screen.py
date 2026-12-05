@@ -3,7 +3,6 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from textual.app import ComposeResult
-from textual.containers import Horizontal
 from textual.widgets import Button, Input, Static
 
 from pr_auto_reviewer.application.dtos.responses.daemon_status_snapshot import (
@@ -13,7 +12,6 @@ from pr_auto_reviewer.presentation.tui.navigation import (
     NavigationButton,
     NavigationInput,
     NavigationMode,
-    NavigationScroll,
 )
 from pr_auto_reviewer.presentation.tui.repository_management_screen import (
     RepositoryManagementScreen,
@@ -39,31 +37,30 @@ class RepositoriesScreen(SnapshotDetailScreen):
         self._settings = settings
 
     def compose(self) -> ComposeResult:
-        with NavigationScroll(id="repositories-content", mode=self._navigation_mode):
-            yield Static("Repositories", classes="detail-title")
-            yield NavigationInput(
-                placeholder="Filter repositories...",
-                id="repository-filter",
+        yield Static("Repositories", classes="detail-title")
+        yield NavigationInput(
+            placeholder="Filter repositories...",
+            id="repository-filter",
+            mode=self._navigation_mode,
+        )
+        yield Static(
+            "No allowed repositories",
+            id="allowed-repositories",
+            classes="detail-panel",
+        )
+        yield Static(
+            "No registered credentials",
+            id="registered-repositories",
+            classes="detail-panel",
+        )
+        if self._settings is not None:
+            yield NavigationButton(
+                "Manage repositories",
+                id="manage-repositories",
                 mode=self._navigation_mode,
             )
-            yield Static(
-                "No allowed repositories",
-                id="allowed-repositories",
-                classes="detail-panel",
-            )
-            yield Static(
-                "No registered credentials",
-                id="registered-repositories",
-                classes="detail-panel",
-            )
-            if self._settings is not None:
-                with Horizontal(classes="screen-actions"):
-                    yield NavigationButton(
-                        "Manage repositories",
-                        id="manage-repositories",
-                        mode=self._navigation_mode,
-                    )
-            yield Static("", id="error")
+        yield Static("", id="error")
+
     def on_input_changed(self, event: Input.Changed) -> None:
         if event.input.id == "repository-filter":
             self._render_snapshot(self._status_provider())
