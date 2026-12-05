@@ -56,7 +56,11 @@ class JsonFilePullRequestRepository(PullRequestRepositoryPort):
         return self._deserialize_and_repair(pr_id, raw)
 
     def _deserialize_and_repair(
-        self, pr_id: PullRequestId, raw: dict
+        self,
+        pr_id: PullRequestId,
+        raw: dict,
+        *,
+        persist_repair: bool = True,
     ) -> PullRequest:
         needs_repair = self._needs_finding_id_repair(raw)
         loaded = self._deserialize(pr_id, raw, allow_empty_ids=needs_repair)
@@ -70,7 +74,8 @@ class JsonFilePullRequestRepository(PullRequestRepositoryPort):
                 for review in loaded.reviews
             ),
         )
-        self.save(repaired)
+        if persist_repair:
+            self.save(repaired)
         return repaired
 
     def _needs_finding_id_repair(self, raw: dict) -> bool:
