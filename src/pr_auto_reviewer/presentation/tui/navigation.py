@@ -3,6 +3,7 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Protocol, cast
 
+from textual.containers import VerticalScroll
 from textual.events import Key
 from textual.screen import Screen
 from textual.widgets import Button, Input, Select
@@ -180,6 +181,112 @@ class NavigationSelect(Select):
         await super()._on_key(event)
 
 
+class NavigationScroll(VerticalScroll):
+    """Focusable scroll container with mode-specific navigation keys."""
+
+    can_focus = True
+
+    def __init__(
+        self,
+        *args: object,
+        mode: NavigationMode = NavigationMode.ARROWS,
+        **kwargs: object,
+    ) -> None:
+        super().__init__(*args, **kwargs)
+        self._navigation_mode = mode
+        self._navigation_active = False
+
+    @property
+    def navigation_mode(self) -> NavigationMode:
+        """Return the active keyboard navigation mode."""
+        return self._navigation_mode
+
+    @property
+    def is_navigation_active(self) -> bool:
+        """Return whether this scroll target has been entered."""
+        return self._navigation_active
+
+    def set_navigation_mode(self, mode: NavigationMode) -> None:
+        """Change the keyboard navigation mode and leave scroll mode."""
+        self._navigation_mode = mode
+        self._navigation_active = False
+
+    def _is_exit_key(self, key: str) -> bool:
+        return key == "escape" or (
+            self._navigation_mode is NavigationMode.VIM and key == "backspace"
+        ) or (
+            self._navigation_mode is NavigationMode.EMACS and key == "ctrl+g"
+        )
+    async def _on_key(self, event: Key) -> None:
+        if self.app.focused is not self:
+            await super()._on_key(event)
+            return
+        if event.key == "enter":
+            self._navigation_active = True
+            NavigationInput._consume(event)
+            return
+        if self._navigation_active:
+            if self._is_exit_key(event.key):
+                self._navigation_active = False
+                NavigationInput._consume(event)
+                return
+            if self._navigation_mode is NavigationMode.VIM:
+                if event.key == "j":
+                    self.scroll_down(
+                        animate=False,
+                        immediate=True,
+                        force=True,
+                    )
+                    NavigationInput._consume(event)
+                    return
+                if event.key == "k":
+                    self.scroll_up(
+                        animate=False,
+                        immediate=True,
+                        force=True,
+                    )
+                    NavigationInput._consume(event)
+                    return
+            if self._navigation_mode is NavigationMode.EMACS:
+                if event.key == "ctrl+n":
+                    self.scroll_down(
+                        animate=False,
+                        immediate=True,
+                        force=True,
+                    )
+                    NavigationInput._consume(event)
+                    return
+                if event.key == "ctrl+p":
+                    self.scroll_up(
+                        animate=False,
+                        immediate=True,
+                        force=True,
+                    )
+                    NavigationInput._consume(event)
+                    return
+            await super()._on_key(event)
+            return
+        if self._navigation_mode is NavigationMode.VIM:
+            if event.key == "j":
+                self.screen.focus_next()
+                NavigationInput._consume(event)
+                return
+            if event.key == "k":
+                self.screen.focus_previous()
+                NavigationInput._consume(event)
+                return
+        if self._navigation_mode is NavigationMode.EMACS:
+            if event.key == "ctrl+n":
+                self.screen.focus_next()
+                NavigationInput._consume(event)
+                return
+            if event.key == "ctrl+p":
+                self.screen.focus_previous()
+                NavigationInput._consume(event)
+                return
+        await super()._on_key(event)
+
+
 class NavigationButton(Button):
     """Button that participates in Vim and Emacs focus navigation."""
 
@@ -220,6 +327,21 @@ class NavigationButton(Button):
 
 class NavigationScreen(Screen[None]):
     """Screen base that updates every navigation-aware control as a group."""
+    DEFAULT_CSS = """
+    .screen-actions {
+        layout: horizontal;
+        width: 100%;
+        height: auto;
+    }
+    .screen-actions > Button {
+        width: 1fr;
+        min-width: 0;
+    }
+    NavigationScroll {
+        height: 1fr;
+        overflow-y: auto;
+    }
+    """
 
     def __init__(self, navigation_mode: NavigationMode = NavigationMode.ARROWS) -> None:
         super().__init__()
@@ -230,7 +352,8 @@ class NavigationScreen(Screen[None]):
         self._navigation_mode = mode
         for widget in self.query("*"):
             if isinstance(
-                widget, (NavigationInput, NavigationSelect, NavigationButton)
+                widget,
+                (NavigationInput, NavigationSelect, NavigationButton, NavigationScroll),
             ):
                 widget.set_navigation_mode(mode)
 
