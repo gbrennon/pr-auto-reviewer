@@ -5,9 +5,11 @@ from __future__ import annotations
 from pathlib import Path
 
 from pr_auto_reviewer.domain.value_objects.clone_protocol import CloneProtocol
-from pr_auto_reviewer.infrastructure.config.repository_settings import RepositorySettings
 from pr_auto_reviewer.infrastructure.config.repository_entries_parser import (
     RepositoryEntriesParser,
+)
+from pr_auto_reviewer.infrastructure.config.repository_settings import (
+    RepositorySettings,
 )
 
 
