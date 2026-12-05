@@ -7,18 +7,23 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.widgets import Button, Static
 
-from pr_auto_reviewer.presentation.tui.navigation import NavigationMode, NavigationScreen
+from pr_auto_reviewer.presentation.tui.navigation import (
+    NavigationButton,
+    NavigationMode,
+    NavigationScreen,
+)
 from pr_auto_reviewer.presentation.tui.status_error_formatter import StatusErrorFormatter
+from pr_auto_reviewer.presentation.tui.theme import TuiTheme
 
 
 class LogScreen(NavigationScreen):
-    """Show recent service logs with an explicit refresh action."""
+    """Show recent service logs with explicit keyboard actions."""
 
     CSS = """
     Screen { layout: vertical; overflow-y: auto; }
     #logs-title { margin: 1; text-style: bold; }
-    #logs { border: round $accent; margin: 1; padding: 1; height: auto; min-height: 8; }
-    #error { color: $error; margin: 1; }
+    #logs { margin: 1; padding: 1; height: auto; min-height: 8; }
+    #error { margin: 1; }
     """
     BINDINGS: ClassVar[list[Binding]] = [
         Binding("r", "refresh_logs", "Refresh", priority=True),
@@ -30,18 +35,32 @@ class LogScreen(NavigationScreen):
         self,
         log_provider: Callable[[], str],
         navigation_mode: NavigationMode = NavigationMode.ARROWS,
+        theme: TuiTheme | None = None,
     ) -> None:
         super().__init__(navigation_mode)
         self._log_provider = log_provider
+        self._theme = theme or TuiTheme()
         self._error_formatter = StatusErrorFormatter()
 
     def compose(self) -> ComposeResult:
         yield Static("Service logs", id="logs-title")
-        yield Button("Refresh logs", id="refresh-logs")
+        yield NavigationButton(
+            "Refresh logs",
+            id="refresh-logs",
+            mode=self._navigation_mode,
+        )
+        yield NavigationButton("Back", id="back", mode=self._navigation_mode)
         yield Static("No logs loaded", id="logs")
         yield Static("", id="error")
 
     def on_mount(self) -> None:
+        """Apply theme tokens and load the initial log content."""
+        self.styles.background = self._theme.screen
+        self.query_one("#logs-title", Static).styles.color = self._theme.text
+        self.query_one("#logs", Static).styles.color = self._theme.text
+        self.query_one("#logs", Static).styles.background = self._theme.panel
+        self.query_one("#logs", Static).styles.border = ("round", self._theme.border)
+        self.query_one("#error", Static).styles.color = self._theme.error
         self._refresh_logs()
 
     def action_back(self) -> None:
@@ -53,9 +72,11 @@ class LogScreen(NavigationScreen):
         self._refresh_logs()
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
-        """Refresh logs when the button is selected."""
+        """Refresh logs or leave when a visible action is selected."""
         if event.button.id == "refresh-logs":
             self._refresh_logs()
+        elif event.button.id == "back":
+            self.action_back()
 
     def _refresh_logs(self) -> None:
         """Read and render the latest service logs."""
