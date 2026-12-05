@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import ClassVar
 
 from textual.app import ComposeResult
-from textual.binding import Binding
+from textual.binding import BindingType
 from textual.widgets import Button, Select, Static
 
 from pr_auto_reviewer.presentation.tui.navigation import (
@@ -26,10 +26,7 @@ class RepositoryRemovalScreen(NavigationScreen):
     #help, #status, #error { margin: 1; }
     #error { color: $error; }
     """
-    BINDINGS: ClassVar[list[Binding]] = [
-        Binding("q", "back", "Back", priority=True),
-        Binding("escape", "back", "Back", priority=True),
-    ]
+    BINDINGS: ClassVar[list[BindingType]] = []
 
     def __init__(
         self,

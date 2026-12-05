@@ -53,12 +53,9 @@ class TestSettingsScreen:
             screen = pilot.app.screen
             assert isinstance(screen, SettingsScreen)
             assert all(
-                isinstance(button, NavigationButton)
-                for button in screen.query(Button)
+                isinstance(button, NavigationButton) for button in screen.query(Button)
             )
-            assert [
-                button.id for button in screen.query(Button)
-            ] == [
+            assert [button.id for button in screen.query(Button)] == [
                 "general-settings",
                 "global-credentials",
                 "repository-credentials",
@@ -89,7 +86,9 @@ class TestSettingsScreen:
             secret_error="PR_AUTO_REVIEWER_ENCRYPTION_KEY is required",
         )
 
-        async with StatusDashboard(lambda: snapshot, settings=settings).run_test() as pilot:
+        async with StatusDashboard(
+            lambda: snapshot, settings=settings
+        ).run_test() as pilot:
             await pilot.press("e")
             await pilot.click("#general-settings")
             screen = pilot.app.screen
@@ -101,14 +100,18 @@ class TestSettingsScreen:
             key_select.value = "PR_AUTO_REVIEWER_ENCRYPTION_KEY"
             await pilot.pause()
             assert value_input.value == ""
-            assert "Secret storage unavailable: PR_AUTO_REVIEWER_ENCRYPTION_KEY is required" in str(
-                screen.query_one("#settings-list").render()
+            assert (
+                "Secret storage unavailable: PR_AUTO_REVIEWER_ENCRYPTION_KEY is required"
+                in str(screen.query_one("#settings-list").render())
             )
             value_input.value = "replacement-key"
             save = screen.query_one("#save-setting", Button)
             save.focus()
             await pilot.press("enter")
-            assert ("PR_AUTO_REVIEWER_ENCRYPTION_KEY", "replacement-key") in settings.writes
+            assert (
+                "PR_AUTO_REVIEWER_ENCRYPTION_KEY",
+                "replacement-key",
+            ) in settings.writes
             assert "replacement-key" not in str(screen.render())
 
     @pytest.mark.asyncio
@@ -121,7 +124,9 @@ class TestSettingsScreen:
         )
         settings = FakeSettings()
 
-        async with StatusDashboard(lambda: snapshot, settings=settings).run_test() as pilot:
+        async with StatusDashboard(
+            lambda: snapshot, settings=settings
+        ).run_test() as pilot:
             await pilot.press("e")
             await pilot.click("#global-credentials")
             screen = pilot.app.screen
@@ -130,11 +135,15 @@ class TestSettingsScreen:
             save = screen.query_one("#save", Button)
             save.focus()
             await pilot.press("enter")
-            assert settings.global_credentials == [("github", "manager", "global-secret")]
+            assert settings.global_credentials == [
+                ("github", "manager", "global-secret")
+            ]
             assert "global-secret" not in str(screen.render())
 
     @pytest.mark.asyncio
-    async def test_global_credentials_reports_missing_encryption_configuration(self) -> None:
+    async def test_global_credentials_reports_missing_encryption_configuration(
+        self,
+    ) -> None:
         snapshot = DaemonStatusSnapshot(
             runtime_status=None,
             daemon_alive=False,
@@ -144,7 +153,9 @@ class TestSettingsScreen:
         settings = FakeSettings()
         settings.global_error = "PR_AUTO_REVIEWER_ENCRYPTION_KEY is required"
 
-        async with StatusDashboard(lambda: snapshot, settings=settings).run_test() as pilot:
+        async with StatusDashboard(
+            lambda: snapshot, settings=settings
+        ).run_test() as pilot:
             await pilot.press("e")
             await pilot.click("#global-credentials")
             screen = pilot.app.screen
@@ -157,7 +168,9 @@ class TestSettingsScreen:
             assert "ENCRYPTION_KEY is required" in str(error)
 
     @pytest.mark.asyncio
-    async def test_repository_credentials_keep_roles_independently_optional(self) -> None:
+    async def test_repository_credentials_keep_roles_independently_optional(
+        self,
+    ) -> None:
         snapshot = DaemonStatusSnapshot(
             runtime_status=None,
             daemon_alive=False,
@@ -166,7 +179,9 @@ class TestSettingsScreen:
         )
         settings = FakeSettings()
 
-        async with StatusDashboard(lambda: snapshot, settings=settings).run_test() as pilot:
+        async with StatusDashboard(
+            lambda: snapshot, settings=settings
+        ).run_test() as pilot:
             await pilot.press("e")
             await pilot.click("#repository-credentials")
             screen = pilot.app.screen
@@ -180,7 +195,6 @@ class TestSettingsScreen:
                 ("github:acme/widget", "manager-secret", "")
             ]
             assert "manager-secret" not in str(screen.render())
-
 
     @pytest.mark.asyncio
     async def test_repository_management_shows_credential_error_details(self) -> None:
@@ -201,7 +215,9 @@ class TestSettingsScreen:
             ),
         )
 
-        async with StatusDashboard(lambda: snapshot, settings=settings).run_test() as pilot:
+        async with StatusDashboard(
+            lambda: snapshot, settings=settings
+        ).run_test() as pilot:
             await pilot.press("g")
             await pilot.click("#manage-repositories")
             screen = pilot.app.screen
@@ -221,9 +237,13 @@ class TestSettingsScreen:
         settings = FakeSettings()
         settings.repositories = ["forgejo:owner/repo", "github:acme/widget"]
 
-        async with StatusDashboard(lambda: snapshot, settings=settings).run_test() as pilot:
+        async with StatusDashboard(
+            lambda: snapshot, settings=settings
+        ).run_test() as pilot:
             await pilot.press("g")
-            await pilot.click("#manage-repositories")
+            manage = pilot.app.screen.query_one("#manage-repositories", Button)
+            manage.focus(scroll_visible=True)
+            await pilot.press("enter")
             remove = pilot.app.screen.query_one("#remove", Button)
             remove.focus(scroll_visible=True)
             await pilot.press("enter")
@@ -254,7 +274,9 @@ class TestSettingsScreen:
         )
         settings = FakeSettings()
 
-        async with StatusDashboard(lambda: snapshot, settings=settings).run_test() as pilot:
+        async with StatusDashboard(
+            lambda: snapshot, settings=settings
+        ).run_test() as pilot:
             await pilot.press("e")
             await pilot.click("#general-settings")
             general = pilot.app.screen
@@ -267,7 +289,7 @@ class TestSettingsScreen:
             await pilot.pause()
 
             assert setting_value.navigation_mode is NavigationMode.VIM
-            await pilot.press("q")
+            await pilot.press("backspace")
             await pilot.click("#global-credentials")
             global_credentials = pilot.app.screen
             assert isinstance(global_credentials, GlobalCredentialsScreen)
@@ -277,7 +299,9 @@ class TestSettingsScreen:
             )
 
     @pytest.mark.asyncio
-    async def test_vim_navigation_reaches_controls_on_each_settings_screen(self) -> None:
+    async def test_vim_navigation_reaches_controls_on_each_settings_screen(
+        self,
+    ) -> None:
         snapshot = DaemonStatusSnapshot(
             runtime_status=None,
             daemon_alive=False,
@@ -301,7 +325,7 @@ class TestSettingsScreen:
             first.focus()
             await pilot.press("j")
             assert pilot.app.focused is second
-            await pilot.press("q")
+            await pilot.press("backspace")
 
             await pilot.click("#global-credentials")
             global_credentials = pilot.app.screen
@@ -310,7 +334,7 @@ class TestSettingsScreen:
             first.focus()
             await pilot.press("j")
             assert pilot.app.focused is second
-            await pilot.press("q")
+            await pilot.press("backspace")
 
             await pilot.click("#repository-credentials")
             repository_credentials = pilot.app.screen
@@ -319,9 +343,9 @@ class TestSettingsScreen:
             first.focus()
             await pilot.press("j")
             assert pilot.app.focused is second
-            await pilot.press("q")
+            await pilot.press("backspace")
 
-            await pilot.press("q")
+            await pilot.press("backspace")
             await pilot.press("g")
             await pilot.click("#manage-repositories")
             repository_management = pilot.app.screen

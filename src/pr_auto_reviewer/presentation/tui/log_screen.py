@@ -29,8 +29,6 @@ class LogScreen(NavigationScreen):
     """
     BINDINGS: ClassVar[list[Binding]] = [
         Binding("r", "refresh_logs", "Refresh", priority=True),
-        Binding("q", "back", "Back", priority=True),
-        Binding("escape", "back", "Back", priority=True),
     ]
 
     def __init__(

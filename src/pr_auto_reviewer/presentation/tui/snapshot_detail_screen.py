@@ -22,29 +22,26 @@ class SnapshotDetailScreen(NavigationScreen):
     """Base screen that refreshes a daemon snapshot while it is visible."""
 
     CSS = """
-    Screen { layout: vertical; overflow-y: auto; }
+    Screen { layout: vertical; }
     .detail-title { margin: 1; text-style: bold; }
     .detail-panel { border: round $accent; margin: 1; padding: 1; height: auto; }
     #error { color: $error; margin: 1; }
     """
-    BINDINGS: ClassVar[list[Binding]] = [
-        Binding("q", "back", "Back", priority=True),
-        Binding("escape", "back", "Back", priority=True),
-    ]
+    BINDINGS: ClassVar[list[Binding]] = []
 
     def __init__(
         self,
         status_provider: Callable[[], DaemonStatusSnapshot],
         navigation_mode: NavigationMode = NavigationMode.ARROWS,
     ) -> None:
-        super().__init__()
+        super().__init__(navigation_mode)
         self._status_provider = status_provider
         self._navigation_mode = navigation_mode
 
     def set_navigation_mode(self, mode: NavigationMode) -> None:
         """Keep the active mode when this screen is already open."""
+        super().set_navigation_mode(mode)
         self._navigation_mode = mode
-
     def on_mount(self) -> None:
         self.set_interval(1.0, self.refresh_snapshot)
         self.refresh_snapshot()
@@ -65,9 +62,3 @@ class SnapshotDetailScreen(NavigationScreen):
 
     def _render_snapshot(self, snapshot: DaemonStatusSnapshot) -> None:
         raise NotImplementedError
-
-
-
-
-
-

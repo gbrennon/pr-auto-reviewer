@@ -1,10 +1,17 @@
 from __future__ import annotations
 
 from enum import StrEnum
+from typing import Protocol, cast
 
 from textual.events import Key
 from textual.screen import Screen
 from textual.widgets import Button, Input, Select
+
+
+class NavigationEventHandler(Protocol):
+    """Handle global navigation events for nested screens."""
+
+    def on_key(self, event: Key) -> bool: ...
 
 
 class NavigationMode(StrEnum):
@@ -27,7 +34,12 @@ class NavigationMode(StrEnum):
 class NavigationInput(Input):
     """Text input with explicit dashboard navigation semantics."""
 
-    def __init__(self, *args: object, mode: NavigationMode = NavigationMode.ARROWS, **kwargs: object) -> None:
+    def __init__(
+        self,
+        *args: object,
+        mode: NavigationMode = NavigationMode.ARROWS,
+        **kwargs: object,
+    ) -> None:
         super().__init__(*args, **kwargs)
         self._navigation_mode = mode
         self._vim_insert_mode = False
@@ -48,9 +60,12 @@ class NavigationInput(Input):
         self._vim_insert_mode = False
 
     async def _on_key(self, event: Key) -> None:
-        if event.key in {"q", "escape"} and hasattr(self.screen, "action_back"):
-            self.screen.action_back()
-            self._consume(event)
+        if (
+            not self.is_vim_insert_mode
+            and self._is_global_navigation_key(event.key)
+            and isinstance(self.screen, NavigationScreen)
+            and self.screen.handle_global_key(event)
+        ):
             return
         if self._navigation_mode is NavigationMode.ARROWS:
             await super()._on_key(event)
@@ -74,27 +89,47 @@ class NavigationInput(Input):
                 return
             await super()._on_key(event)
             return
-        if event.key == "escape":
-            self._vim_insert_mode = False
-            self._consume(event)
+        if self._vim_insert_mode:
+            if event.key == "escape":
+                self._vim_insert_mode = False
+                self._consume(event)
+                return
+            await super()._on_key(event)
             return
-        if not self._vim_insert_mode:
-            if event.key == "i":
-                self._vim_insert_mode = True
-            elif event.key == "h":
-                self.action_cursor_left()
-            elif event.key == "l":
-                self.action_cursor_right()
-            elif event.key == "j":
-                self.screen.focus_next()
-            elif event.key == "k":
-                self.screen.focus_previous()
+        if event.key == "i":
+            self._vim_insert_mode = True
             self._consume(event)
             return
         if event.key in {"left", "right", "up", "down"}:
             self._consume(event)
             return
-        await super()._on_key(event)
+        if event.key == "h":
+            self.action_cursor_left()
+        elif event.key == "l":
+            self.action_cursor_right()
+        elif event.key == "j":
+            self.screen.focus_next()
+        elif event.key == "k":
+            self.screen.focus_previous()
+        else:
+            self._consume(event)
+            return
+        self._consume(event)
+
+    @staticmethod
+    def _is_global_navigation_key(key: str) -> bool:
+        """Return whether the application owns this normal-mode key."""
+        return key in {
+            "escape",
+            "ctrl+q",
+            "backspace",
+            "q",
+            "?",
+            "question_mark",
+            "ctrl+g",
+            "ctrl+x",
+            "ctrl+c",
+        }
 
     @staticmethod
     def _consume(event: Key) -> None:
@@ -148,7 +183,12 @@ class NavigationSelect(Select):
 class NavigationButton(Button):
     """Button that participates in Vim and Emacs focus navigation."""
 
-    def __init__(self, *args: object, mode: NavigationMode = NavigationMode.ARROWS, **kwargs: object) -> None:
+    def __init__(
+        self,
+        *args: object,
+        mode: NavigationMode = NavigationMode.ARROWS,
+        **kwargs: object,
+    ) -> None:
         super().__init__(*args, **kwargs)
         self._navigation_mode = mode
 
@@ -189,5 +229,12 @@ class NavigationScreen(Screen[None]):
         """Apply a navigation mode to this screen and its child controls."""
         self._navigation_mode = mode
         for widget in self.query("*"):
-            if isinstance(widget, (NavigationInput, NavigationSelect, NavigationButton)):
+            if isinstance(
+                widget, (NavigationInput, NavigationSelect, NavigationButton)
+            ):
                 widget.set_navigation_mode(mode)
+
+    def handle_global_key(self, event: Key) -> bool:
+        """Forward a global key to the owning application."""
+        handler = cast(NavigationEventHandler, self.app)
+        return handler.on_key(event)

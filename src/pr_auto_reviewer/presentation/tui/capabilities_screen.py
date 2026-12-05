@@ -18,7 +18,6 @@ class CapabilitiesScreen(SnapshotDetailScreen):
         yield Static("API capabilities", classes="detail-title")
         yield Static("No API capabilities", id="capabilities", classes="detail-panel")
         yield Static("", id="error")
-
     def _render_snapshot(self, snapshot: DaemonStatusSnapshot) -> None:
         if not snapshot.capabilities:
             self.query_one("#capabilities", Static).update("No API capabilities")

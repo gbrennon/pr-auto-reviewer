@@ -4,7 +4,7 @@ from collections.abc import Callable
 from typing import ClassVar
 
 from textual.app import ComposeResult
-from textual.binding import Binding
+from textual.binding import BindingType
 from textual.widgets import Button, Input, Select, Static
 
 from pr_auto_reviewer.presentation.tui.general_settings_port import GeneralSettingsPort
@@ -27,10 +27,7 @@ class GeneralSettingsScreen(NavigationScreen):
     #action-status, #error { margin: 1; }
     #error { color: $error; }
     """
-    BINDINGS: ClassVar[list[Binding]] = [
-        Binding("q", "back", "Back", priority=True),
-        Binding("escape", "back", "Back", priority=True),
-    ]
+    BINDINGS: ClassVar[list[BindingType]] = []
 
     def __init__(
         self,
@@ -55,7 +52,9 @@ class GeneralSettingsScreen(NavigationScreen):
         yield Static("Setting", classes="field-label")
         yield NavigationSelect([], id="setting-key")
         yield Static("Value (write-only for secrets)", classes="field-label")
-        yield NavigationInput(id="setting-value", password=True, mode=self._navigation_mode)
+        yield NavigationInput(
+            id="setting-value", password=True, mode=self._navigation_mode
+        )
         yield Button("Save setting", id="save-setting", variant="primary")
         yield Button("Remove setting", id="unset-setting", variant="error")
         yield Button("Back", id="back")
