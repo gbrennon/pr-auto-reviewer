@@ -12,10 +12,10 @@ from pr_auto_reviewer.application.services.multi_phase_review_orchestrator_servi
     MultiPhaseReviewDependencies,
     MultiPhaseReviewOrchestratorService,
 )
-from pr_auto_reviewer.infrastructure.dto_mappers import RunMultiPhaseReviewDtoMapper
 from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.value_objects.code_review import CodeReview
 from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
+from pr_auto_reviewer.infrastructure.dto_mappers import RunMultiPhaseReviewDtoMapper
 from tests.pr_auto_reviewer.application.services.fake_logger import FakeLoggerPort
 
 
