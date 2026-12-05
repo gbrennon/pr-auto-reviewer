@@ -11,7 +11,6 @@ from pr_auto_reviewer.presentation.tui.general_settings_screen import GeneralSet
 from pr_auto_reviewer.presentation.tui.global_credentials_screen import GlobalCredentialsScreen
 from pr_auto_reviewer.presentation.tui.navigation import NavigationMode, NavigationScreen
 from pr_auto_reviewer.presentation.tui.repository_credentials_screen import RepositoryCredentialsScreen
-from pr_auto_reviewer.presentation.tui.repository_management_screen import RepositoryManagementScreen
 
 
 class SettingsScreen(NavigationScreen):
@@ -46,11 +45,6 @@ class SettingsScreen(NavigationScreen):
             "Choose an action. Credential values are write-only.",
             id="settings-help",
         )
-        yield Button(
-            "Repository management",
-            id="repository-management",
-            classes="settings-action",
-        )
         yield Button("General settings", id="general-settings", classes="settings-action")
         yield Button("Global credentials", id="global-credentials", classes="settings-action")
         yield Button(
@@ -75,14 +69,6 @@ class SettingsScreen(NavigationScreen):
             elif event.button.id == "repository-credentials":
                 self.app.push_screen(
                     RepositoryCredentialsScreen(self._settings, self._navigation_mode)
-                )
-            elif event.button.id == "repository-management":
-                self.app.push_screen(
-                    RepositoryManagementScreen(
-                        self._settings,
-                        self._settings,
-                        self._navigation_mode,
-                    )
                 )
             elif event.button.id == "general-settings":
                 self.app.push_screen(
