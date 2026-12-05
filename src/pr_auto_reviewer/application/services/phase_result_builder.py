@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from pr_auto_reviewer.application.dtos.phase_result_data import (
-    PhaseResultData,
-)
 from pr_auto_reviewer.application.dtos.agent_conversation_phase_result_evidence import (
     PhaseResultEvidence,
+)
+from pr_auto_reviewer.application.dtos.phase_result_data import (
+    PhaseResultData,
 )
 from pr_auto_reviewer.application.services.agent_conversation_citation_grounder import (
     CitationGrounder,
