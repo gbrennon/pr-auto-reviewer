@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 
+from pr_auto_reviewer.domain.exceptions.invalid_type_error import InvalidTypeError
+
 
 class RepositoryEntriesParser:
     """Parse repository entries into immutable tuples or canonical lists."""
@@ -15,7 +17,9 @@ class RepositoryEntriesParser:
         if isinstance(raw, (list, tuple)):
             return self._parse_array(raw)
         if not isinstance(raw, str):
-            raise ValueError("Repository entries must be a string, list, tuple, or None")
+            raise InvalidTypeError(
+                "Repository entries must be a string, list, tuple, or None"
+            )
         stripped = raw.strip()
         if not stripped:
             return ()
@@ -43,7 +47,9 @@ class RepositoryEntriesParser:
         entries: list[str] = []
         for item in raw:
             if not isinstance(item, str):
-                raise ValueError("Repository entries must be non-empty strings")
+                raise InvalidTypeError(
+                    "Repository entries must be non-empty strings"
+                )
             entry = item.strip()
             if not entry:
                 raise ValueError("Repository entries must be non-empty strings")
