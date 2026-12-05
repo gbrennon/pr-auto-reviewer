@@ -9,7 +9,6 @@ from pr_auto_reviewer.domain.value_objects.pull_request_id import PullRequestId
 from pr_auto_reviewer.infrastructure.github.issue_tracker import (
     GithubIssueTracker,
 )
-
 from tests.fakes import FakeGitPlatformHttpClient
 
 _SOURCE_PR = PullRequestId(repository="o/r", number=42)
