@@ -3,11 +3,11 @@ from pathlib import Path
 
 import pytest
 
-from ._helpers import *
 from pr_auto_reviewer.domain.messages.events.findings_aggregated_event import (
     FindingsAggregatedEvent,
 )
 
+from ._helpers import *
 
 
 class TestMultiPhaseReviewOrchestrator:
@@ -68,6 +68,38 @@ class TestMultiPhaseReviewOrchestrator:
 
         assert result.verdict is ReviewVerdict.CHANGES_REQUESTED
         assert [item.description for item in result.items] == ["fix this"]
+    def test_execute_publishes_complete_clean_review(self) -> None:
+        bus = InMemoryCommandBus()
+        bus.register(
+            RunAgentConversationCommand,
+            lambda command: _phase_result(
+                verdict="approved",
+                reason="No issues found.",
+                summary="The change is clean.",
+            ),
+        )
+        runner = self._wired_runner(bus)
+
+        result = runner.run(self._command(self._single_plan()))
+
+        assert result.verdict is ReviewVerdict.APPROVED
+        assert result.items == []
+    def test_execute_rejects_empty_changes_requested_review(self) -> None:
+        bus = InMemoryCommandBus()
+        bus.register(
+            RunAgentConversationCommand,
+            lambda command: _phase_result(
+                verdict="changes_requested",
+                reason="The review was inconclusive.",
+                summary="Evidence was insufficient.",
+            ),
+        )
+        runner = self._wired_runner(bus)
+
+        with _pytest.raises(ReviewVerdictError, match="publishable"):
+            runner.run(self._command(self._single_plan()))
+
+
 
     def test_execute_propagates_llm_unavailability(self) -> None:
         bus = InMemoryCommandBus()
@@ -230,8 +262,9 @@ class TestMultiPhaseReviewOrchestrator:
         bus.register(RunAgentConversationCommand, phase)
         runner = self._wired_runner(bus)
 
-        with _pytest.raises(ReviewVerdictError, match="findings"):
-            runner.run(self._command(plan, changed_files=["first.py", "second.py"]))
+        result = runner.run(self._command(plan, changed_files=["first.py", "second.py"]))
+
+        assert result.verdict is ReviewVerdict.APPROVED
 
         assert [command.coverage_files for command in commands] == [
             ("first.py", "second.py"),
@@ -261,9 +294,9 @@ class TestMultiPhaseReviewOrchestrator:
 
         bus.register(RunAgentConversationCommand, phase)
         runner = self._wired_runner(bus, manager=Manager())
+        result = runner.run(self._command(plan))
 
-        with _pytest.raises(ReviewVerdictError, match="findings"):
-            runner.run(self._command(plan))
+        assert result.verdict is ReviewVerdict.APPROVED
 
         assert prompts[0].startswith("MANAGER BRIEF TEXT")
         assert "Your role: engineer" in prompts[0]
@@ -363,7 +396,7 @@ class TestMultiPhaseReviewOrchestrator:
         with pytest.raises(ReviewVerdictError, match="findings"):
             runner.run(self._command(self._single_plan()))
 
-    def test_zero_item_metadata_paths_are_rejected(self, tmp_path: Path) -> None:
+    def test_zero_item_metadata_paths_are_published(self, tmp_path: Path) -> None:
         relative_path = "crates/application/src/services/run_workflow_service.rs"
         absolute_path = tmp_path / relative_path
         absolute_path.parent.mkdir(parents=True)
@@ -387,12 +420,14 @@ class TestMultiPhaseReviewOrchestrator:
         )
         runner = self._wired_runner(bus)
 
-        with _pytest.raises(ReviewVerdictError, match="findings"):
-            runner.run(self._command(
-                plan,
-                repo_path=tmp_path,
-                changed_files=[relative_path],
-            ))
+        result = runner.run(self._command(
+            plan,
+            repo_path=tmp_path,
+            changed_files=[relative_path],
+        ))
+
+        assert result.verdict is ReviewVerdict.APPROVED
+        assert result.items == []
 
     def test_history_retains_resolved_regenerated_finding(self) -> None:
         historical = replace(
