@@ -8,12 +8,20 @@ from textual.widgets import Button, Input, Static
 from pr_auto_reviewer.application.dtos.responses.daemon_status_snapshot import (
     DaemonStatusSnapshot,
 )
-from pr_auto_reviewer.presentation.tui.navigation import NavigationInput, NavigationMode
+from pr_auto_reviewer.presentation.tui.navigation import (
+    NavigationButton,
+    NavigationInput,
+    NavigationMode,
+)
 from pr_auto_reviewer.presentation.tui.repository_management_screen import (
     RepositoryManagementScreen,
 )
-from pr_auto_reviewer.presentation.tui.settings_services_port import SettingsServicesPort
-from pr_auto_reviewer.presentation.tui.snapshot_detail_screen import SnapshotDetailScreen
+from pr_auto_reviewer.presentation.tui.settings_services_port import (
+    SettingsServicesPort,
+)
+from pr_auto_reviewer.presentation.tui.snapshot_detail_screen import (
+    SnapshotDetailScreen,
+)
 
 
 class RepositoriesScreen(SnapshotDetailScreen):
@@ -36,9 +44,17 @@ class RepositoriesScreen(SnapshotDetailScreen):
             id="allowed-repositories",
             classes="detail-panel",
         )
-        yield Static("No registered credentials", id="registered-repositories", classes="detail-panel")
+        yield Static(
+            "No registered credentials",
+            id="registered-repositories",
+            classes="detail-panel",
+        )
         if self._settings is not None:
-            yield Button("Manage repositories", id="manage-repositories")
+            yield NavigationButton(
+                "Manage repositories",
+                id="manage-repositories",
+                mode=self._navigation_mode,
+            )
         yield Static("", id="error")
 
     def on_input_changed(self, event: Input.Changed) -> None:
