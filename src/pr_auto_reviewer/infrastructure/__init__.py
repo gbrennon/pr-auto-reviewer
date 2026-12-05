@@ -19,6 +19,7 @@ from .persistence import (
 
 __all__ = [
     "ArchitectureDetector",
+    "EncryptedSqliteSecretStore",
     "GitCommentPublisherAdapter",
     "GitCommentReaderAdapter",
     "GitIssueTrackerAdapter",
@@ -26,8 +27,7 @@ __all__ = [
     "GitReviewPublisherAdapter",
     "GitReviewReaderAdapter",
     "InMemoryCommandBus",
-    "EncryptedSqliteSecretStore",
     "JsonFilePullRequestRepository",
-    "SqlitePullRequestRepository",
     "LinuxNotifier",
+    "SqlitePullRequestRepository",
 ]
