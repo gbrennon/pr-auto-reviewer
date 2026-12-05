@@ -1,9 +1,12 @@
+from typing import cast
+
 import pytest
 from textual.app import App, ComposeResult
 
 from pr_auto_reviewer.presentation.tui.navigation import (
     NavigationInput,
     NavigationMode,
+    NavigationScreen,
     NavigationSelect,
 )
 
@@ -16,6 +19,30 @@ class NavigationTestApp(App[None]):
     def compose(self) -> ComposeResult:
         yield NavigationInput(value="abcd", mode=self.mode, id="input")
         yield NavigationInput(value="efgh", mode=self.mode, id="second")
+
+
+class GlobalNavigationScreen(NavigationScreen):
+    """Provide a nested screen for global input precedence tests."""
+
+    def compose(self) -> ComposeResult:
+        yield NavigationInput(value="abc", mode=NavigationMode.VIM, id="input")
+
+
+class GlobalNavigationApp(App[None]):
+    """Capture global keys forwarded by a nested navigation screen."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.keys: list[str] = []
+
+    def on_mount(self) -> None:
+        self.push_screen(GlobalNavigationScreen(NavigationMode.VIM))
+
+    def on_key(self, event) -> bool:
+        self.keys.append(event.key)
+        event.stop()
+        event.prevent_default()
+        return True
 
 
 class NavigationSelectTestApp(App[None]):
@@ -34,8 +61,6 @@ class NavigationSelectTestApp(App[None]):
         )
         yield NavigationInput(value="", mode=self.mode, id="input")
         yield NavigationInput(value="", mode=self.mode, id="second")
-
-
 
 
 class TestNavigationInput:
@@ -117,3 +142,18 @@ class TestNavigationInput:
             await pilot.press("enter")
 
             assert select.value == "forgejo"
+
+
+@pytest.mark.asyncio
+async def test_vim_normal_global_keys_bypass_focused_input() -> None:
+    async with GlobalNavigationApp().run_test() as pilot:
+        input_widget = pilot.app.screen.query_one("#input", NavigationInput)
+        input_widget.focus()
+
+        await pilot.press("q")
+        await pilot.press("?")
+        await pilot.press("backspace")
+
+        app = cast(GlobalNavigationApp, pilot.app)
+        assert app.keys == ["q", "question_mark", "backspace"]
+        assert input_widget.value == "abc"
