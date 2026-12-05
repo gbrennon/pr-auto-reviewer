@@ -3,11 +3,14 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from textual.app import ComposeResult
-from textual.binding import Binding
 from textual.widgets import Button, Static
 
-from pr_auto_reviewer.presentation.tui.general_settings_screen import GeneralSettingsScreen
-from pr_auto_reviewer.presentation.tui.global_credentials_screen import GlobalCredentialsScreen
+from pr_auto_reviewer.presentation.tui.general_settings_screen import (
+    GeneralSettingsScreen,
+)
+from pr_auto_reviewer.presentation.tui.global_credentials_screen import (
+    GlobalCredentialsScreen,
+)
 from pr_auto_reviewer.presentation.tui.navigation import (
     NavigationButton,
     NavigationMode,
@@ -16,7 +19,9 @@ from pr_auto_reviewer.presentation.tui.navigation import (
 from pr_auto_reviewer.presentation.tui.repository_credentials_screen import (
     RepositoryCredentialsScreen,
 )
-from pr_auto_reviewer.presentation.tui.settings_services_port import SettingsServicesPort
+from pr_auto_reviewer.presentation.tui.settings_services_port import (
+    SettingsServicesPort,
+)
 from pr_auto_reviewer.presentation.tui.theme import TuiTheme
 
 
@@ -30,10 +35,7 @@ class SettingsScreen(NavigationScreen):
     .settings-action { margin: 1 1 0 1; height: 3; }
     #action-status, #error { margin: 1; }
     """
-    BINDINGS = [
-        Binding("q", "back", "Back", priority=True),
-        Binding("escape", "back", "Back", priority=True),
-    ]
+    BINDINGS = []
 
     def __init__(
         self,
