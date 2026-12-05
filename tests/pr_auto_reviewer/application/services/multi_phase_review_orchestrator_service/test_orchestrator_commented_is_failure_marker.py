@@ -28,7 +28,7 @@ class TestOrchestratorCommentedIsFailureMarker:
             phases=phases,
         )
 
-    def test_approved_review_without_findings_is_rejected(self) -> None:
+    def test_approved_review_without_findings_is_published(self) -> None:
         bus = InMemoryCommandBus()
         bus.register(
             RunAgentConversationCommand,
@@ -46,8 +46,11 @@ class TestOrchestratorCommentedIsFailureMarker:
             system_prompt="x",
         ))
 
-        with _pytest.raises(ReviewVerdictError, match="findings"):
-            runner.run(self._command(plan))
+        result = runner.run(self._command(plan))
+
+        assert result.verdict is ReviewVerdict.APPROVED
+        assert result.items == []
+        assert len(result.suggestions) == 1
     def test_commented_verdict_raises_instead_of_defaulting(self) -> None:
         bus = InMemoryCommandBus()
         bus.register(
@@ -84,8 +87,9 @@ class TestOrchestratorCommentedIsFailureMarker:
             system_prompt="EEP",
         ))
 
-        with _pytest.raises(ReviewVerdictError, match="findings"):
-            runner.run(self._command(plan))
+        result = runner.run(self._command(plan))
+
+        assert result.verdict is ReviewVerdict.APPROVED
 
         assert "Focus exclusively on install scripts." in prompts[0]
 
@@ -107,8 +111,9 @@ class TestOrchestratorCommentedIsFailureMarker:
             system_prompt="EEP",
         ))
 
-        with _pytest.raises(ReviewVerdictError, match="findings"):
-            runner.run(self._command(plan))
+        result = runner.run(self._command(plan))
+
+        assert result.verdict is ReviewVerdict.APPROVED
 
     def test_advisor_blocked_grade_restarts_with_grounded_feedback(self) -> None:
         class Advisor:
@@ -133,9 +138,9 @@ class TestOrchestratorCommentedIsFailureMarker:
             phase_name="Bug Hunt — Diff",
             system_prompt="EEP",
         ))
+        result = runner.run(self._command(plan))
 
-        with _pytest.raises(ReviewVerdictError, match="findings"):
-            runner.run(self._command(plan))
+        assert result.verdict is ReviewVerdict.APPROVED
 
         assert any("drifted off task" in prompt for prompt in prompts)
 
