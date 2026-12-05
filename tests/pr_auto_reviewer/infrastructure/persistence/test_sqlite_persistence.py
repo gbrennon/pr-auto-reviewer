@@ -1,14 +1,26 @@
 """Behavioral tests for encrypted SQLite persistence."""
 
+import json
 import sqlite3
 from pathlib import Path
 
 import pytest
 
-from pr_auto_reviewer.domain import CommentId, CommitSha, PullRequest, PullRequestId
+from pr_auto_reviewer.domain import (
+    CodeReview,
+    CommentId,
+    CommitSha,
+    ItemSeverity,
+    PullRequest,
+    PullRequestId,
+    ReviewFinding,
+    ReviewVerdict,
+)
 from pr_auto_reviewer.infrastructure.persistence.sqlite_persistence import (
     EncryptedSqliteSecretStore,
     EncryptionKeyError,
+    SqliteCipher,
+    SqliteDatabase,
     SqlitePullRequestRepository,
 )
 
@@ -39,6 +51,52 @@ class TestSqlitePersistence:
         assert repository.claim_comment(
             pull_request.id, CommentId(value="comment-1"),
         ) is None
+
+    def test_find_repairs_legacy_blank_finding_id(self, tmp_path: Path) -> None:
+        database = tmp_path / "state.sqlite3"
+        repository = SqlitePullRequestRepository(database, "test-key")
+        finding = ReviewFinding(
+            id="",
+            severity=ItemSeverity.INFO,
+            category="general",
+            file_path=None,
+            description="Legacy finding",
+        )
+        pull_request = PullRequest(
+            id=PullRequestId(repository="owner/repo", number=42),
+            title="Fix login bug",
+            head_sha=CommitSha(value="abc123"),
+            reviews=(
+                CodeReview(
+                    verdict=ReviewVerdict.APPROVED,
+                    reason="Clean",
+                    summary="No issues",
+                    model_used="test",
+                    items=[finding],
+                ),
+            ),
+        )
+        repository.save(pull_request)
+        cipher = SqliteCipher("test-key")
+        with SqliteDatabase(database).connect() as connection:
+            row = connection.execute(
+                "SELECT payload FROM pull_requests "
+                "WHERE repository = ? AND number = ?",
+                ("owner/repo", 42),
+            ).fetchone()
+            raw = json.loads(cipher.decrypt(row[0]))
+            raw["reviews"][0]["items"][0]["id"] = ""
+            connection.execute(
+                "UPDATE pull_requests SET payload = ? "
+                "WHERE repository = ? AND number = ?",
+                (cipher.encrypt(json.dumps(raw)), "owner/repo", 42),
+            )
+            connection.commit()
+
+        loaded = repository.find(pull_request.id)
+
+        assert loaded is not None
+        assert loaded.reviews[0].items[0].id
 
     def test_pull_request_round_trip_and_reset(self, tmp_path: Path) -> None:
         repository = SqlitePullRequestRepository(tmp_path / "state.sqlite3", "test-key")

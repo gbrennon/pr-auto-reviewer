@@ -4,13 +4,12 @@ Implements PullRequestRepositoryPort. Replaces the STATE_FILE bash script approa
 with atomic writes and structured deserialization.
 """
 
-from __future__ import annotations
-
 import fcntl
 import json
 import logging
 import os
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 
 from ...application.ports.outbound.pull_request_repository_port import (
@@ -18,20 +17,19 @@ from ...application.ports.outbound.pull_request_repository_port import (
 )
 from ...domain.entities.pull_request import PullRequest
 from ...domain.exceptions import RepositoryCorruptedError
+from ...domain.services.review_finding_factory import ReviewFindingFactory
 from ...domain.value_objects.code_review import CodeReview
 from ...domain.value_objects.comment_id import CommentId
 from ...domain.value_objects.commit_sha import CommitSha
 from ...domain.value_objects.pull_request_id import PullRequestId
 from ...domain.value_objects.review_finding_lifecycle import ReviewFindingLifecycle
+from .code_review_codec import CodeReviewCodec
+from .review_finding_lifecycle_codec import ReviewFindingLifecycleCodec
+from .state_key import StateKey
 
 logger = logging.getLogger(__name__)
 
 _STATE_KEY_SEPARATOR = "/"
-
-
-from .code_review_codec import CodeReviewCodec
-from .review_finding_lifecycle_codec import ReviewFindingLifecycleCodec
-from .state_key import StateKey
 
 
 class JsonFilePullRequestRepository(PullRequestRepositoryPort):
@@ -55,7 +53,44 @@ class JsonFilePullRequestRepository(PullRequestRepositoryPort):
         if raw is None:
             return None
 
-        return self._deserialize(pr_id, raw)
+        return self._deserialize_and_repair(pr_id, raw)
+
+    def _deserialize_and_repair(
+        self,
+        pr_id: PullRequestId,
+        raw: dict,
+        *,
+        persist_repair: bool = True,
+    ) -> PullRequest:
+        needs_repair = self._needs_finding_id_repair(raw)
+        loaded = self._deserialize(pr_id, raw, allow_empty_ids=needs_repair)
+        if not needs_repair:
+            return loaded
+
+        repaired = replace(
+            loaded,
+            reviews=tuple(
+                ReviewFindingFactory.ensure_unique_ids(review)
+                for review in loaded.reviews
+            ),
+        )
+        if persist_repair:
+            self.save(repaired)
+        return repaired
+
+    def _needs_finding_id_repair(self, raw: dict) -> bool:
+        return any(
+            isinstance(review, dict)
+            and isinstance(item, dict)
+            and (
+                not isinstance(item.get("id"), str)
+                or not item["id"].strip()
+            )
+            for review in raw.get("reviews", [])
+            for collection in ("items", "suggestions", "praise")
+            for item in review.get(collection, [])
+        )
+
     def claim_comment(
         self, pr_id: PullRequestId, comment_id: CommentId
     ) -> PullRequest | None:
@@ -69,7 +104,7 @@ class JsonFilePullRequestRepository(PullRequestRepositoryPort):
                 raw = data.get("reviewed", {}).get(StateKey.of(pr_id))
                 if raw is None:
                     return None
-                current = self._deserialize(pr_id, raw)
+                current = self._deserialize_and_repair(pr_id, raw)
                 if current.is_comment_processed(comment_id):
                     return None
                 claimed = current.mark_comment_processed(comment_id)
@@ -110,10 +145,14 @@ class JsonFilePullRequestRepository(PullRequestRepositoryPort):
                 f"State file {self._file_path} is corrupted or unreadable"
             ) from exc
 
-    def _deserialize(self, pr_id: PullRequestId, raw: dict) -> PullRequest:
+    def _deserialize(
+        self, pr_id: PullRequestId, raw: dict, *, allow_empty_ids: bool = False
+    ) -> PullRequest:
         reviews_raw = raw.get("reviews", [])
         reviews: tuple[CodeReview, ...] = tuple(
-            self._code_review_codec.deserialize(r)
+            self._code_review_codec.deserialize(
+                r, allow_empty_ids=allow_empty_ids
+            )
             for r in reviews_raw
         )
         unresolved_ids: frozenset[str] = frozenset(

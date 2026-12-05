@@ -31,7 +31,7 @@ class SqlitePullRequestRepository(JsonFilePullRequestRepository):
         if row is None:
             return None
         raw = json.loads(self._cipher.decrypt(row[0]))
-        return self._deserialize(pr_id, raw)
+        return self._deserialize_and_repair(pr_id, raw)
     def claim_comment(
         self, pr_id: PullRequestId, comment_id: CommentId
     ) -> PullRequest | None:
@@ -46,8 +46,10 @@ class SqlitePullRequestRepository(JsonFilePullRequestRepository):
             if row is None:
                 connection.rollback()
                 return None
-            current = self._deserialize(
-                pr_id, json.loads(self._cipher.decrypt(row[0]))
+            current = self._deserialize_and_repair(
+                pr_id,
+                json.loads(self._cipher.decrypt(row[0])),
+                persist_repair=False,
             )
             if current.is_comment_processed(comment_id):
                 connection.rollback()
