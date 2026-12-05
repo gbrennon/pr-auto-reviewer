@@ -48,7 +48,7 @@ class ReviewFindingCodec:
     def deserialize(self, raw_item: dict) -> ReviewFinding:
         try:
             if not isinstance(raw_item, dict):
-                raise ValueError("review item payload must be an object")
+                raise TypeError("review item payload must be an object")
             item_id = self._required_text(raw_item, "id")
             description = self._required_text(
                 raw_item, "description"
