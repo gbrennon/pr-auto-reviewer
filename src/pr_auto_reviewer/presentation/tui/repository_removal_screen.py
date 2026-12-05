@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from textual.app import ComposeResult
-from textual.binding import Binding
 from textual.widgets import Button, Select, Static
 
 from pr_auto_reviewer.presentation.tui.navigation import (
@@ -13,6 +12,7 @@ from pr_auto_reviewer.presentation.tui.repository_management_port import (
     RepositoryManagementPort,
 )
 
+
 class RepositoryRemovalScreen(NavigationScreen):
     """Select a registered repository before removing it."""
 
@@ -23,10 +23,7 @@ class RepositoryRemovalScreen(NavigationScreen):
     #help, #status, #error { margin: 1; }
     #error { color: $error; }
     """
-    BINDINGS = [
-        Binding("q", "back", "Back", priority=True),
-        Binding("escape", "back", "Back", priority=True),
-    ]
+    BINDINGS = []
 
     def __init__(
         self,
