@@ -533,7 +533,8 @@ class TestJsonFilePullRequestRepository:
         assert claimed.reviews[0].items[0].id
         persisted = json.loads(state_file.read_text())
         assert (
-            persisted["reviewed"]["owner/repo/42"]["reviews"][0]["items"][0]["id"]
+            persisted["reviewed"]["owner/repo/42"]["processed_comment_ids"]
+            == ["comment-1"]
         )
 
     def test_repairs_blank_ids_in_suggestions_and_praise(
