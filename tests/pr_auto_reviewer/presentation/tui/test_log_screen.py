@@ -5,7 +5,10 @@ from textual.app import App, ComposeResult
 from textual.widgets import Static
 
 from pr_auto_reviewer.presentation.tui.log_screen import LogScreen
-from pr_auto_reviewer.presentation.tui.navigation import NavigationButton, NavigationMode
+from pr_auto_reviewer.presentation.tui.navigation import (
+    NavigationButton,
+    NavigationMode,
+)
 from pr_auto_reviewer.presentation.tui.theme import TuiTheme
 
 
