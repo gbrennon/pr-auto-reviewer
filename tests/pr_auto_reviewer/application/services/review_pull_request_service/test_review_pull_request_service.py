@@ -17,7 +17,9 @@ from pr_auto_reviewer.domain.exceptions.review_verdict_error import ReviewVerdic
 from pr_auto_reviewer.domain.services.review_eligibility import ReviewEligibility
 from pr_auto_reviewer.domain.services.review_history_policy import ReviewHistoryPolicy
 from pr_auto_reviewer.domain.value_objects.review_audit_result import ReviewAuditResult
-from pr_auto_reviewer.domain.value_objects.review_finding_status import ReviewFindingStatus
+from pr_auto_reviewer.domain.value_objects.review_finding_status import (
+    ReviewFindingStatus,
+)
 from pr_auto_reviewer.domain.value_objects.review_plan import ReviewPlan
 from tests.fakes.fake_logger import FakeLogger
 from tests.pr_auto_reviewer.application.services.fake_logger import FakeLoggerPort
@@ -786,7 +788,7 @@ class TestReviewPullRequestService:
         self, mock_pr_repository, mock_changeset_fetcher,
         mock_review_context_factory, mock_llm_review, mock_review_publisher,
     ):
-        """A clean model result fails closed without a deterministic finding."""
+        """A clean model result publishes without a deterministic finding."""
         cmd = _cmd()
         diff = PullRequestDiff(
             pr_id=cmd.pr_id,
@@ -804,17 +806,19 @@ class TestReviewPullRequestService:
             ReviewVerdict.APPROVED
         )
 
-        with pytest.raises(ReviewVerdictError, match="findings"):
-            ReviewPullRequestService(ReviewPullRequestDependencies(
-                mock_pr_repository,
-                mock_changeset_fetcher,
-                mock_review_context_factory,
-                mock_llm_review,
-                mock_review_publisher,
-                logger=FakeLogger(),
-            )).execute(_request(cmd))
+        ReviewPullRequestService(ReviewPullRequestDependencies(
+            mock_pr_repository,
+            mock_changeset_fetcher,
+            mock_review_context_factory,
+            mock_llm_review,
+            mock_review_publisher,
+            logger=FakeLogger(),
+        )).execute(_request(cmd))
 
-        mock_review_publisher.publish.assert_not_called()
+        mock_review_publisher.publish.assert_called_once()
+        args, _ = mock_review_publisher.publish.call_args
+        assert args[1].verdict is ReviewVerdict.APPROVED
+        assert args[1].items == []
 
     def test_limits_noisy_log_findings_to_five(
         self, mock_pr_repository, mock_changeset_fetcher,
