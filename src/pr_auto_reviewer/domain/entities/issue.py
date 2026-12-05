@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 
 from ..exceptions import InvalidIssueBodyError
+from ..exceptions.invalid_type_error import InvalidTypeError
 from ..value_objects.pull_request_id import PullRequestId
 
 
@@ -35,7 +36,7 @@ class Issue:
         ):
             raise ValueError("issue id must be a positive integer")
         if not isinstance(self.source_pr_id, PullRequestId):
-            raise ValueError("source_pr_id must be a PullRequestId")
+            raise InvalidTypeError("source_pr_id must be a PullRequestId")
         if (
             not isinstance(self.source_item_id, str)
             or not self.source_item_id.strip()
