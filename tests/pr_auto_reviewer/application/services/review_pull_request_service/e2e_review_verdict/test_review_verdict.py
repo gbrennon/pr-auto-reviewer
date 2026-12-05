@@ -1,6 +1,4 @@
 from tests.fakes.fake_logger import FakeLogger
-from pr_auto_reviewer.domain.exceptions.review_verdict_error import ReviewVerdictError
-
 
 from ._helpers import *
 
@@ -34,7 +32,7 @@ class TestReviewVerdict:
     def test_shell_with_shebang_is_approved(
         self, pr_id: PullRequestId, head_sha: CommitSha,
     ) -> None:
-        """Shell script with no findings fails closed before publication."""
+        """Shell script with no findings publishes an approved clean review."""
         diff = PullRequestDiff(
             pr_id=pr_id,
             head_sha=head_sha,
@@ -58,12 +56,11 @@ class TestReviewVerdict:
             review_publisher=publisher,
             logger=FakeLogger(),
         ))
-        with pytest.raises(ReviewVerdictError, match="findings"):
-            service.execute(
-                _request(pr_id=pr_id, head_sha=head_sha, title="Add deploy script")
-            )
+        service.execute(
+            _request(pr_id=pr_id, head_sha=head_sha, title="Add deploy script")
+        )
 
-        assert publisher.publish_calls == []
+        assert len(publisher.publish_calls) == 1
     def test_shell_missing_shebang_real_model(
         self, pr_id: PullRequestId, head_sha: CommitSha,
     ) -> None:
@@ -149,8 +146,7 @@ class TestReviewVerdict:
             review_publisher=publisher,
             logger=FakeLogger(),
         ))
-        with pytest.raises(ReviewVerdictError, match="findings"):
-            service.execute(_request(pr_id=pr_id, head_sha=head_sha, title="Test prompt"))
+        service.execute(_request(pr_id=pr_id, head_sha=head_sha, title="Test prompt"))
 
         assert len(llm_stub.review_prompt_calls) == 1
         prompt_sent: ComposedPrompt = llm_stub.review_prompt_calls[0]
@@ -158,6 +154,7 @@ class TestReviewVerdict:
         assert "## Full File Contents" in prompt_sent.content
         assert "### scripts/deploy.sh" in prompt_sent.content
         assert "#!/usr/bin/env bash" in prompt_sent.content
+        assert len(publisher.publish_calls) == 1
 
     def test_verdict_follows_severity_rules(
         self, pr_id: PullRequestId, head_sha: CommitSha,
@@ -275,12 +272,14 @@ class TestReviewVerdict:
             review_publisher=publisher,
             logger=FakeLogger(),
         ))
-        with pytest.raises(ReviewVerdictError, match="findings"):
-            service.execute(_request(
-                pr_id=pr_id_fixture, head_sha=head_sha_fixture, title="Review",
-            ))
+        service.execute(_request(
+            pr_id=pr_id_fixture, head_sha=head_sha_fixture, title="Review",
+        ))
 
-        assert publisher.publish_calls == []
+        assert len(publisher.publish_calls) == 1
+        published: CodeReview = publisher.publish_calls[0][1]
+        assert published.verdict is ReviewVerdict.APPROVED
+        assert published.items == []
     def test_e2e_review_terminal_with_items(
         self,
         pr_id_fixture: PullRequestId,
