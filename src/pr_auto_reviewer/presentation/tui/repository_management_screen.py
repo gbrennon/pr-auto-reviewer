@@ -1,9 +1,6 @@
 from __future__ import annotations
 
-from typing import ClassVar
-
 from textual.app import ComposeResult
-from textual.binding import Binding
 from textual.widgets import Button, Input, Select, Static
 
 from pr_auto_reviewer.presentation.tui.navigation import (
@@ -38,10 +35,7 @@ class RepositoryManagementScreen(NavigationScreen):
     #status, #error { margin: 1; }
     #error { color: $error; }
     """
-    BINDINGS: ClassVar[list[Binding]] = [
-        Binding("q", "back", "Back", priority=True),
-        Binding("escape", "back", "Back", priority=True),
-    ]
+    BINDINGS = []
 
     def __init__(
         self,
@@ -64,7 +58,9 @@ class RepositoryManagementScreen(NavigationScreen):
             id="platform",
         )
         yield Static("Repository owner/name", classes="field-label")
-        yield NavigationInput(placeholder="owner/repository", id="repository", mode=self._navigation_mode)
+        yield NavigationInput(
+            placeholder="owner/repository", id="repository", mode=self._navigation_mode
+        )
         yield NavigationButton(
             "Register repository",
             id="register",
@@ -118,7 +114,7 @@ class RepositoryManagementScreen(NavigationScreen):
             self._render_repositories()
             self.query_one("#status", Static).update(f"Registered {repository}")
             self.query_one("#error", Static).update("")
-        except (OSError, RuntimeError, TypeError, ValueError) as error:
+        except Exception as error:
             self.query_one("#error", Static).update(f"Repository error: {error}")
 
     def _repository(self) -> str:
@@ -131,8 +127,12 @@ class RepositoryManagementScreen(NavigationScreen):
     def _render_repositories(self) -> None:
         rows = []
         for status in self._settings.list_repositories():
-            manager = self._credential_line("manager", status.manager_source, status.manager_error)
-            reviewer = self._credential_line("reviewer", status.reviewer_source, status.reviewer_error)
+            manager = self._credential_line(
+                "manager", status.manager_source, status.manager_error
+            )
+            reviewer = self._credential_line(
+                "reviewer", status.reviewer_source, status.reviewer_error
+            )
             rows.append(f"{status.repository}\n{manager}\n{reviewer}")
         self.query_one("#repository-list", Static).update(
             "\n\n".join(rows) if rows else "No repositories registered"
