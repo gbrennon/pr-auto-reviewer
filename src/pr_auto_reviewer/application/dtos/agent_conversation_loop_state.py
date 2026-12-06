@@ -37,5 +37,6 @@ class ConversationLoopState:
     repeated_tool_call_streak: int
 
     read_file_replays: dict[tuple[str, str], int]
+    last_verdict: Any | None
     turn_state: ConversationTurnStateMachine
 
