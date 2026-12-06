@@ -10,7 +10,6 @@ from pr_auto_reviewer.application.services.phase_adjudication_request import (
 )
 from pr_auto_reviewer.application.services.phase_adjudicator import PhaseAdjudicator
 from pr_auto_reviewer.domain.entities.engineer_agent import EngineerAgent
-from pr_auto_reviewer.domain.exceptions.advisor_blocked_error import AdvisorBlockedError
 from pr_auto_reviewer.domain.value_objects.advisor_directive import AdvisorDirective
 from pr_auto_reviewer.domain.value_objects.phase_result import PhaseResult
 from pr_auto_reviewer.domain.value_objects.review_execution_context import (
@@ -106,7 +105,7 @@ class TestPhaseAdjudicator:
         assert "original prompt" in manager.calls[0]
         assert "Analyze the failed response" in manager.calls[0]
 
-    def test_stops_after_bounded_bad_grades(self) -> None:
+    def test_continues_after_bounded_bad_grades(self) -> None:
         manager = RecordingManager()
         adjudicator, request = self._request(
             SequencedAdvisor(
@@ -120,15 +119,15 @@ class TestPhaseAdjudicator:
             max_retries=2,
         )
 
-        with pytest.raises(AdvisorBlockedError):
-            adjudicator.adjudicate(
-                ReviewPhase(
-                    phase_id="engineer",
-                    phase_name="Engineer Review",
-                    system_prompt="review",
-                    role=EngineerAgent(),
-                ),
-                request,
-            )
+        result = adjudicator.adjudicate(
+            ReviewPhase(
+                phase_id="engineer",
+                phase_name="Engineer Review",
+                system_prompt="review",
+                role=EngineerAgent(),
+            ),
+            request,
+        )
 
-        assert len(manager.calls) == 1
+        assert result.items == []
+        assert len(manager.calls) == 2
