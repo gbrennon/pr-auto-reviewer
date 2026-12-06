@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass
 
+import pytest
+
 from pr_auto_reviewer.infrastructure.client.remote_host_backoff import (
     RemoteHostBackoff,
 )
@@ -39,6 +41,27 @@ class FakeCommandRunner:
         return self.stdout
 
 
+@dataclass
+class FakeCompletedProcess:
+    """Represent a successful subprocess result from ``fj``."""
+
+    stdout: str = ""
+    stderr: str = ""
+    returncode: int = 0
+
+
+@dataclass
+class FakeSubprocess:
+    """Return a controlled result from the real subprocess runner."""
+
+    stderr: str
+    calls: list[list[str]]
+
+    def run(self, command: list[str], **kwargs: object) -> FakeCompletedProcess:
+        del kwargs
+        self.calls.append(command)
+        return FakeCompletedProcess(stderr=self.stderr)
+
 class TestFjCliClient:
     """Verify Forgejo CLI command construction."""
 
@@ -61,6 +84,85 @@ class TestFjCliClient:
 
         assert result == {}
         assert runner.calls == [["fj", "pr", "comment", "owner/repo#42", "Looks good"]]
+
+    def test_pull_request_list_uses_fj_pr_search(self) -> None:
+        runner = FakeCommandRunner(stdout='[{"number": 42}]')
+        client = FjCliClient(runner=runner)
+
+        result = client.get(
+            "/repos/owner/repo/pulls",
+            state="open",
+            limit=100,
+            repo="owner/repo",
+        )
+
+        assert result == [{"number": 42}]
+        assert runner.calls == [
+            ["fj", "pr", "search", "--repo", "owner/repo", "--state", "open"],
+        ]
+
+    def test_pull_request_comments_get_uses_fj_pr_view_comments(self) -> None:
+        runner = FakeCommandRunner(stdout='[{"id": 7, "body": "Looks good"}]')
+        client = FjCliClient(runner=runner)
+
+        result = client.get("/repos/owner/repo/issues/42/comments")
+
+        assert result == [{"id": 7, "body": "Looks good"}]
+        assert runner.calls == [
+            ["fj", "pr", "view", "owner/repo#42", "comments"],
+        ]
+
+    def test_pull_request_reviews_get_uses_fj_pr_review_list(self) -> None:
+        runner = FakeCommandRunner(stdout='[{"id": 9, "body": "Approved"}]')
+        client = FjCliClient(runner=runner)
+
+        result = client.get("/repos/owner/repo/pulls/42/reviews")
+
+        assert result == [{"id": 9, "body": "Approved"}]
+        assert runner.calls == [
+            ["fj", "pr", "review", "owner/repo#42", "list"],
+        ]
+
+    def test_pull_request_diff_uses_patch_output(self) -> None:
+        runner = FakeCommandRunner(stdout="diff --git a/file b/file")
+        client = FjCliClient(runner=runner)
+
+        result = client.get_raw("/repos/owner/repo/pulls/42.diff")
+
+        assert result == "diff --git a/file b/file"
+        assert runner.calls == [
+            ["fj", "pr", "view", "owner/repo#42", "diff", "--patch"],
+        ]
+
+    def test_timeline_get_fails_with_explicit_unsupported_error(self) -> None:
+        runner = FakeCommandRunner()
+        client = FjCliClient(runner=runner)
+
+        with pytest.raises(RuntimeError, match="timeline"):
+            client.get("/repos/owner/repo/issues/42/timeline")
+
+        assert runner.calls is None
+
+    def test_repository_list_fails_with_explicit_unsupported_error(self) -> None:
+        runner = FakeCommandRunner()
+        client = FjCliClient(runner=runner)
+
+        with pytest.raises(RuntimeError, match="/user/repos"):
+            client.get("/user/repos")
+
+        assert runner.calls is None
+
+    def test_formal_review_post_fails_with_explicit_unsupported_error(self) -> None:
+        runner = FakeCommandRunner()
+        client = FjCliClient(runner=runner)
+
+        with pytest.raises(RuntimeError, match="formal review"):
+            client.post(
+                "/repos/owner/repo/pulls/42/reviews",
+                {"event": "APPROVED", "body": "Approved"},
+            )
+
+        assert runner.calls is None
 
     def test_command_failures_use_shared_remote_backoff(self) -> None:
         clock = _Clock()
