@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from ...value_objects.conversation_message import ConversationMessage
 from ...value_objects.conversation_purpose import ConversationPurpose
 
 
@@ -33,3 +34,5 @@ class RunAgentConversationCommand:
     existing_item_ids: frozenset[str] = frozenset()
     coverage_files: tuple[str, ...] | None = None
     """Files that must be read before this phase may accept a verdict."""
+    continuation_messages: tuple[ConversationMessage, ...] = ()
+    """Prior messages to continue after manager/advisor intervention."""
