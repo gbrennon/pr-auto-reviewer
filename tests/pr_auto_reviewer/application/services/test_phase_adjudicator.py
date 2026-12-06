@@ -54,12 +54,6 @@ class TestPhaseAdjudicator:
             manager=manager,
             max_retries=max_retries,
         )
-        phase = ReviewPhase(
-            phase_id="engineer",
-            phase_name="Engineer Review",
-            system_prompt="review",
-            role=EngineerAgent(),
-        )
         context = ReviewExecutionContext(
             repo_path=Path("."),
             changed_files=("src/example.py",),
