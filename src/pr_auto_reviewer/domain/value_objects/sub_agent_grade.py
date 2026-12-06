@@ -40,4 +40,4 @@ class SubAgentGrade(StrEnum):
     @property
     def blocks(self) -> bool:
         """Return whether this grade blocks the phase output and re-prompts."""
-        return self is SubAgentGrade.DONT_DO_THIS
+        return self in {SubAgentGrade.WHATEVER, SubAgentGrade.DONT_DO_THIS}

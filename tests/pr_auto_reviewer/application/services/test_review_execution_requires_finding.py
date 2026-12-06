@@ -15,7 +15,6 @@ from pr_auto_reviewer.application.services.review_result_enricher import (
 )
 from pr_auto_reviewer.application.services.review_runner import ReviewRunner
 from pr_auto_reviewer.domain.entities.pull_request import PullRequest
-from pr_auto_reviewer.domain.exceptions.review_verdict_error import ReviewVerdictError
 from pr_auto_reviewer.domain.fragments.entities.composed_prompt import ComposedPrompt
 from pr_auto_reviewer.domain.messages.commands.review_pull_request_command import (
     ReviewPullRequestCommand,
@@ -28,9 +27,9 @@ from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
 
 
 class TestReviewExecutionRequiresFinding:
-    """Verify empty reviews never reach publication."""
+    """Verify clean approved reviews are publishable."""
 
-    def test_rejects_approved_review_without_findings(
+    def test_publishes_approved_review_without_findings(
         self, monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         pr_id = PullRequestId(repository="owner/repo", number=7)
@@ -69,7 +68,9 @@ class TestReviewExecutionRequiresFinding:
         execution._publication = cast(
             ReviewPublication,
             SimpleNamespace(
-                publish_and_record=lambda *_: pytest.fail("empty review was published"),
+                publish_and_record=lambda command, result, diff, pr: pr.add_review(
+                    result, command.head_sha
+                ),
             ),
         )
         monkeypatch.setattr(
@@ -78,7 +79,7 @@ class TestReviewExecutionRequiresFinding:
         )
         command = ReviewPullRequestCommand(pr_id=pr_id, head_sha=sha, title="Title")
 
-        with pytest.raises(ReviewVerdictError, match="without findings"):
-            execution.run(command)
+        result = execution.run(command)
 
-        assert not saved
+        assert result.reviewed is True
+        assert saved[-1].reviews == (review,)

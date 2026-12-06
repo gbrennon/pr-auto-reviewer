@@ -30,9 +30,9 @@ class TestSubAgentGrade:
         with pytest.raises(LlmResponseMalformedError):
             SubAgentGrade.from_phrase("")
 
-    def test_only_f_blocks(self) -> None:
+    def test_d_and_f_block(self) -> None:
         assert SubAgentGrade.IMPRESSIVE.blocks is False
         assert SubAgentGrade.OKOK.blocks is False
-        assert SubAgentGrade.WHATEVER.blocks is False
+        assert SubAgentGrade.WHATEVER.blocks is True
         assert SubAgentGrade.DONT_DO_THIS.blocks is True
 
