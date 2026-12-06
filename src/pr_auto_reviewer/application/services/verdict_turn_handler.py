@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 from pr_auto_reviewer.application.dtos.agent_conversation_conversation_context import (
@@ -89,11 +90,16 @@ class VerdictTurnHandler:
             state.guardrails,
             state.coverage,
         )
-        if state.verdict_nudged and not coverage_complete:
+        verdict = (parsed.metadata or {}).get("verdict", "").lower()
+        partial_review_is_conclusive = (
+            verdict == "changes_requested"
+            and state.guardrails.tool_calls > 0
+        )
+        if state.verdict_nudged and not coverage_complete and not partial_review_is_conclusive:
             self._logger.warning("Final verdict omitted required changed-file coverage")
             return False, None
         decision, state.guardrails = state.guardrails.judge_verdict(
-            exploration_complete=coverage_complete,
+            exploration_complete=coverage_complete or partial_review_is_conclusive,
         )
         if decision is ConversationDecision.ACCEPT_VERDICT:
             state.turn_state = state.turn_state.transition(
@@ -141,7 +147,14 @@ class VerdictTurnHandler:
             return None
         final_content, final_parsed = self.request_final(state, context)
         if final_content is None or final_parsed is None:
-            return None
+            if state.last_verdict is None:
+                return None
+            return self._finish_attempt(
+                "Recovered the last validated verdict after final prompt exhaustion.",
+                state.last_verdict,
+                state,
+                context,
+            )
         return self._finish_attempt(final_content, final_parsed, state, context)
 
     def request_final(
@@ -265,8 +278,17 @@ class VerdictTurnHandler:
         complete = self._coverage_tracker.complete(state.guardrails, state.coverage)
         approved = (parsed.metadata or {}).get("verdict") == "approved"
         if approved and not complete:
-            self._logger.warning("Refusing approval after exhaustion with incomplete coverage")
-            return None
+            self._logger.warning("Converting approval to changes requested after incomplete coverage")
+            metadata = dict(parsed.metadata or {})
+            metadata["verdict"] = "changes_requested"
+            metadata["reason"] = (
+                "The review identified no confirmed defect in the inspected files, "
+                "but changed-file coverage was incomplete."
+            )
+            metadata["summary"] = (
+                "Review publication is blocked pending inspection of all readable changed files."
+            )
+            parsed = replace(parsed, metadata=metadata, raw_items=[])
         state.turn_state = state.turn_state.transition(
             ConversationTurnState.COMPLETED
         )
