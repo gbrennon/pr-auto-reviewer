@@ -33,7 +33,8 @@ class SubAgentGrade(StrEnum):
     def from_phrase(cls, phrase: str) -> SubAgentGrade:
         """Return the grade matching a supplied grade phrase."""
         try:
-            return cls(phrase.strip().lower())
+            normalized = phrase.strip().lower().replace("dont do this!", "don't do this!")
+            return cls(normalized)
         except (AttributeError, ValueError) as exc:
             raise LlmResponseMalformedError(str(phrase)) from exc
 
