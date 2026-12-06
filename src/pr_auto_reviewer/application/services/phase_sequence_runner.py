@@ -111,7 +111,12 @@ class PhaseSequenceRunner:
         request = PhaseRunRequest(phase, prompt, state, coverage, existing_ids)
         result = self._run_phase(request)
         rerun = lambda corrected, ids: self._run_phase(
-            replace(request, prompt=corrected, existing_ids=request.existing_ids | ids)
+            replace(
+                request,
+                prompt=corrected,
+                existing_ids=request.existing_ids | ids,
+                continuation_messages=result.conversation_messages,
+            )
         )
         return self._adjudicator.adjudicate(
             phase,
@@ -149,6 +154,7 @@ class PhaseSequenceRunner:
                 repo_path=context.repo_path,
                 changed_files=list(context.changed_files),
                 coverage_files=tuple(request.coverage),
+                continuation_messages=request.continuation_messages,
                 model=context.model.strip(),
                 tool_execution=tool,
                 phase_name=request.phase.phase_name,
