@@ -100,7 +100,11 @@ class TestPhaseAdjudicator:
         )
 
         assert result.items == ["corrected finding"]
-        assert manager.calls == ["narrow the task"]
+        assert len(manager.calls) == 1
+        assert "Advisor grade: whatever" in manager.calls[0]
+        assert "narrow the task" in manager.calls[0]
+        assert "original prompt" in manager.calls[0]
+        assert "Analyze the failed response" in manager.calls[0]
 
     def test_stops_after_bounded_bad_grades(self) -> None:
         manager = RecordingManager()
