@@ -133,6 +133,7 @@ class ConversationRunner:
             run_snippet_count=0,
             repeated_tool_call_streak=0,
             read_file_replays={},
+            last_verdict=None,
             turn_state=ConversationTurnStateMachine.initial(),
         )
         return state, context
