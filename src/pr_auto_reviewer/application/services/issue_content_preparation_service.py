@@ -16,6 +16,10 @@ from pr_auto_reviewer.application.ports.outbound.issue_content_preparation_port 
     IssueContentPreparationPort,
 )
 from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
+from pr_auto_reviewer.domain.exceptions import LlmUnavailableError
+from pr_auto_reviewer.domain.exceptions.review_budget_exhausted_error import (
+    ReviewBudgetExhaustedError,
+)
 from pr_auto_reviewer.domain.ports.logger_port import LoggerPort
 from pr_auto_reviewer.domain.value_objects.conversation_message import (
     ConversationMessage,
@@ -31,7 +35,7 @@ from pr_auto_reviewer.domain.value_objects.pull_request_id import PullRequestId
 
 
 class IssueContentPreparationService(IssueContentPreparationPort):
-    """Prepare structured issue title and body for a domain review item.
+    """Prepare structured issue title and body for a domain review finding.
 
     Delegates to a sub-agent conversation to generate an issue title and
     markdown body with Problem, Rationale, and Acceptance Criteria. Falls
@@ -49,10 +53,10 @@ class IssueContentPreparationService(IssueContentPreparationPort):
         self._prompt_renderer = prompt_renderer
         self._logger = logger
 
-    def prepare(self, pr_id: PullRequestId, item: ReviewFinding) -> IssueContent:
+    def prepare(self, pr_id: PullRequestId, finding: ReviewFinding) -> IssueContent:
         """Prepare tracker issue content for domain values."""
-        messages = self._build_messages(item, pr_id)
-        return self._prepare_content(messages, pr_id, item)
+        messages = self._build_messages(finding, pr_id)
+        return self._prepare_content(messages, pr_id, finding)
     def _depth_delta(self, char: str) -> int:
         if char == "{":
             return 1
@@ -213,7 +217,11 @@ class IssueContentPreparationService(IssueContentPreparationPort):
             raw_response = self._chat_port.send(
                 messages, purpose=ConversationPurpose.ISSUE_CONTENT
             )
-        except (OSError, RuntimeError, TypeError, ValueError) as error:
+        except (
+            LlmUnavailableError,
+            ReviewBudgetExhaustedError,
+            RuntimeError,
+        ) as error:
             self._logger.warning(
                 f"Sub-agent issue content preparation failed for item "
                 f"{item.id} on {pr_id}: {error}"

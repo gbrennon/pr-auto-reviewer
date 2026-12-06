@@ -10,6 +10,9 @@ from pr_auto_reviewer.application.services.issue_content_preparation_service imp
     IssueContentPreparationService,
 )
 from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
+from pr_auto_reviewer.domain.exceptions.review_budget_exhausted_error import (
+    ReviewBudgetExhaustedError,
+)
 from pr_auto_reviewer.domain.value_objects.issue_category import IssueCategory
 from pr_auto_reviewer.domain.value_objects.issue_content import IssueContent
 from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
@@ -228,6 +231,18 @@ class TestIssueContentPreparationService:
                 ),
             )
         ]
+        assert content.title == "[MAJOR] bug: Null check missing"
+
+    def test_budget_exhaustion_uses_fallback(
+        self, _pr_id: PullRequestId, _item: ReviewFinding
+    ) -> None:
+        mock_chat_port = MagicMock()
+        mock_chat_port.send.side_effect = ReviewBudgetExhaustedError(
+            "conversation budget exhausted"
+        )
+
+        content = self._build_service(mock_chat_port).prepare(_pr_id, _item)
+
         assert content.title == "[MAJOR] bug: Null check missing"
         assert "Review Item item-1 from owner/repo#42" in content.body
 
