@@ -128,7 +128,7 @@ class TestRunVerificationConversation:
         invalid_tool = json.dumps({"action": "run_snippet", "args": ""})
         mock_chat_port.send.side_effect = [invalid_tool] * 5
         mock_tool_factory.return_value.execute.return_value = {
-            "status": "error", "error": "run_snippet requires a non-empty code argument"
+            "status": "error", "error": "run_snippet requires a non-empty snippet argument"
         }
         runner = _transcript_runner(mock_chat_port, mock_tool_factory)
 
