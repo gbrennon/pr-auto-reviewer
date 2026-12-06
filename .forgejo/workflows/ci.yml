@@ -31,7 +31,8 @@ jobs:
       - name: Run tests
         run: |
           export PATH="$HOME/.local/bin:$PATH"
-          unset PLATFORM_MODE
+          export ENV=production
+          unset PLATFORM_MODE FORGEJO_MODE PLATFORM_TRANSPORT GITHUB_API_URL FORGEJO_API_URL FORGEJO_HOST
           uv run pytest tests/ -x -q
 
       - name: Run Ruff
