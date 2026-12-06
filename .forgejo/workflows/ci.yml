@@ -24,16 +24,22 @@ jobs:
           uv python install 3.14.7
 
       - name: Install locked dependencies
-        run: uv sync --locked
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          uv sync --locked --python 3.14.7
 
       - name: Run tests
-        run: uv run pytest tests/ -x -q
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          uv run pytest tests/ -x -q
 
       - name: Run Ruff
-        run: uv run ruff check src/ tests/
-
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          uv run ruff check src/ tests/
       # Type-check policy: no supported type-check dependency is configured.
       - name: Run Semgrep architecture checks
         run: |
+          export PATH="$HOME/.local/bin:$PATH"
           uv run --with semgrep==1.188.0 semgrep --validate --config .semgrep
           uv run --with semgrep==1.188.0 bash tests/scripts/semgrep_test.sh
