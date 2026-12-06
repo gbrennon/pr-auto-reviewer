@@ -35,6 +35,7 @@ class TestForgejoCiWorkflow:
         assert steps[0] == {"uses": "actions/checkout@v6"}
         assert "uv python install 3.14.7" in commands
         assert "uv sync --locked" in commands
+        assert "uv sync --locked --python 3.14.7" in commands
         assert "uv run pytest tests/ -x -q" in commands
         assert "uv run ruff check src/ tests/" in commands
         assert "uv run --with semgrep==1.188.0 semgrep" in commands
