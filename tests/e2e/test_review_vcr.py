@@ -157,10 +157,6 @@ class TestReviewFlowVCR:
             "--force",
         ]
         exit_code = components.cli_runner.run(review_argv)
-        if scenario["expected_items"] == 0:
-            assert exit_code == 1
-            assert notifier.successes == []
-            return
         assert exit_code == 0
         assert notifier.errors == []
         assert len(notifier.successes) == 1
@@ -219,10 +215,6 @@ class TestReviewFlowVCR:
         )
 
         daemon.start()
-        if scenario.get("expected_items", 0) == 0:
-            assert notifier.successes == []
-            return
-
         assert notifier.errors == []
         assert len(notifier.successes) == 1
         notification_context, notification_detail = notifier.successes[0]
