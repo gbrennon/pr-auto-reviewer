@@ -786,7 +786,7 @@ class TestReviewPullRequestService:
         self, mock_pr_repository, mock_changeset_fetcher,
         mock_review_context_factory, mock_llm_review, mock_review_publisher,
     ):
-        """A clean model result is rejected without a deterministic finding."""
+        """A clean approved model result is published without a deterministic finding."""
         cmd = _cmd()
         diff = PullRequestDiff(
             pr_id=cmd.pr_id,
@@ -804,17 +804,17 @@ class TestReviewPullRequestService:
             ReviewVerdict.APPROVED
         )
 
-        with pytest.raises(ReviewVerdictError, match="without findings"):
-            ReviewPullRequestService(ReviewPullRequestDependencies(
-                mock_pr_repository,
-                mock_changeset_fetcher,
-                mock_review_context_factory,
-                mock_llm_review,
-                mock_review_publisher,
-                logger=FakeLogger(),
-            )).execute(_request(cmd))
+        result = ReviewPullRequestService(ReviewPullRequestDependencies(
+            mock_pr_repository,
+            mock_changeset_fetcher,
+            mock_review_context_factory,
+            mock_llm_review,
+            mock_review_publisher,
+            logger=FakeLogger(),
+        )).execute(_request(cmd))
 
-        mock_review_publisher.publish.assert_not_called()
+        assert result.reviewed is True
+        mock_review_publisher.publish.assert_called_once()
 
     def test_limits_noisy_log_findings_to_five(
         self, mock_pr_repository, mock_changeset_fetcher,
