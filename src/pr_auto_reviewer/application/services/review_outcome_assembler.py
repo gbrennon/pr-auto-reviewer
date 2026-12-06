@@ -63,8 +63,9 @@ class ReviewOutcomeAssembler:
                 rejections=self._rejections(data),
                 coverage_gaps=self._coverage_gaps(data),
             )
+            current = self._merge_history(current, context)
             return _PhaseRunOutcome(
-                review=self._merge_history(current, context),
+                review=current,
                 sufficiency=sufficiency,
             )
         aggregate = self._aggregate(data, context)
