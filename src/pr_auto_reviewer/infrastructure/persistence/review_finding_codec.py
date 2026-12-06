@@ -7,7 +7,7 @@ with atomic writes and structured deserialization.
 from __future__ import annotations
 
 from ...domain.entities.review_finding import ReviewFinding
-from ...domain.exceptions import RepositoryCorruptedError
+from ...domain.exceptions import DomainError, RepositoryCorruptedError
 from ...domain.value_objects.issue_category import IssueCategory
 from ...domain.value_objects.item_severity import ItemSeverity
 
@@ -63,28 +63,49 @@ class ReviewFindingCodec:
             )
             severity = self._severity(raw_item)
             category = self._category(raw_item)
+            file_path = raw_item.get("file_path")
+            if file_path is not None and not isinstance(file_path, str):
+                raise TypeError("file_path must be a string or null")
             return ReviewFinding(
                 severity=severity,
                 category=category,
-                file_path=raw_item.get("file_path"),
+                file_path=file_path,
                 description=description,
                 id=item_id,
-                line=raw_item.get("line", ""),
-                current_code=raw_item.get("current_code", ""),
-                suggested_fix=raw_item.get("suggested_fix", ""),
-                root_cause=raw_item.get("root_cause", ""),
-                reproduction=raw_item.get("reproduction", ""),
-                acceptance_criteria=raw_item.get("acceptance_criteria", ""),
-                detection_method=raw_item.get("detection_method", ""),
+                line=self._optional_text(raw_item, "line"),
+                current_code=self._optional_text(raw_item, "current_code"),
+                suggested_fix=self._optional_text(raw_item, "suggested_fix"),
+                root_cause=self._optional_text(raw_item, "root_cause"),
+                reproduction=self._optional_text(raw_item, "reproduction"),
+                acceptance_criteria=self._optional_text(
+                    raw_item, "acceptance_criteria"
+                ),
+                detection_method=self._optional_text(
+                    raw_item, "detection_method"
+                ),
                 status=raw_item.get("status", "open"),
-                status_explanation=raw_item.get("status_explanation", ""),
+                status_explanation=self._optional_text(
+                    raw_item, "status_explanation"
+                ),
             )
         except RepositoryCorruptedError:
             raise
-        except (KeyError, TypeError, ValueError) as exc:
+        except (
+            AttributeError,
+            DomainError,
+            KeyError,
+            TypeError,
+            ValueError,
+        ) as exc:
             raise RepositoryCorruptedError(
                 f"Persisted review item is malformed: {exc}"
             ) from exc
+
+    def _optional_text(self, raw_item: dict, field: str) -> str:
+        value = raw_item.get(field, "")
+        if not isinstance(value, str):
+            raise TypeError(f"{field} must be a string")
+        return value
 
     def _required_text(self, raw_item: dict, field: str) -> str:
         value = raw_item[field]
