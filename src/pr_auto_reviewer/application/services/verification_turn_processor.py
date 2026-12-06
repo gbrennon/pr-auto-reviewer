@@ -153,10 +153,8 @@ class VerificationTurnProcessor:
             f"Tool result ({len(result_json)} chars): {result_json[:300]}"
         )
         messages.append(ConversationMessage(role="user", content=result_json))
-        invalid_tool_calls = (
-            request.invalid_tool_calls + 1
-            if isinstance(result, dict) and result.get("status") == "error"
-            else 0
+        invalid_tool_calls = request.invalid_tool_calls + int(
+            isinstance(result, dict) and result.get("status") == "error"
         )
         if repeated_tool_calls >= _MAX_REPEATED_TOOL_CALLS:
             self._logger.warning("Verification repeated one tool call; aborting")
