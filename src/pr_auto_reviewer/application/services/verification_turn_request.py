@@ -22,3 +22,6 @@ class VerificationTurnRequest:
     guardrails: ConversationGuardrails
     tool_service: Any
     audit: bool
+    last_tool_signature: str | None = None
+    repeated_tool_calls: int = 0
+    invalid_tool_calls: int = 0
