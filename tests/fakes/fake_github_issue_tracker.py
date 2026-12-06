@@ -9,6 +9,10 @@ from pr_auto_reviewer.domain.entities.issue import Issue
 from pr_auto_reviewer.domain.value_objects.pull_request_id import PullRequestId
 
 
+class FakeGithubIssueTrackerError(RuntimeError):
+    """A simulated GitHub API failure from the fake tracker."""
+
+
 class FakeGithubIssueTracker(IssueTrackerPort):
     """Fake GithubIssueTracker that tracks create calls without making HTTP calls."""
 
@@ -44,4 +48,4 @@ class FakeGithubIssueTracker(IssueTrackerPort):
 
     def simulate_error(self, repository: str, title: str, body: str) -> None:
         """Simulate a create error for testing error handling."""
-        raise Exception("Simulated API error")
+        raise FakeGithubIssueTrackerError("Simulated API error")

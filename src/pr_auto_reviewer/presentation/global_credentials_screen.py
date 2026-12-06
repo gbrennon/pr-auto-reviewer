@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import ClassVar
+
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.widgets import Button, Input, Select, Static
@@ -12,6 +14,7 @@ from pr_auto_reviewer.presentation.navigation import (
     NavigationSelect,
 )
 
+
 class GlobalCredentialsScreen(NavigationScreen):
     """Set or clear one platform-global role credential."""
 
@@ -22,7 +25,7 @@ class GlobalCredentialsScreen(NavigationScreen):
     #help, #status, #error { margin: 1; }
     #error { color: $error; }
     """
-    BINDINGS = [
+    BINDINGS: ClassVar[list[Binding]] = [
         Binding("q", "back", "Back", priority=True),
         Binding("escape", "back", "Back", priority=True),
     ]
@@ -75,5 +78,5 @@ class GlobalCredentialsScreen(NavigationScreen):
                 f"Global {platform} {role} credential {action}"
             )
             self.query_one("#error", Static).update("")
-        except Exception as error:
+        except (OSError, RuntimeError, ValueError) as error:
             self.query_one("#error", Static).update(f"Credential error: {error}")

@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-from tests.fakes.fake_github_repo_lister import FakeGithubRepoLister
+from tests.fakes.fake_github_repo_lister import (
+    FakeGithubRepoLister,
+    FakeGithubRepoListerError,
+)
 
 
 class TestFakeGithubRepoLister:
@@ -39,5 +42,5 @@ class TestFakeGithubRepoLister:
         try:
             fake.simulate_error_list_repos()
             assert False, "Should have raised an exception"
-        except Exception as e:
-            assert "Simulated GitHub API error" in str(e)
+        except FakeGithubRepoListerError as error:
+            assert "Simulated GitHub API error" in str(error)

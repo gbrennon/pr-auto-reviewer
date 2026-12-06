@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
+
 from pr_auto_reviewer.domain.exceptions.llm_response_malformed_error import (
     LlmResponseMalformedError,
 )

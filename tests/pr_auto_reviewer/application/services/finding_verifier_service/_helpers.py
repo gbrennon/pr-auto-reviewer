@@ -19,7 +19,7 @@ from pr_auto_reviewer.application.services.verification_conversation import (
 from pr_auto_reviewer.application.services.verification_response_parser import (
     VerificationResponseParser,
 )
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.messages.commands.verify_findings_command import (
     VerifyFindingsCommand,
 )
@@ -43,8 +43,8 @@ def _item(
     file_path: str | None = "src/a.py",
     current_code: str = "bad",
     suggested_fix: str = "good",
-) -> ReviewItem:
-    return ReviewItem(
+) -> ReviewFinding:
+    return ReviewFinding(
         id=item_id,
         severity=severity,
         category=category,
@@ -93,4 +93,4 @@ def _execute(verifier, command):
     return VerifyFindingsCommandAdapter(verifier).execute(command)
 
 
-__all__ = ['FakeContextPromptRenderer', 'FakeConversationPromptRenderer', 'FakeLogger', 'FindingSourceContext', 'FindingVerifierDependencies', 'FindingVerifierService', 'IssueCategory', 'ItemSeverity', 'Path', 'ReviewItem', 'VerificationAuditTranscriptRunner', 'VerificationConversation', 'VerificationResponseParser', 'VerifyFindingsCommand', '_dependencies', '_execute', '_item', '_transcript_runner', '_verifier', 'json']
+__all__ = ['FakeContextPromptRenderer', 'FakeConversationPromptRenderer', 'FakeLogger', 'FindingSourceContext', 'FindingVerifierDependencies', 'FindingVerifierService', 'IssueCategory', 'ItemSeverity', 'Path', 'ReviewFinding', 'VerificationAuditTranscriptRunner', 'VerificationConversation', 'VerificationResponseParser', 'VerifyFindingsCommand', '_dependencies', '_execute', '_item', '_transcript_runner', '_verifier', 'json']

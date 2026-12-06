@@ -43,7 +43,7 @@ class TestIssue:
             )
 
     def test_rejects_invalid_source_pr_identity(self) -> None:
-        with pytest.raises(ValueError, match="source_pr_id"):
+        with pytest.raises(TypeError, match="source_pr_id"):
             Issue(
                 id=1,
                 repository="owner/repo",
@@ -141,7 +141,7 @@ class TestIssue:
             source_pr_id=pr_id, source_item_id="id-1",
         )
         with pytest.raises(FrozenInstanceError):
-            setattr(issue, "id", 200)
+            issue.id = 200
 
     def test_immutable_source_pr_id(self) -> None:
         pr_id = PullRequestId(repository="r", number=1)
@@ -150,4 +150,4 @@ class TestIssue:
             source_pr_id=pr_id, source_item_id="id-1",
         )
         with pytest.raises(FrozenInstanceError):
-            setattr(issue, "source_pr_id", PullRequestId(repository="x", number=99))
+            issue.source_pr_id = PullRequestId(repository="x", number=99)

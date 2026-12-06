@@ -17,7 +17,7 @@ from ._helpers import (
     Path,
     PullRequestDiff,
     PullRequestId,
-    ReviewItem,
+    ReviewFinding,
     ReviewPullRequestRequest,
     ReviewPullRequestService,
     ReviewVerdict,
@@ -29,4 +29,5 @@ from ._helpers import (
 )
 from .test_review_verdict import TestReviewVerdict
 
-__all__ = ['FIXTURES', 'CodeReview', 'CommitSha', 'ComposedPrompt', 'FakeChangesetFetcher', 'FakeLlmReview', 'FakePullRequestRepository', 'FakeReviewContextFactory', 'FakeReviewPublisher', 'IssueCategory', 'ItemSeverity', 'LlmUnavailableError', 'MagicMock', 'Path', 'PullRequestDiff', 'PullRequestId', 'ReviewItem', 'ReviewPullRequestDependencies', 'ReviewPullRequestRequest', 'ReviewPullRequestService', 'ReviewVerdict', 'TestReviewVerdict', 'annotations', 'json', 'pytest', 'req']
+__all__ = ['FIXTURES', 'CodeReview', 'CommitSha', 'ComposedPrompt', 'FakeChangesetFetcher', 'FakeLlmReview', 'FakePullRequestRepository', 'FakeReviewContextFactory', 'FakeReviewPublisher', 'IssueCategory', 'ItemSeverity', 'LlmUnavailableError', 'MagicMock', 'Path', 'PullRequestDiff', 'PullRequestId', 'ReviewFinding', 'ReviewPullRequestDependencies', 'ReviewPullRequestRequest', 'ReviewPullRequestService', 'ReviewVerdict', 'TestReviewVerdict', 'annotations', 'json', 'pytest', 'req']
+__all__ += ["_load_fixture"]

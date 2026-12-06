@@ -16,9 +16,6 @@ from pr_auto_reviewer.application.services.agent_conversation_service import (
 from pr_auto_reviewer.application.services.turn_parser_service import (
     TurnParserService,
 )
-from pr_auto_reviewer.infrastructure.dto_mappers import (
-    RunAgentConversationDtoMapper,
-)
 from pr_auto_reviewer.domain.exceptions.llm_unavailable_error import (
     LlmUnavailableError,
 )
@@ -31,7 +28,7 @@ from pr_auto_reviewer.domain.messages.commands.parse_review_turn_command import 
 from pr_auto_reviewer.domain.messages.commands.run_agent_conversation_command import (
     RunAgentConversationCommand,
 )
-from pr_auto_reviewer.domain.services.review_item_factory import ReviewItemFactory
+from pr_auto_reviewer.domain.services.review_finding_factory import ReviewFindingFactory
 from pr_auto_reviewer.domain.value_objects.advisor_directive import (
     AdvisorDirective,
 )
@@ -51,6 +48,9 @@ from pr_auto_reviewer.domain.value_objects.turn_kind import TurnKind
 from pr_auto_reviewer.domain.value_objects.turn_parse_result import TurnParseResult
 from pr_auto_reviewer.infrastructure.command_bus.in_memory_command_bus import (
     InMemoryCommandBus,
+)
+from pr_auto_reviewer.infrastructure.dto_mappers import (
+    RunAgentConversationDtoMapper,
 )
 from pr_auto_reviewer.infrastructure.llm.review_response_parser import (
     ReviewResponseParser,
@@ -122,7 +122,7 @@ def _agent_facade(**values: Any) -> AgentConversationService:
     )
 
 
-__all__ = ['EXPLORATION_DEMAND', 'AdvisorDirective', 'AdvisorTurnEvidence', 'AgentConversationCommandRunner', 'AgentConversationService', 'Any', 'ConversationMessage', 'FakeContextPromptRenderer', 'FakeConversationPromptRenderer', 'FakeLogger', 'InMemoryCommandBus', 'LlmUnavailableError', 'MagicMock', 'MaxTurnsExceededError', 'ParseReviewTurnCommand', 'Path', 'PhaseResult', 'ReviewItemFactory', 'ReviewResponseParser', 'RunAgentConversationCommand', 'SimpleNamespace', 'SubAgentGrade', 'ToolCall', 'ToolResult', 'TurnKind', 'TurnParseResult', 'TurnParserService', '_StubToolExecution', '_agent_facade', '_agent_service', '_command', '_tool_parse', '_verdict_parse', 'annotations']
+__all__ = ['EXPLORATION_DEMAND', 'AdvisorDirective', 'AdvisorTurnEvidence', 'AgentConversationCommandRunner', 'AgentConversationService', 'Any', 'ConversationMessage', 'FakeContextPromptRenderer', 'FakeConversationPromptRenderer', 'FakeLogger', 'InMemoryCommandBus', 'LlmUnavailableError', 'MagicMock', 'MaxTurnsExceededError', 'ParseReviewTurnCommand', 'Path', 'PhaseResult', 'ReviewFindingFactory', 'ReviewResponseParser', 'RunAgentConversationCommand', 'SimpleNamespace', 'SubAgentGrade', 'ToolCall', 'ToolResult', 'TurnKind', 'TurnParseResult', 'TurnParserService', '_StubToolExecution', '_agent_facade', '_agent_service', '_command', '_tool_parse', '_verdict_parse', 'annotations']
 
 
 class _StubToolExecution:

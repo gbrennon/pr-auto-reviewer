@@ -1,6 +1,6 @@
 # Generated Issue Format
 
-Issues created by PR Auto Reviewer follow a standardized structure built by `IssueBodyBuilder`.
+Issues created by PR Auto Reviewer use deterministic fallback formatting from `IssueContentPreparationService` when needed.
 
 ### Issue Title
 

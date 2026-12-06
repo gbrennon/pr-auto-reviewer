@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from ._helpers import *
 
 
@@ -106,6 +108,55 @@ class TestTurnParserService:
             )
 
             assert result.kind == TurnKind.UNPARSEABLE.value
+    @pytest.mark.parametrize(
+        "verdict",
+        (
+            "not approved",
+            "approved but critical problems remain",
+        ),
+    )
+    def test_negated_or_conflicting_json_verdict_is_unparseable(
+        self, verdict: str,
+    ) -> None:
+        content = json.dumps({
+            "verdict": verdict,
+            "reason": "r",
+            "summary": "s",
+            "items": [],
+            "suggestions": [],
+            "praise": [],
+        })
+
+        result = TurnParserService(ReviewResponseParser()).execute(
+            ParseReviewTurnRequest(content=content)
+        )
+
+        assert result.kind == TurnKind.UNPARSEABLE.value
+
+    @pytest.mark.parametrize(
+        "verdict",
+        (
+            "not approved",
+            "approved but critical problems remain",
+        ),
+    )
+    def test_negated_or_conflicting_markdown_verdict_is_unparseable(
+        self, verdict: str,
+    ) -> None:
+        content = (
+            f"## Verdict\n{verdict}\n"
+            "Reason: r\n"
+            "## Summary\ns\n"
+            "## Items\n"
+            "## Suggestions\n"
+            "## Praise\n"
+        )
+
+        result = TurnParserService(ReviewResponseParser()).execute(
+            ParseReviewTurnRequest(content=content)
+        )
+
+        assert result.kind == TurnKind.UNPARSEABLE.value
 
     def test_malformed_item_is_unparseable(self) -> None:
         content = json.dumps({

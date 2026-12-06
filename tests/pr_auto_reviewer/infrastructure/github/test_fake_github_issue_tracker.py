@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from pr_auto_reviewer.domain.entities.issue import Issue
 from pr_auto_reviewer.domain.value_objects.pull_request_id import PullRequestId
-from tests.fakes.fake_github_issue_tracker import FakeGithubIssueTracker
+from tests.fakes.fake_github_issue_tracker import (
+    FakeGithubIssueTracker,
+    FakeGithubIssueTrackerError,
+)
 
 
 class TestFakeGithubIssueTracker:
@@ -42,5 +45,5 @@ class TestFakeGithubIssueTracker:
         try:
             fake.simulate_error("owner/repo", "Test Title", "Test Body")
             assert False, "Should have raised an exception"
-        except Exception as e:
-            assert "Simulated API error" in str(e)
+        except FakeGithubIssueTrackerError as error:
+            assert "Simulated API error" in str(error)

@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from ..entities.review_item import ReviewItem
+from ..entities.review_finding import ReviewFinding
 from ..value_objects.code_review import CodeReview
 from ..value_objects.review_audit_result import ReviewAuditResult
 from ..value_objects.review_verdict import ReviewVerdict
 from ..value_objects.sub_review_guardrails import SubReviewGuardrails
+from .review_finding_factory import ReviewFindingFactory
 from .review_history_entry_merger import ReviewHistoryEntryMerger
-from .review_item_factory import ReviewItemFactory
 
 
 class ReviewHistoryMerger:
@@ -65,14 +65,14 @@ class ReviewHistoryMerger:
 
     def _merge_praise(
         self,
-        entries: list[ReviewItem],
+        entries: list[ReviewFinding],
         reserved: set[str],
-    ) -> list[ReviewItem]:
+    ) -> list[ReviewFinding]:
         praise = []
         for entry in entries:
             if not entry.id or entry.id in reserved:
                 entry = replace(
-                    entry, id=ReviewItemFactory.generate_id(frozenset(reserved))
+                    entry, id=ReviewFindingFactory.generate_id(frozenset(reserved))
                 )
             reserved.add(entry.id)
             praise.append(entry)

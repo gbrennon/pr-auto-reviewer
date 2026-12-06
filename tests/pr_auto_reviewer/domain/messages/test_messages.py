@@ -1,7 +1,7 @@
 """Tests for review-item status details in repository comments."""
 
 from pr_auto_reviewer.domain.entities.issue import Issue
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.messages.messages import (
     dismissed_items_message,
     issue_creation_failed_message,
@@ -14,14 +14,16 @@ from pr_auto_reviewer.domain.value_objects.issue_command_action import (
 )
 from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
 from pr_auto_reviewer.domain.value_objects.pull_request_id import PullRequestId
-from pr_auto_reviewer.domain.value_objects.review_item_status import ReviewItemStatus
+from pr_auto_reviewer.domain.value_objects.review_finding_status import (
+    ReviewFindingStatus,
+)
 
 
 class TestIssueCreatedMessage:
     """Repository comments identify the source item and its current status."""
 
     def test_open_blocking_item_is_reported_as_still_relevant(self) -> None:
-        item = ReviewItem(
+        item = ReviewFinding(
             id="afc64b",
             severity=ItemSeverity.MAJOR,
             category=IssueCategory.BUG,
@@ -44,13 +46,13 @@ class TestIssueCreatedMessage:
         assert "status: open (still relevant)" in message
 
     def test_resolved_item_is_reported_as_no_longer_relevant(self) -> None:
-        item = ReviewItem(
+        item = ReviewFinding(
             id="fb864c",
             severity=ItemSeverity.INFO,
             category=IssueCategory.GENERAL,
             file_path="src/config.py",
             description="Clarify configuration construction",
-            status=ReviewItemStatus.RESOLVED,
+            status=ReviewFindingStatus.RESOLVED,
         )
         issue = Issue(
             id=179,
@@ -69,7 +71,7 @@ class TestIssueCreatedMessage:
 
     def test_dismissed_message_identifies_item(self) -> None:
         """Dismissal acknowledgements identify the non-blocking item."""
-        item = ReviewItem(
+        item = ReviewFinding(
             id="s1",
             severity=ItemSeverity.INFO,
             category=IssueCategory.STYLE,
@@ -84,7 +86,7 @@ class TestIssueCreatedMessage:
 
     def test_rejected_message_identifies_blocking_item(self) -> None:
         """Rejection acknowledgements explain the blocking restriction."""
-        item = ReviewItem(
+        item = ReviewFinding(
             id="b1",
             severity=ItemSeverity.MAJOR,
             category=IssueCategory.BUG,
@@ -100,7 +102,7 @@ class TestIssueCreatedMessage:
         assert "`b1` [BLOCKING] (major bug; status: open)" in message
 
     def test_issue_creation_failure_message_identifies_related_item(self) -> None:
-        item = ReviewItem(
+        item = ReviewFinding(
             id="failed-1",
             severity=ItemSeverity.MINOR,
             category=IssueCategory.STYLE,

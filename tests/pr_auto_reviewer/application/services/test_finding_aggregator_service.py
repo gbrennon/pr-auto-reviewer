@@ -5,7 +5,7 @@ import pytest
 from pr_auto_reviewer.application.services.finding_aggregator_service import (
     FindingAggregatorService,
 )
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.exceptions.review_verdict_error import ReviewVerdictError
 from pr_auto_reviewer.domain.messages.commands.aggregate_review_findings_command import (
     AggregateReviewFindingsCommand,
@@ -19,15 +19,15 @@ from pr_auto_reviewer.infrastructure.command_bus.aggregate_review_findings_comma
 )
 
 
-def _review_item(
+def _review_finding(
     description: str,
     *,
     item_id: str = "id-1",
     severity: ItemSeverity = ItemSeverity.MINOR,
     category: IssueCategory = IssueCategory.BUG,
     file_path: str | None = "x.py",
-) -> ReviewItem:
-    return ReviewItem(
+) -> ReviewFinding:
+    return ReviewFinding(
         id=item_id,
         severity=severity,
         category=category,
@@ -41,7 +41,7 @@ def _phase_result(
     verdict: str = "approved",
     reason: str = "Explicit review reason",
     summary: str = "Explicit review summary",
-    items: list[ReviewItem] | None = None,
+    items: list[ReviewFinding] | None = None,
     suggestions: list[dict[str, str]] | None = None,
     praise: list[dict[str, str]] | None = None,
 ) -> PhaseResult:
@@ -63,12 +63,12 @@ class TestFindingAggregator:
 
     def test_execute_requires_explicit_phase_result(self, mock_reason_factory) -> None:
         items = [
-            _review_item(
+            _review_finding(
                 "Off-by-one in loop",
                 severity=ItemSeverity.MAJOR,
                 file_path="src/utils.py",
             ),
-            _review_item("Use f-strings", file_path="src/main.py"),
+            _review_finding("Use f-strings", file_path="src/main.py"),
         ]
         aggregator = FindingAggregatorService(mock_reason_factory)
 
@@ -81,8 +81,8 @@ class TestFindingAggregator:
         self, mock_reason_factory,
     ) -> None:
         items = [
-            _review_item("Off-by-one in loop"),
-            _review_item("Off-by-one in loop"),
+            _review_finding("Off-by-one in loop"),
+            _review_finding("Off-by-one in loop"),
         ]
         mock_reason_factory.make.return_value = "Stub reason"
         aggregator = FindingAggregatorService(mock_reason_factory)
@@ -102,8 +102,8 @@ class TestFindingAggregator:
         self, mock_reason_factory,
     ) -> None:
         items = [
-            _review_item("Off-by-one in loop"),
-            _review_item(
+            _review_finding("Off-by-one in loop"),
+            _review_finding(
                 "Off-by-one in loop"
                 ". This was previously identified but may have additional instances."
             ),
@@ -124,7 +124,7 @@ class TestFindingAggregator:
     def test_blocking_items_require_explicit_phase_result(
         self, mock_reason_factory,
     ) -> None:
-        items = [_review_item("SQL injection", category=IssueCategory.SECURITY)]
+        items = [_review_finding("SQL injection", category=IssueCategory.SECURITY)]
         aggregator = FindingAggregatorService(mock_reason_factory)
 
         with pytest.raises(ReviewVerdictError):
@@ -138,7 +138,7 @@ class TestFindingAggregator:
         self, mock_reason_factory,
     ) -> None:
         items = [
-            _review_item(
+            _review_finding(
                 "Use f-strings",
                 severity=ItemSeverity.INFO,
                 category=IssueCategory.STYLE,
@@ -188,7 +188,7 @@ class TestFindingAggregator:
     def test_phase_result_summary_takes_precedence(
         self, mock_reason_factory,
     ) -> None:
-        items = [_review_item("Off-by-one in loop")]
+        items = [_review_finding("Off-by-one in loop")]
         phase_result = _phase_result(items=items, summary="LLM summary")
         mock_reason_factory.make.return_value = "Stub reason"
         aggregator = FindingAggregatorService(mock_reason_factory)
@@ -202,7 +202,7 @@ class TestFindingAggregator:
     def test_phase_result_verdict_is_coerced(
         self, mock_reason_factory,
     ) -> None:
-        items = [_review_item("Use f-strings")]
+        items = [_review_finding("Use f-strings")]
         phase_result = _phase_result(
             items=items, verdict="changes requested",
         )
@@ -214,11 +214,33 @@ class TestFindingAggregator:
         )
 
         assert review.verdict == ReviewVerdict.CHANGES_REQUESTED
+    @pytest.mark.parametrize(
+        "verdict",
+        (
+            "not approved",
+            "approved but critical problems remain",
+            "changes requested but no issues remain",
+        ),
+    )
+    def test_phase_result_rejects_negated_or_conflicting_verdict(
+        self, mock_reason_factory, verdict: str,
+    ) -> None:
+        aggregator = FindingAggregatorService(mock_reason_factory)
+
+        with pytest.raises(ReviewVerdictError):
+            _execute(
+                aggregator,
+                AggregateReviewFindingsCommand(
+                    items=[],
+                    phase_result=_phase_result(verdict=verdict),
+                    model_used="test model",
+                ),
+            )
 
     def test_phase_result_suggestions_and_praise_are_parsed(
         self, mock_reason_factory,
     ) -> None:
-        items = [_review_item("Off-by-one in loop")]
+        items = [_review_finding("Off-by-one in loop")]
         phase_result = _phase_result(
             items=items,
             suggestions=[
@@ -247,7 +269,7 @@ class TestFindingAggregator:
         source_file.parent.mkdir(parents=True)
         source_file.write_text("x = 1\n")
         absolute_path = "/cache/clones/repo/src/main.py"
-        items = [_review_item("Off-by-one in loop")]
+        items = [_review_finding("Off-by-one in loop")]
         phase_result = _phase_result(
             items=items,
             suggestions=[
@@ -283,7 +305,7 @@ class TestFindingAggregator:
     def test_phase_result_reason_used_when_builder_returns_empty(
         self, mock_reason_factory,
     ) -> None:
-        items = [_review_item("Off-by-one in loop")]
+        items = [_review_finding("Off-by-one in loop")]
         phase_result = _phase_result(items=items, reason="LLM reason")
         mock_reason_factory.make.return_value = ""
         aggregator = FindingAggregatorService(mock_reason_factory)
@@ -298,7 +320,7 @@ class TestFindingAggregator:
         self, mock_reason_factory,
     ) -> None:
         """suggestions_phase_result feeds suggestions; verdict/reason/summary/praise stay on phase_result."""
-        items = [_review_item("Off-by-one in loop")]
+        items = [_review_finding("Off-by-one in loop")]
         phase_result = _phase_result(
             items=items,
             summary="From last phase",
@@ -330,7 +352,7 @@ class TestFindingAggregator:
     def test_phase_result_llm_reason_takes_precedence_over_factory(
         self, mock_reason_factory,
     ) -> None:
-        items = [_review_item("Off-by-one in loop")]
+        items = [_review_finding("Off-by-one in loop")]
         phase_result = _phase_result(
             items=items,
             reason="Deep model explanation",
@@ -348,7 +370,7 @@ class TestFindingAggregator:
     def test_deduplicate_overlapping_code_snippets_keeps_higher_severity(
         self, mock_reason_factory,
     ) -> None:
-        item1 = ReviewItem(
+        item1 = ReviewFinding(
             id="item-1",
             severity=ItemSeverity.CRITICAL,
             category=IssueCategory.BUG,
@@ -358,7 +380,7 @@ class TestFindingAggregator:
             current_code="        # BUG comment\n        _ = self_level.nonexistent_attribute",
             suggested_fix="        if self_level is None:\n            raise ArchitectureError()",
         )
-        item2 = ReviewItem(
+        item2 = ReviewFinding(
             id="item-2",
             severity=ItemSeverity.MINOR,
             category=IssueCategory.MAINTAINABILITY,
@@ -385,7 +407,7 @@ class TestFindingAggregator:
     def test_deduplicate_overlapping_lines_keeps_higher_severity(
         self, mock_reason_factory,
     ) -> None:
-        item1 = ReviewItem(
+        item1 = ReviewFinding(
             id="item-1",
             severity=ItemSeverity.MINOR,
             category=IssueCategory.STYLE,
@@ -393,7 +415,7 @@ class TestFindingAggregator:
             line="10-15",
             description="Style issue on lines 10-15",
         )
-        item2 = ReviewItem(
+        item2 = ReviewFinding(
             id="item-2",
             severity=ItemSeverity.MAJOR,
             category=IssueCategory.STYLE,
@@ -437,14 +459,14 @@ class TestFindingAggregator:
     def test_multi_phase_preserves_explicit_phase_summary_and_reason(
         self, mock_reason_factory,
     ) -> None:
-        item1 = ReviewItem(
+        item1 = ReviewFinding(
             id="item-1",
             severity=ItemSeverity.CRITICAL,
             category=IssueCategory.BUG,
             file_path="src/validator.py",
             description="Critical bug in validator",
         )
-        item2 = ReviewItem(
+        item2 = ReviewFinding(
             id="item-2",
             severity=ItemSeverity.MINOR,
             category=IssueCategory.MAINTAINABILITY,

@@ -1,12 +1,12 @@
 """ReasonFactory — builds an expressive reason string from review items."""
 
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 
 
 class ReasonFactory:
     """Builds an expressive reason string from a list of review items."""
 
-    def make(self, items: list[ReviewItem]) -> str:
+    def make(self, items: list[ReviewFinding]) -> str:
         """Group items by severity and category into a human-readable sentence.
 
         Returns ``"No issues found."`` when the item list is empty.
@@ -14,7 +14,7 @@ class ReasonFactory:
         if not items:
             return "No issues found."
 
-        severity_groups: dict[str, list[ReviewItem]] = {
+        severity_groups: dict[str, list[ReviewFinding]] = {
             "critical": [],
             "major": [],
             "minor": [],

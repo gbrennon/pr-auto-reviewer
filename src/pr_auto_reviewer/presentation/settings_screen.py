@@ -1,17 +1,24 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from textual.app import ComposeResult
+from typing import ClassVar
 
+from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.widgets import Button, Static
 
-from pr_auto_reviewer.presentation.settings_services_port import SettingsServicesPort
 from pr_auto_reviewer.presentation.general_settings_screen import GeneralSettingsScreen
-from pr_auto_reviewer.presentation.global_credentials_screen import GlobalCredentialsScreen
+from pr_auto_reviewer.presentation.global_credentials_screen import (
+    GlobalCredentialsScreen,
+)
 from pr_auto_reviewer.presentation.navigation import NavigationMode, NavigationScreen
-from pr_auto_reviewer.presentation.repository_credentials_screen import RepositoryCredentialsScreen
-from pr_auto_reviewer.presentation.repository_management_screen import RepositoryManagementScreen
+from pr_auto_reviewer.presentation.repository_credentials_screen import (
+    RepositoryCredentialsScreen,
+)
+from pr_auto_reviewer.presentation.repository_management_screen import (
+    RepositoryManagementScreen,
+)
+from pr_auto_reviewer.presentation.settings_services_port import SettingsServicesPort
 
 
 class SettingsScreen(NavigationScreen):
@@ -25,7 +32,7 @@ class SettingsScreen(NavigationScreen):
     #action-status, #error { margin: 1; }
     #error { color: $error; }
     """
-    BINDINGS = [
+    BINDINGS: ClassVar[list[Binding]] = [
         Binding("q", "back", "Back", priority=True),
         Binding("escape", "back", "Back", priority=True),
     ]
@@ -92,5 +99,5 @@ class SettingsScreen(NavigationScreen):
                         self._on_navigation_mode_changed,
                     )
                 )
-        except Exception as error:
+        except (OSError, RuntimeError, ValueError) as error:
             self.query_one("#error", Static).update(f"Settings error: {error}")

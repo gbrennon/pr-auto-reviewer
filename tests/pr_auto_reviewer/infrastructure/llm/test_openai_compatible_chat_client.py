@@ -10,11 +10,11 @@ from unittest.mock import patch
 import pytest
 import requests
 
-from pr_auto_reviewer.domain.value_objects.conversation_message import (
-    ConversationMessage,
-)
 from pr_auto_reviewer.domain.exceptions.llm_unavailable_error import (
     LlmUnavailableError,
+)
+from pr_auto_reviewer.domain.value_objects.conversation_message import (
+    ConversationMessage,
 )
 from pr_auto_reviewer.infrastructure.llm.chat_client_settings import (
     ChatClientSettings,
@@ -256,14 +256,15 @@ class TestOpenAiCompatibleChatClient:
         with patch(
             "pr_auto_reviewer.infrastructure.llm.openai_compatible_chat_client.time.monotonic",
             side_effect=[0.0, 0.0, 11.0, 11.0, 11.0, 11.0],
-        ):
-            with pytest.raises(LlmUnavailableError):
-                client.send([ConversationMessage(role="user", content="hi")])
+        ), pytest.raises(LlmUnavailableError):
+            client.send([ConversationMessage(role="user", content="hi")])
 
     def test_send_falls_back_to_reasoning_content(self) -> None:
         lines = [
-            'data: {"choices": [{"delta": '
-            '{"reasoning_content": "thinking"}}]}',
+            (
+                'data: {"choices": [{"delta": '
+                '{"reasoning_content": "thinking"}}]}'
+            ),
             "data: [DONE]",
         ]
 
@@ -306,9 +307,8 @@ class TestOpenAiCompatibleChatClient:
             http_post=fake_post,
         )
 
-        with caplog.at_level(logging.ERROR):
-            with pytest.raises(LlmUnavailableError):
-                client.send([ConversationMessage(role="user", content="hi")])
+        with caplog.at_level(logging.ERROR), pytest.raises(LlmUnavailableError):
+            client.send([ConversationMessage(role="user", content="hi")])
 
         assert "HTTP 400" in caplog.text
 

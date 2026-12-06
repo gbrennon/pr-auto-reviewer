@@ -1,6 +1,7 @@
 import dataclasses
 from dataclasses import dataclass
 
+
 # ruleid: python-domain-boundary-dataclasses-must-be-frozen
 @dataclass
 class MutableBoundary:

@@ -82,7 +82,7 @@
 │                      DOMAIN LAYER                               │
 │                                                                 │
 │  ┌─────────────────┐       ┌─────────────────┐                 │
-│  │  PullRequest    │◀──────│  ReviewItem     │                 │
+│  │  PullRequest    │◀──────│  ReviewFinding     │                 │
 │  │  (Aggregate)    │       │  (Entity)       │                 │
 │  ├─────────────────┤       ├─────────────────┤                 │
 │  │ id: PullRequestId     │ id: str          │                 │
@@ -95,7 +95,7 @@
 │  │ is_draft: bool        │ current_code: str│                 │
 │  │ review_requested:bool │ is_blocking: bool│                 │
 │  │ unresolved_blocking:  │ grade: SubAgentGrade│              │
-│  │   set[ReviewItemId]   └────────┬──────────┘                 │
+│  │   set[ReviewFindingId]   └────────┬──────────┘                 │
 │  └─────────────────────────────────┼───────────────────────────┘
 │                                    │
 │  ┌─────────────────┐       ┌─────────────────┐                 │
@@ -105,7 +105,7 @@
 │  │ APPROVED        │       │ verdict: ReviewVerdict           │
 │  │ CHANGES_REQUESTED  │   │ reason: str                     │
 │  │ COMMENTED       │       │ summary: str                    │
-│  └────────┬────────┘       │ items: list[ReviewItem]         │
+│  └────────┬────────┘       │ items: list[ReviewFinding]         │
 │           │                │ suggestions: list[ReviewSuggestion]│
 │           ▼                │ praise: list[ReviewPraise]      │
 │  ┌─────────────────┐       │ model_used: str                 │

@@ -3,15 +3,15 @@
 from __future__ import annotations
 
 from pr_auto_reviewer.application.dtos.primitive_json import JsonObject, JsonValue
-from pr_auto_reviewer.application.services.review_item_payload_codec import (
-    ReviewItemPayloadCodec,
+from pr_auto_reviewer.application.services.review_finding_payload_codec import (
+    ReviewFindingPayloadCodec,
 )
 from pr_auto_reviewer.domain.value_objects.phase_result import PhaseResult
-from pr_auto_reviewer.domain.value_objects.review_item_rejection import (
-    ReviewItemRejection,
+from pr_auto_reviewer.domain.value_objects.review_finding_rejection import (
+    ReviewFindingRejection,
 )
-from pr_auto_reviewer.domain.value_objects.review_item_rejection_kind import (
-    ReviewItemRejectionKind,
+from pr_auto_reviewer.domain.value_objects.review_finding_rejection_kind import (
+    ReviewFindingRejectionKind,
 )
 
 
@@ -22,7 +22,7 @@ class PhaseResultPayloadCodec:
     def to_payload(cls, result: PhaseResult) -> JsonObject:
         """Return one phase result as primitive JSON-shaped data."""
         return {
-            "items": [ReviewItemPayloadCodec.to_payload(item) for item in result.items],
+            "items": [ReviewFindingPayloadCodec.to_payload(item) for item in result.items],
             "llm_verdict": result.llm_verdict,
             "llm_reason": result.llm_reason,
             "llm_summary": result.llm_summary,
@@ -52,7 +52,7 @@ class PhaseResultPayloadCodec:
             return None
         return PhaseResult(
             items=[
-                ReviewItemPayloadCodec.from_payload(entry)
+                ReviewFindingPayloadCodec.from_payload(entry)
                 for entry in cls._objects(payload.get("items"))
             ],
             llm_verdict=cls._optional_text(payload.get("llm_verdict")),
@@ -73,16 +73,16 @@ class PhaseResultPayloadCodec:
         )
 
     @classmethod
-    def _rejections(cls, value: JsonValue) -> tuple[ReviewItemRejection, ...]:
+    def _rejections(cls, value: JsonValue) -> tuple[ReviewFindingRejection, ...]:
         return tuple(
-            ReviewItemRejection(
+            ReviewFindingRejection(
                 raw_item_id=cls._text(entry.get("raw_item_id")),
-                kind=ReviewItemRejectionKind(cls._text(entry.get("kind"))),
+                kind=ReviewFindingRejectionKind(cls._text(entry.get("kind"))),
                 message=cls._text(entry.get("message")),
             )
             for entry in cls._objects(value)
             if cls._text(entry.get("kind")) in {
-                kind.value for kind in ReviewItemRejectionKind
+                kind.value for kind in ReviewFindingRejectionKind
             }
         )
 
@@ -101,8 +101,8 @@ class PhaseResultPayloadCodec:
             for entry in cls._objects(value)
         ]
 
-    @staticmethod
-    def _text(value: JsonValue) -> str:
+    @classmethod
+    def _text(cls, value: JsonValue) -> str:
         """Read one string metadata value."""
         return value if isinstance(value, str) else ""
 
@@ -118,7 +118,7 @@ class PhaseResultPayloadCodec:
             return []
         return [cls._text(item) for item in value]
 
-    @staticmethod
-    def _integer(value: JsonValue) -> int:
+    @classmethod
+    def _integer(cls, value: JsonValue) -> int:
         """Read an integer metadata value."""
         return value if isinstance(value, int) and not isinstance(value, bool) else 0

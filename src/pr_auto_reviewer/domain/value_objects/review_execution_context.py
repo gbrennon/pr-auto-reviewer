@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 
 
 @dataclass(frozen=True)
@@ -19,5 +19,5 @@ class ReviewExecutionContext:
     base_sha: str = ""
     existing_item_ids: frozenset[str] = frozenset()
     pr_identifier_service: str = ""
-    prior_items: tuple[ReviewItem, ...] = ()
-    prior_suggestions: tuple[ReviewItem, ...] = ()
+    prior_items: tuple[ReviewFinding, ...] = ()
+    prior_suggestions: tuple[ReviewFinding, ...] = ()

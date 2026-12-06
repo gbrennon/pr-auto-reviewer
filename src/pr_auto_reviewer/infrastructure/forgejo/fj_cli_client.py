@@ -12,6 +12,7 @@ from pr_auto_reviewer.infrastructure.client.git_platform_http_client import (
 from pr_auto_reviewer.infrastructure.client.remote_host_backoff import (
     RemoteHostBackoff,
 )
+
 from .command_runner import CommandRunner
 from .subprocess_command_runner import SubprocessCommandRunner
 
@@ -67,15 +68,27 @@ class FjCliClient(GitPlatformHttpClient):
             )
             return {}
         if path.endswith("/issues") and repo:
-            self._run_remote_command(
+            output = self._run_remote_command(
                 self._runner,
                 [
                     "fj", "issue", "create", "--repo", repo, "--no-template",
                     str(body.get("title", "")), "--body", str(body.get("body", "")),
                 ],
             )
-            return {}
+            return {"number": self._issue_number_from_output(output)}
         raise RuntimeError(f"fj CLI does not expose a command for POST {path}")
+
+    @staticmethod
+    def _issue_number_from_output(output: str) -> int:
+        """Extract the positive issue number reported by ``fj issue create``."""
+        if output.count("created issue #") != 1:
+            raise RuntimeError("fj issue create returned malformed issue output")
+        match = re.fullmatch(
+            r"created issue #([1-9]\d*): .+", output.strip(),
+        )
+        if match is None:
+            raise RuntimeError("fj issue create returned malformed issue output")
+        return int(match.group(1))
 
     def is_capability_available(self, repo: str) -> bool:
         """Treat the authenticated fj session as the capability boundary."""

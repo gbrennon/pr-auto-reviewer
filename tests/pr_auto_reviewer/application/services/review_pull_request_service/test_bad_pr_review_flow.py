@@ -32,8 +32,8 @@ from pr_auto_reviewer.domain.messages.commands.aggregate_review_findings_command
 from pr_auto_reviewer.domain.messages.commands.verify_findings_command import (
     VerifyFindingsCommand,
 )
-from pr_auto_reviewer.domain.services.review_item_factory import (
-    ReviewItemFactory,
+from pr_auto_reviewer.domain.services.review_finding_factory import (
+    ReviewFindingFactory,
 )
 from pr_auto_reviewer.domain.value_objects.issue_category import IssueCategory
 from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
@@ -61,8 +61,7 @@ class _StubToolService:
 
 class TestBadPrReviewFlow:
     """Validate review pipeline accuracy and gating on bad pull requests."""
-    @staticmethod
-    def _verifier(dependencies: FindingVerifierDependencies) -> FindingVerifierService:
+    def _verifier(self, dependencies: FindingVerifierDependencies) -> FindingVerifierService:
         return FindingVerifierService(
             dependencies,
             VerificationConversation(dependencies, VerificationResponseParser()),
@@ -114,7 +113,7 @@ class TestBadPrReviewFlow:
         repo_dir = self._create_bad_repo(tmp_path)
         changed_files = ["src/pr_auto_reviewer/domain/entities/user_profile.py"]
 
-        factory = ReviewItemFactory(logger=FakeLoggerPort())
+        factory = ReviewFindingFactory(logger=FakeLoggerPort())
         raw_items = [
             {
                 "file": "src/pr_auto_reviewer/domain/entities/user_profile.py",
@@ -194,7 +193,7 @@ class TestBadPrReviewFlow:
         repo_dir = self._create_bad_repo(tmp_path)
         changed_files = ["src/pr_auto_reviewer/domain/entities/user_profile.py"]
 
-        factory = ReviewItemFactory(logger=FakeLoggerPort())
+        factory = ReviewFindingFactory(logger=FakeLoggerPort())
         raw_items = [
             {
                 "file": "src/pr_auto_reviewer/domain/entities/user_profile.py",
@@ -275,7 +274,7 @@ class TestBadPrReviewFlow:
         repo_dir = self._create_bad_repo(tmp_path)
         changed_files = ["src/pr_auto_reviewer/application/services/auth_service.py"]
 
-        factory = ReviewItemFactory(logger=FakeLoggerPort())
+        factory = ReviewFindingFactory(logger=FakeLoggerPort())
         raw_items = [
             {
                 "file": "src/pr_auto_reviewer/application/services/auth_service.py",
@@ -355,7 +354,7 @@ class TestBadPrReviewFlow:
         repo_dir = self._create_bad_repo(tmp_path)
         changed_files = ["src/pr_auto_reviewer/application/services/auth_service.py"]
 
-        factory = ReviewItemFactory(logger=FakeLoggerPort())
+        factory = ReviewFindingFactory(logger=FakeLoggerPort())
         raw_items = [
             {
                 "file": "src/pr_auto_reviewer/application/services/auth_service.py",
@@ -436,7 +435,7 @@ class TestBadPrReviewFlow:
             "src/pr_auto_reviewer/application/services/auth_service.py",
         ]
 
-        factory = ReviewItemFactory(logger=FakeLoggerPort())
+        factory = ReviewFindingFactory(logger=FakeLoggerPort())
         raw_items = [
             {
                 "file": "src/pr_auto_reviewer/application/services/auth_service.py",

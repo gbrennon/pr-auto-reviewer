@@ -14,7 +14,7 @@ from pr_auto_reviewer.application.ports.inbound.prepare_issue_content_port impor
 from pr_auto_reviewer.application.ports.outbound.issue_content_preparation_port import (
     IssueContentPreparationPort,
 )
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.value_objects.issue_content import IssueContent
 from pr_auto_reviewer.domain.value_objects.pull_request_id import PullRequestId
 
@@ -35,13 +35,12 @@ class IssueContentPreparerService(PrepareIssueContentPort):
             repository=request.repository,
             number=request.pull_request_number,
         )
-        item = self._build_item(request)
-        content = self._issue_content_preparation.prepare(pr_id, item)
+        finding = self._build_finding(request)
+        content = self._issue_content_preparation.prepare(pr_id, finding)
         return self._to_response(content)
 
-    @staticmethod
-    def _build_item(request: PrepareIssueContentRequest) -> ReviewItem:
-        return ReviewItem(
+    def _build_finding(self, request: PrepareIssueContentRequest) -> ReviewFinding:
+        return ReviewFinding(
             id=request.item_id,
             severity=request.severity,
             category=request.category,
@@ -58,8 +57,7 @@ class IssueContentPreparerService(PrepareIssueContentPort):
             status_explanation=request.status_explanation,
         )
 
-    @staticmethod
-    def _to_response(content: IssueContent) -> PrepareIssueContentResponse:
+    def _to_response(self, content: IssueContent) -> PrepareIssueContentResponse:
         return PrepareIssueContentResponse(
             title=content.title,
             body=content.body,

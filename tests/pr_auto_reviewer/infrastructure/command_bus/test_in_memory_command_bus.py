@@ -1,7 +1,8 @@
 """Tests for InMemoryCommandBus."""
 
-import pytest
 from typing import cast
+
+import pytest
 
 from pr_auto_reviewer.infrastructure.command_bus.in_memory_command_bus import (
     InMemoryCommandBus,

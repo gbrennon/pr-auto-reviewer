@@ -11,6 +11,10 @@ from pr_auto_reviewer.infrastructure.forgejo.issue_tracker import (
 _SOURCE_PR = PullRequestId(repository="o/r", number=42)
 
 
+class FakePostError(RuntimeError):
+    """A simulated tracker HTTP failure for this test."""
+
+
 class TestForgejoIssueTracker:
     def test_create_returns_issue(self, patched_private_client):
         adapter = ForgejoIssueTracker(patched_private_client)
@@ -31,7 +35,7 @@ class TestForgejoIssueTracker:
 
     def test_create_raises_on_error(self, patched_private_client, monkeypatch):
         def fail_post(path, body, *, repo=None):
-            raise Exception("500 Error")
+            raise FakePostError("500 Error")
 
         monkeypatch.setattr(patched_private_client, "post", fail_post)
         adapter = ForgejoIssueTracker(patched_private_client)

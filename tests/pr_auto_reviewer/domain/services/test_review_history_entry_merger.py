@@ -1,19 +1,21 @@
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.services.review_history_entry_merger import (
     ReviewHistoryEntryMerger,
 )
 from pr_auto_reviewer.domain.value_objects.issue_category import IssueCategory
 from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
-from pr_auto_reviewer.domain.value_objects.review_item_status import ReviewItemStatus
+from pr_auto_reviewer.domain.value_objects.review_finding_status import (
+    ReviewFindingStatus,
+)
 
 
 def _item(
     *,
     item_id: str = "",
     description: str = "Issue",
-    status: ReviewItemStatus = ReviewItemStatus.OPEN,
-) -> ReviewItem:
-    return ReviewItem(
+    status: ReviewFindingStatus = ReviewFindingStatus.OPEN,
+) -> ReviewFinding:
+    return ReviewFinding(
         severity=ItemSeverity.MINOR,
         category=IssueCategory.BUG,
         file_path="src/main.py",
@@ -36,7 +38,7 @@ class TestReviewHistoryEntryMerger:
         )
 
         assert result == [fresh]
-        assert result[0].status is ReviewItemStatus.CREATED
+        assert result[0].status is ReviewFindingStatus.CREATED
         assert result[0].status_explanation == "First appearance in review"
 
     def test_allocates_new_id_when_reserved(self) -> None:

@@ -1,5 +1,6 @@
 from pathlib import Path, PosixPath
 
+from pr_auto_reviewer.domain.exceptions.review_verdict_error import ReviewVerdictError
 from pr_auto_reviewer.domain.messages.commands.audit_remediation_command import (
     AuditRemediationCommand,
 )
@@ -29,7 +30,16 @@ class TestReviewPullRequestServiceTokenVerifier:
         cmd = _cmd()
         mock_pr_repository.find.return_value = None
         mock_changeset_fetcher.fetch.return_value = _diff_fixture(cmd.pr_id, cmd.head_sha)
-        mock_llm_review.review_prompt.return_value = _review(ReviewVerdict.APPROVED)
+        mock_llm_review.review_prompt.return_value = _review(
+            ReviewVerdict.APPROVED,
+            items=[ReviewFinding(
+                id="token-finding",
+                severity=ItemSeverity.MINOR,
+                category=IssueCategory.QUALITY,
+                file_path="src/main.py",
+                description="Grounded token finding",
+            )],
+        )
 
         service = ReviewPullRequestService(ReviewPullRequestDependencies(
             mock_pr_repository,
@@ -59,7 +69,14 @@ class TestReviewPullRequestServiceTokenVerifier:
         mock_pr_repository.find.return_value = None
         mock_changeset_fetcher.fetch.return_value = diff
         mock_llm_review.review_prompt.return_value = _review(
-            ReviewVerdict.APPROVED
+            ReviewVerdict.APPROVED,
+            items=[ReviewFinding(
+                id="single-turn-finding",
+                severity=ItemSeverity.MINOR,
+                category=IssueCategory.QUALITY,
+                file_path="src/main.py",
+                description="Grounded single-turn finding",
+            )],
         )
 
         ReviewPullRequestService(ReviewPullRequestDependencies(
@@ -78,6 +95,36 @@ class TestReviewPullRequestServiceTokenVerifier:
         mock_review_publisher.publish.assert_called_once()
         mock_pr_repository.save.assert_called_once()
         assert mock_pr_repository.save.call_args.args[0].head_sha == cmd.head_sha
+
+    def test_single_turn_empty_review_is_not_published(
+        self, request,
+    ):
+        mock_pr_repository = request.getfixturevalue("mock_pr_repository")
+        mock_changeset_fetcher = request.getfixturevalue("mock_changeset_fetcher")
+        mock_review_context_factory = request.getfixturevalue("mock_review_context_factory")
+        mock_llm_review = request.getfixturevalue("mock_llm_review")
+        mock_review_publisher = request.getfixturevalue("mock_review_publisher")
+        cmd = _cmd()
+        mock_pr_repository.find.return_value = None
+        mock_changeset_fetcher.fetch.return_value = _diff_fixture(cmd.pr_id, cmd.head_sha)
+        mock_llm_review.review_prompt.return_value = _review()
+
+        with pytest.raises(ReviewVerdictError, match="findings"):
+            ReviewPullRequestService(ReviewPullRequestDependencies(
+                mock_pr_repository,
+                mock_changeset_fetcher,
+                mock_review_context_factory,
+                mock_llm_review,
+                mock_review_publisher,
+                command_bus=None,
+                logger=FakeLogger(),
+            )).execute(_request(cmd))
+
+        assert (
+            mock_pr_repository.save.call_args.args[0].last_inconclusive_sha
+            == cmd.head_sha
+        )
+        mock_review_publisher.publish.assert_not_called()
 
 
 
@@ -141,7 +188,14 @@ class TestSingleTurnFallback:
         mock_pr_repository.find.return_value = None
         mock_changeset_fetcher.fetch.return_value = diff
         mock_llm_review.review_prompt.return_value = _review(
-            ReviewVerdict.APPROVED
+            ReviewVerdict.APPROVED,
+            items=[ReviewFinding(
+                id="fallback-finding",
+                severity=ItemSeverity.MINOR,
+                category=IssueCategory.QUALITY,
+                file_path="src/a.py",
+                description="Grounded fallback finding",
+            )],
         )
         command_bus = MagicMock()
         command_bus.dispatch.return_value = ReviewAuditResult(
@@ -190,7 +244,16 @@ class TestSingleTurnFallback:
             ReviewVerdict.APPROVED
         )
         command_bus = MagicMock()
-        command_bus.dispatch.return_value = _review(ReviewVerdict.APPROVED)
+        command_bus.dispatch.return_value = _review(
+            ReviewVerdict.APPROVED,
+            items=[ReviewFinding(
+                id="base-sha-finding",
+                severity=ItemSeverity.MINOR,
+                category=IssueCategory.QUALITY,
+                file_path="src/a.py",
+                description="Grounded base SHA finding",
+            )],
+        )
         plan = ReviewPlan(methodology="sub-agent-multi-phase", phases=())
 
         ReviewPullRequestService(ReviewPullRequestDependencies(
@@ -243,7 +306,16 @@ class TestMultiPhaseDispatchLogging:
                 "Dispatching multi-phase review" in message
                 for _level, message in logger.calls
             )
-            return _review(ReviewVerdict.APPROVED)
+            return _review(
+                ReviewVerdict.APPROVED,
+                items=[ReviewFinding(
+                    id="dispatch-finding",
+                    severity=ItemSeverity.MINOR,
+                    category=IssueCategory.QUALITY,
+                    file_path="src/a.py",
+                    description="Grounded dispatch finding",
+                )],
+            )
 
         command_bus.dispatch.side_effect = dispatch
 
@@ -275,15 +347,15 @@ diff --git a/src/a.py b/src/a.py
             file_contents={"src/a.py": "x = 1\n"},
             clone_path=Path("/repos/owner_repo_42"),
         )
-        changed_item = ReviewItem(
+        changed_item = ReviewFinding(
             severity="major", category="correctness", file_path="src/a.py",
             description="changed", id="aaaa",
         )
-        unchanged_item = ReviewItem(
+        unchanged_item = ReviewFinding(
             severity="major", category="correctness", file_path="src/old.py",
             description="unchanged", id="bbbb",
         )
-        suggestion = ReviewItem(
+        suggestion = ReviewFinding(
             severity="minor", category="style", file_path="src/old.py",
             description="suggestion", id="cccc",
         )

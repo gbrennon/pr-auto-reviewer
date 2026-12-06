@@ -7,7 +7,7 @@ from typing import Any
 from pr_auto_reviewer.application.ports.outbound.conversation_logger_port import (
     ConversationLoggerPort,
 )
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.messages.events.agent_exchange_event import (
     AgentExchangeEvent,
 )
@@ -45,9 +45,8 @@ from pr_auto_reviewer.infrastructure.python_logger_adapter import (
 class TestEventLoggerAdapter:
     """Each domain event is logged at INFO level with its key fields."""
 
-    @staticmethod
-    def _review_item() -> ReviewItem:
-        return ReviewItem(
+    def _review_finding(self, ) -> ReviewFinding:
+        return ReviewFinding(
             id="id-1",
             severity=ItemSeverity.MINOR,
             category=IssueCategory.QUALITY,
@@ -55,8 +54,7 @@ class TestEventLoggerAdapter:
             description="Use f-strings",
         )
 
-    @staticmethod
-    def _event_logger_adapter(
+    def _event_logger_adapter(self,
         conversation_logger: ConversationLoggerPort | None = None,
     ) -> EventLoggerAdapter:
         return EventLoggerAdapter(
@@ -90,7 +88,7 @@ class TestEventLoggerAdapter:
         caplog.set_level(logging.INFO)
         event = ConversationCompletedEvent(
             phase_result=PhaseResult(
-                items=[self._review_item()], llm_verdict="approved"
+                items=[self._review_finding()], llm_verdict="approved"
             )
         )
 
@@ -110,7 +108,7 @@ class TestEventLoggerAdapter:
         caplog.set_level(logging.INFO)
         event = PhaseCompletedEvent(
             phase_name="Security Review",
-            phase_result=PhaseResult(items=[self._review_item()]),
+            phase_result=PhaseResult(items=[self._review_finding()]),
             total_findings=4,
         )
 
@@ -123,7 +121,7 @@ class TestEventLoggerAdapter:
         event = FindingsAggregatedEvent(
             code_review=CodeReview(
                 verdict=ReviewVerdict.CHANGES_REQUESTED,
-                items=[self._review_item()],
+                items=[self._review_finding()],
                 model_used="test",
                 reason="test reason",
                 summary="test summary",

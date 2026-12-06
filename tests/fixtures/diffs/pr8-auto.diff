@@ -101,7 +101,7 @@ index 0000000..acbcc55
 +" 2>/dev/null || true
 +}
 +
-+extract_review_items() {
++extract_review_findings() {
 +  local review_body="$1"
 +  
 +  echo "$review_body" | python3 -c "
@@ -235,15 +235,15 @@ index 0000000..acbcc55
 +  
 +  echo "  review body length: ${#review_body}"
 +  
-+  local review_items
-+  review_items=$(extract_review_items "$review_body")
++  local review_findings
++  review_findings=$(extract_review_findings "$review_body")
 +  
-+  if [[ -z "$review_items" ]]; then
++  if [[ -z "$review_findings" ]]; then
 +    echo "  No items found"
 +    return
 +  fi
 +  
-+  echo "  Found items: $review_items"
++  echo "  Found items: $review_findings"
 +  
 +  local comments_json
 +  comments_json=$(curl -sf -H "Authorization: token ${FORGEJO_TOKEN}" \
@@ -276,14 +276,14 @@ index 0000000..acbcc55
 +    
 +    local valid_items=()
 +    for num in $(echo "$cmd_numbers" | tr ',' '\n'); do
-+      if echo "$review_items" | grep -q "^${num}|"; then
++      if echo "$review_findings" | grep -q "^${num}|"; then
 +        valid_items+=("$num")
 +      fi
 +    done
 +    
 +    for num in "${valid_items[@]}"; do
 +      local item_text
-+      item_text=$(echo "$review_items" | grep "^${num}|" | cut -d'|' -f2-)
++      item_text=$(echo "$review_findings" | grep "^${num}|" | cut -d'|' -f2-)
 +      
 +      [[ -z "$item_text" ]] && continue
 +      
@@ -782,7 +782,7 @@ index dea9f2e..c9d2986 100755
 +  get_pr_reviews "$repo" "$pr_number" | tail -1 | cut -d'|' -f3-
 +}
 +
-+list_review_items() {
++list_review_findings() {
 +  if [[ -z "$FORCE_PR" ]]; then
 +    echo "ERROR: -p <pr-number> required with --list-items" >&2
 +    return 1
@@ -798,7 +798,7 @@ index dea9f2e..c9d2986 100755
 +  
 +  echo "=== Review Items for PR #${FORCE_PR} ==="
 +  echo ""
-+  extract_review_items "$review_body"
++  extract_review_findings "$review_body"
 +}
 +
 +parse_issue_command() {
@@ -823,7 +823,7 @@ index dea9f2e..c9d2986 100755
 +  echo "$cmd_numbers"
 +}
 +
-+extract_review_items() {
++extract_review_findings() {
 +  local review_body="$1"
 +  
 +  python3 -c "
@@ -983,10 +983,10 @@ index dea9f2e..c9d2986 100755
 +  
 +  echo "    -> Checking for issue creation commands..."
 +  
-+  local review_items
-+  review_items=$(extract_review_items "$review_body")
++  local review_findings
++  review_findings=$(extract_review_findings "$review_body")
 +  
-+  if [[ -z "$review_items" ]]; then
++  if [[ -z "$review_findings" ]]; then
 +    echo "    -> No actionable items found in review"
 +    return 0
 +  fi
@@ -1025,7 +1025,7 @@ index dea9f2e..c9d2986 100755
 +    local invalid_items=()
 +    
 +    for num in $(echo "$cmd_numbers" | tr ',' '\n'); do
-+      if echo "$review_items" | grep -q "^${num}|"; then
++      if echo "$review_findings" | grep -q "^${num}|"; then
 +        valid_items+=("$num")
 +      else
 +        invalid_items+=("$num")
@@ -1034,7 +1034,7 @@ index dea9f2e..c9d2986 100755
 +    
 +    if [[ ${#invalid_items[@]} -gt 0 ]]; then
 +      local error_msg
-+      error_msg="I couldn't find items ${invalid_items[*]} in the review. Available items: $(echo '$review_items' | tr '\n' ', ' | sed 's/,$//')"
++      error_msg="I couldn't find items ${invalid_items[*]} in the review. Available items: $(echo '$review_findings' | tr '\n' ', ' | sed 's/,$//')"
 +      
 +      curl -sf -X POST "${API_BASE}/repos/${repo}/pulls/${pr_number}/comments" \
 +        -H "Authorization: token ${FORGEJO_TOKEN}" \
@@ -1047,7 +1047,7 @@ index dea9f2e..c9d2986 100755
 +    
 +    for num in "${valid_items[@]}"; do
 +      local item_data
-+      item_data=$(echo "$review_items" | grep "^${num}|" | head -1) || true
++      item_data=$(echo "$review_findings" | grep "^${num}|" | head -1) || true
 +      
 +      if [[ -z "$item_data" ]]; then
 +        continue
@@ -1124,7 +1124,7 @@ index dea9f2e..c9d2986 100755
    local cycle_num="$1"
 +  
 +  if [[ "$LIST_ITEMS" == "true" ]]; then
-+    list_review_items
++    list_review_findings
 +    return
 +  fi
 +  

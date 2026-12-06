@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import time
 
+from pr_auto_reviewer.presentation.status_snapshot_mapper import StatusSnapshotMapper
+from pr_auto_reviewer.presentation.status_text_formatter import StatusTextFormatter
+
 from pr_auto_reviewer.application.dtos.requests.show_status_request import (
     ShowStatusRequest,
 )
@@ -21,8 +24,6 @@ from pr_auto_reviewer.domain.value_objects.daemon_runtime_status import (
     DaemonRuntimeStatus,
 )
 from pr_auto_reviewer.domain.value_objects.daemon_state import DaemonState
-from pr_auto_reviewer.presentation.status_snapshot_mapper import StatusSnapshotMapper
-from pr_auto_reviewer.presentation.status_text_formatter import StatusTextFormatter
 
 
 class CapabilityQuery:

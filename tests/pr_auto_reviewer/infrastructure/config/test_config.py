@@ -604,19 +604,21 @@ class TestLoadConfig:
         ]
 
     @pytest.mark.parametrize(
-        "raw",
+        ("raw", "error"),
         [
-            [1],
-            ("github:owner/one", ""),
-            '["github:owner/one", 2]',
+            ([1], TypeError),
+            (("github:owner/one", ""), ValueError),
+            ('["github:owner/one", 2]', TypeError),
         ],
     )
-    def test_repository_entries_parser_rejects_invalid_array_members(self, raw):
+    def test_repository_entries_parser_rejects_invalid_array_members(
+        self, raw, error
+    ):
         from pr_auto_reviewer.infrastructure.config.repository_entries_parser import (
             RepositoryEntriesParser,
         )
 
-        with pytest.raises(ValueError):
+        with pytest.raises(error):
             RepositoryEntriesParser().parse(raw)
 
     def test_repository_entries_parser_rejects_malformed_json_array(self):

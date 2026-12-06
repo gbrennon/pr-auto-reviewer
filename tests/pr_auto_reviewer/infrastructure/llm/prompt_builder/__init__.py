@@ -22,3 +22,9 @@ from .test_trim_file_contents import TestTrimFileContents
 from .test_trim_repo_structure import TestTrimRepoStructure
 
 __all__ = ['CommitSha', 'PromptBudget', 'PromptBuilder', 'PullRequestDiff', 'PullRequestId', 'RepositoryContext', 'TestAnnotateDiff', 'TestBudgetAwarePromptBuilder', 'TestPromptBudget', 'TestPromptBuilder', 'TestTrimDiff', 'TestTrimFileContents', 'TestTrimRepoStructure', 'pytest']
+__all__ += [
+    "_annotate_diff",
+    "_trim_diff",
+    "_trim_file_contents",
+    "_trim_repo_structure",
+]

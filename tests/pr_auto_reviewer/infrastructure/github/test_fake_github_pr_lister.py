@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-from tests.fakes.fake_github_pr_lister import FakeGithubPrLister
+from tests.fakes.fake_github_pr_lister import (
+    FakeGithubPrLister,
+    FakeGithubPrListerError,
+)
 
 
 class TestFakeGithubPrLister:
@@ -40,5 +43,5 @@ class TestFakeGithubPrLister:
         try:
             fake.simulate_error_list_open()
             assert False, "Should have raised an exception"
-        except Exception as e:
-            assert "Simulated Forgejo API error" in str(e)
+        except FakeGithubPrListerError as error:
+            assert "Simulated Forgejo API error" in str(error)

@@ -1,12 +1,6 @@
 from __future__ import annotations
 
 import pytest
-from textual.widgets import Button, Input, Select
-
-from pr_auto_reviewer.application.dtos.responses.daemon_status_snapshot import (
-    DaemonStatusSnapshot,
-)
-from pr_auto_reviewer.presentation.cli.settings_cli import SettingsSnapshot
 from pr_auto_reviewer.presentation.general_settings_screen import GeneralSettingsScreen
 from pr_auto_reviewer.presentation.global_credentials_screen import (
     GlobalCredentialsScreen,
@@ -25,6 +19,12 @@ from pr_auto_reviewer.presentation.settings_models import RepositoryCredentialSt
 from pr_auto_reviewer.presentation.settings_screen import SettingsScreen
 from pr_auto_reviewer.presentation.status_dashboard import StatusDashboard
 from tests.pr_auto_reviewer.presentation.test_status_dashboard import FakeSettings
+from textual.widgets import Button, Input, Select
+
+from pr_auto_reviewer.application.dtos.responses.daemon_status_snapshot import (
+    DaemonStatusSnapshot,
+)
+from pr_auto_reviewer.presentation.cli.settings_cli import SettingsSnapshot
 
 
 class TestSettingsScreen:

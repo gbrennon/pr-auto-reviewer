@@ -5,6 +5,10 @@ from __future__ import annotations
 from pr_auto_reviewer.presentation.ports import RepoInfo
 
 
+class FakeGithubRepoListerError(RuntimeError):
+    """A simulated GitHub API failure from the fake repository lister."""
+
+
 class FakeGithubRepoLister:
     """Fake GithubRepoLister that returns pre-configured repos without making HTTP calls."""
 
@@ -35,8 +39,8 @@ class FakeGithubRepoLister:
 
     def simulate_error_list_repos(self) -> None:
         """Simulate an error in list_repos for testing."""
-        raise Exception("Simulated GitHub API error")
+        raise FakeGithubRepoListerError("Simulated GitHub API error")
 
     def simulate_error_get_repo(self) -> None:
         """Simulate an error in get_repo for testing."""
-        raise Exception("Simulated GitHub API error")
+        raise FakeGithubRepoListerError("Simulated GitHub API error")

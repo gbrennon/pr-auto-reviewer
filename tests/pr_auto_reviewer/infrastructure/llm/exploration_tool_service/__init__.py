@@ -20,3 +20,4 @@ from .test_run_snippet import TestRunSnippet
 from .test_search_codebase import TestSearchCodebase
 
 __all__ = ['ExplorationToolService', 'TestChangedFiles', 'TestConstruction', 'TestExecute', 'TestListDirectory', 'TestReadFile', 'TestRunGit', 'TestRunGitPrRangeScoping', 'TestRunSnippet', 'TestSearchCodebase', 'ToolCall', 'git_pr_repo', 'git_repo', 'pytest', 'repo']
+__all__ += ["_service"]

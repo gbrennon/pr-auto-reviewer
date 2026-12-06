@@ -35,7 +35,7 @@ class Issue:
         ):
             raise ValueError("issue id must be a positive integer")
         if not isinstance(self.source_pr_id, PullRequestId):
-            raise ValueError("source_pr_id must be a PullRequestId")
+            raise TypeError("source_pr_id must be a PullRequestId")
         if (
             not isinstance(self.source_item_id, str)
             or not self.source_item_id.strip()

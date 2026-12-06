@@ -1,11 +1,10 @@
 import pytest
-from textual.app import App, ComposeResult
-
 from pr_auto_reviewer.presentation.navigation import (
     NavigationInput,
     NavigationMode,
     NavigationSelect,
 )
+from textual.app import App, ComposeResult
 
 
 class NavigationTestApp(App[None]):

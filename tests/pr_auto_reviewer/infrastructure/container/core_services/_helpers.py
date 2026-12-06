@@ -19,11 +19,11 @@ from pr_auto_reviewer.infrastructure.container._core_services import (
     CoreServices,
     wire_core_services,
 )
-from pr_auto_reviewer.infrastructure.container._platform_adapters import (
-    wire_platform_adapters,
-)
 from pr_auto_reviewer.infrastructure.container._platform_clients import (
     wire_platform_clients,
+)
+from pr_auto_reviewer.infrastructure.container.platform_adapters import (
+    wire_platform_adapters,
 )
 from pr_auto_reviewer.infrastructure.context.review_context_factory import (
     ReviewContextFactory,
@@ -82,4 +82,4 @@ def repo_context(forgejo_config: Config, local_repository):
     return adapters.repository_context
 
 
-__all__ = ['CORE_SERVICES_INSTANCE_TYPES', 'AdvisorGranularity', 'Config', 'CoreServices', 'FileSystemFragmentRepository', 'GitProvider', 'InMemoryCommandBus', 'Jinja2Renderer', 'SqlitePullRequestRepository', 'LinuxNotifier', 'LocalGitRepository', 'RepositoryContextPort', 'ReviewContextFactory', 'ReviewPlan', 'annotations', 'forgejo_config', 'local_repository', 'pytest', 'repo_context', 'wire_core_services', 'wire_platform_adapters', 'wire_platform_clients']
+__all__ = ['CORE_SERVICES_INSTANCE_TYPES', 'AdvisorGranularity', 'Config', 'CoreServices', 'FileSystemFragmentRepository', 'GitProvider', 'InMemoryCommandBus', 'Jinja2Renderer', 'LinuxNotifier', 'LocalGitRepository', 'RepositoryContextPort', 'ReviewContextFactory', 'ReviewPlan', 'SqlitePullRequestRepository', 'annotations', 'forgejo_config', 'local_repository', 'pytest', 'repo_context', 'wire_core_services', 'wire_platform_adapters', 'wire_platform_clients']

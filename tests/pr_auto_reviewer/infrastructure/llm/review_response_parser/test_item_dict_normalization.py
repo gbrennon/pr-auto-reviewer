@@ -5,7 +5,7 @@ class TestItemDictNormalization:
     """LLM item aliases normalize without fabricating evidence."""
 
     def test_issue_key_maps_to_description_without_synthetic_fix(self) -> None:
-        normalized = ReviewResponseParser.normalize_item_dict({
+        normalized = ReviewResponseParser().normalize_item_dict({
             "file": "src/a.py",
             "issue": "Missing validation for phase dependencies.",
             "severity": "High",
@@ -19,14 +19,14 @@ class TestItemDictNormalization:
         assert normalized["current_code"] == ""
 
     def test_high_severity_maps_to_major(self) -> None:
-        normalized = ReviewResponseParser.normalize_item_dict({
+        normalized = ReviewResponseParser().normalize_item_dict({
             "file": "a.py", "issue": "x", "severity": "High", "category": "bug",
         })
         assert normalized["severity"] == "major"
 
     def test_medium_and_low_severity_map_to_minor(self) -> None:
         for severity in ("medium", "low"):
-            normalized = ReviewResponseParser.normalize_item_dict({
+            normalized = ReviewResponseParser().normalize_item_dict({
                 "file": "a.py",
                 "issue": "x",
                 "severity": severity,
@@ -46,10 +46,10 @@ class TestItemDictNormalization:
     )
     def test_missing_or_invalid_required_field_is_rejected(self, item) -> None:
         with pytest.raises(ReviewVerdictError):
-            ReviewResponseParser.normalize_item_dict(item)
+            ReviewResponseParser().normalize_item_dict(item)
 
     def test_explicit_empty_fix_is_preserved(self) -> None:
-        normalized = ReviewResponseParser.normalize_item_dict({
+        normalized = ReviewResponseParser().normalize_item_dict({
             "description": "abstract concern",
             "severity": "minor",
             "category": "quality",

@@ -17,7 +17,9 @@ from pr_auto_reviewer.domain.exceptions.review_verdict_error import ReviewVerdic
 from pr_auto_reviewer.domain.services.review_eligibility import ReviewEligibility
 from pr_auto_reviewer.domain.services.review_history_policy import ReviewHistoryPolicy
 from pr_auto_reviewer.domain.value_objects.review_audit_result import ReviewAuditResult
-from pr_auto_reviewer.domain.value_objects.review_item_status import ReviewItemStatus
+from pr_auto_reviewer.domain.value_objects.review_finding_status import (
+    ReviewFindingStatus,
+)
 from pr_auto_reviewer.domain.value_objects.review_plan import ReviewPlan
 from tests.fakes.fake_logger import FakeLogger
 from tests.pr_auto_reviewer.application.services.fake_logger import FakeLoggerPort
@@ -35,7 +37,14 @@ class TestReviewPullRequestService:
         mock_pr_repository.find.return_value = None
         mock_changeset_fetcher.fetch.return_value = diff
         mock_llm_review.review_prompt.return_value = _review(
-            ReviewVerdict.APPROVED
+            ReviewVerdict.APPROVED,
+            items=[ReviewFinding(
+                id="finding-1",
+                severity=ItemSeverity.MINOR,
+                category=IssueCategory.QUALITY,
+                file_path="src/main.py",
+                description="Grounded test finding",
+            )],
         )
 
         ReviewPullRequestService(ReviewPullRequestDependencies(
@@ -196,7 +205,14 @@ class TestReviewPullRequestService:
         mock_pr_repository.find.return_value = existing
         mock_changeset_fetcher.fetch.return_value = diff
         mock_llm_review.review_prompt.return_value = _review(
-            ReviewVerdict.APPROVED
+            ReviewVerdict.APPROVED,
+            items=[ReviewFinding(
+                id="forced-finding",
+                severity=ItemSeverity.MINOR,
+                category=IssueCategory.QUALITY,
+                file_path="src/main.py",
+                description="Grounded forced finding",
+            )],
         )
 
         ReviewPullRequestService(ReviewPullRequestDependencies(
@@ -266,7 +282,14 @@ class TestReviewPullRequestService:
             cmd.pr_id, cmd.head_sha
         )
         mock_llm_review.review_prompt.return_value = _review(
-            ReviewVerdict.APPROVED
+            ReviewVerdict.APPROVED,
+            items=[ReviewFinding(
+                id="request-finding",
+                severity=ItemSeverity.MINOR,
+                category=IssueCategory.QUALITY,
+                file_path="src/main.py",
+                description="Grounded request finding",
+            )],
         )
 
         ReviewPullRequestService(ReviewPullRequestDependencies(
@@ -301,7 +324,14 @@ class TestReviewPullRequestService:
             cmd.pr_id, cmd.head_sha
         )
         mock_llm_review.review_prompt.return_value = _review(
-            ReviewVerdict.APPROVED
+            ReviewVerdict.APPROVED,
+            items=[ReviewFinding(
+                id="inactive-request-finding",
+                severity=ItemSeverity.MINOR,
+                category=IssueCategory.QUALITY,
+                file_path="src/main.py",
+                description="Grounded inactive request finding",
+            )],
         )
 
         ReviewPullRequestService(ReviewPullRequestDependencies(
@@ -336,7 +366,14 @@ class TestReviewPullRequestService:
             cmd.pr_id, cmd.head_sha
         )
         mock_llm_review.review_prompt.return_value = _review(
-            ReviewVerdict.APPROVED
+            ReviewVerdict.APPROVED,
+            items=[ReviewFinding(
+                id="dismissed-review-finding",
+                severity=ItemSeverity.MINOR,
+                category=IssueCategory.QUALITY,
+                file_path="src/main.py",
+                description="Grounded dismissed review finding",
+            )],
         )
 
         ReviewPullRequestService(ReviewPullRequestDependencies(
@@ -371,7 +408,14 @@ class TestReviewPullRequestService:
             cmd.pr_id, cmd.head_sha
         )
         mock_llm_review.review_prompt.return_value = _review(
-            ReviewVerdict.APPROVED
+            ReviewVerdict.APPROVED,
+            items=[ReviewFinding(
+                id="dismissal-record-finding",
+                severity=ItemSeverity.MINOR,
+                category=IssueCategory.QUALITY,
+                file_path="src/main.py",
+                description="Grounded dismissal finding",
+            )],
         )
 
         service = ReviewPullRequestService(ReviewPullRequestDependencies(
@@ -456,7 +500,14 @@ class TestReviewPullRequestService:
             cmd.pr_id, cmd.head_sha
         )
         mock_llm_review.review_prompt.return_value = _review(
-            ReviewVerdict.APPROVED
+            ReviewVerdict.APPROVED,
+            items=[ReviewFinding(
+                id="new-sha-finding",
+                severity=ItemSeverity.MINOR,
+                category=IssueCategory.QUALITY,
+                file_path="src/main.py",
+                description="Grounded new SHA finding",
+            )],
         )
 
         ReviewPullRequestService(ReviewPullRequestDependencies(
@@ -482,7 +533,14 @@ class TestReviewPullRequestService:
         mock_pr_repository.find.return_value = None
         mock_changeset_fetcher.fetch.return_value = diff
         mock_llm_review.review_prompt.return_value = _review(
-            ReviewVerdict.CHANGES_REQUESTED
+            ReviewVerdict.CHANGES_REQUESTED,
+            items=[ReviewFinding(
+                id="summary-finding",
+                severity=ItemSeverity.MAJOR,
+                category=IssueCategory.QUALITY,
+                file_path="src/main.py",
+                description="Grounded summary finding",
+            )],
         )
         logger = FakeLoggerPort()
 
@@ -501,8 +559,7 @@ class TestReviewPullRequestService:
         ]
         assert len(summaries) == 1
         assert "verdict=changes_requested" in summaries[0]
-        assert "items=0" in summaries[0]
-        assert "summary='Looks good'" in summaries[0]
+        assert "items=1" in summaries[0]
 
     def test_review_complete_summary_always_uses_port_debug_call(
         self, mock_pr_repository, mock_changeset_fetcher,
@@ -512,7 +569,15 @@ class TestReviewPullRequestService:
         diff = _diff_fixture(cmd.pr_id, cmd.head_sha)
         mock_pr_repository.find.return_value = None
         mock_changeset_fetcher.fetch.return_value = diff
-        mock_llm_review.review_prompt.return_value = _review()
+        mock_llm_review.review_prompt.return_value = _review(
+            items=[ReviewFinding(
+                id="port-debug-finding",
+                severity=ItemSeverity.MINOR,
+                category=IssueCategory.QUALITY,
+                file_path="src/main.py",
+                description="Grounded port debug finding",
+            )],
+        )
         logger = FakeLoggerPort()
 
         ReviewPullRequestService(ReviewPullRequestDependencies(
@@ -570,7 +635,15 @@ class TestReviewPullRequestService:
             total_tokens=100,
         )
         mock_review_context_factory.build.return_value = prompt
-        mock_llm_review.review_prompt.return_value = _review()
+        mock_llm_review.review_prompt.return_value = _review(
+            items=[ReviewFinding(
+                id="prompt-finding",
+                severity=ItemSeverity.MINOR,
+                category=IssueCategory.QUALITY,
+                file_path="src/main.py",
+                description="Grounded prompt finding",
+            )],
+        )
 
         ReviewPullRequestService(ReviewPullRequestDependencies(
             mock_pr_repository,
@@ -593,7 +666,15 @@ class TestReviewPullRequestService:
         diff = _diff_fixture(cmd.pr_id, cmd.head_sha)
         mock_pr_repository.find.return_value = None
         mock_changeset_fetcher.fetch.return_value = diff
-        mock_llm_review.review_prompt.return_value = _review()
+        mock_llm_review.review_prompt.return_value = _review(
+            items=[ReviewFinding(
+                id="diff-finding",
+                severity=ItemSeverity.MINOR,
+                category=IssueCategory.QUALITY,
+                file_path="src/main.py",
+                description="Grounded diff finding",
+            )],
+        )
 
         ReviewPullRequestService(ReviewPullRequestDependencies(
             mock_pr_repository,
@@ -672,7 +753,7 @@ class TestReviewPullRequestService:
             verdict=ReviewVerdict.APPROVED,
             summary="LLM finding",
             items=[
-                ReviewItem(id="id-1",
+                ReviewFinding(id="id-1",
                     severity="minor",
                     category="quality",
                     file_path="src/other.py",
@@ -707,7 +788,7 @@ class TestReviewPullRequestService:
         self, mock_pr_repository, mock_changeset_fetcher,
         mock_review_context_factory, mock_llm_review, mock_review_publisher,
     ):
-        """A logger.info() line without noisy markers does not produce a finding."""
+        """A clean model result fails closed without a deterministic finding."""
         cmd = _cmd()
         diff = PullRequestDiff(
             pr_id=cmd.pr_id,
@@ -725,18 +806,17 @@ class TestReviewPullRequestService:
             ReviewVerdict.APPROVED
         )
 
-        ReviewPullRequestService(ReviewPullRequestDependencies(
-            mock_pr_repository,
-            mock_changeset_fetcher,
-            mock_review_context_factory,
-            mock_llm_review,
-            mock_review_publisher,
-            logger=FakeLogger(),
-        )).execute(_request(cmd))
+        with pytest.raises(ReviewVerdictError, match="findings"):
+            ReviewPullRequestService(ReviewPullRequestDependencies(
+                mock_pr_repository,
+                mock_changeset_fetcher,
+                mock_review_context_factory,
+                mock_llm_review,
+                mock_review_publisher,
+                logger=FakeLogger(),
+            )).execute(_request(cmd))
 
-        args, _ = mock_review_publisher.publish.call_args
-        review = args[1]
-        assert len(review.items) == 0
+        mock_review_publisher.publish.assert_not_called()
 
     def test_limits_noisy_log_findings_to_five(
         self, mock_pr_repository, mock_changeset_fetcher,
@@ -799,7 +879,7 @@ class TestReviewPullRequestService:
             verdict=ReviewVerdict.CHANGES_REQUESTED,
             summary="Needs work",
             items=[
-                ReviewItem(id="id-1",
+                ReviewFinding(id="id-1",
                     severity="blocker",
                     category="bug",
                     file_path="src/other.py",
@@ -807,7 +887,7 @@ class TestReviewPullRequestService:
                     current_code="x = None; x.foo()",
                     suggested_fix="guard with if x is not None",
                 ),
-                ReviewItem(id="id-2",
+                ReviewFinding(id="id-2",
                     severity="major",
                     category="quality",
                     file_path="src/other.py",
@@ -815,7 +895,7 @@ class TestReviewPullRequestService:
                     current_code="sleep(300)",
                     suggested_fix="sleep(TIMEOUT)",
                 ),
-                ReviewItem(id="id-3",
+                ReviewFinding(id="id-3",
                     severity="minor",
                     category="style",
                     file_path="src/other.py",
@@ -823,7 +903,7 @@ class TestReviewPullRequestService:
                     current_code="x = 1",
                     suggested_fix="count = 1",
                 ),
-                ReviewItem(id="id-4",
+                ReviewFinding(id="id-4",
                     severity="minor",
                     category="quality",
                     file_path="src/other.py",
@@ -877,7 +957,7 @@ class TestReviewPullRequestService:
             verdict=ReviewVerdict.APPROVED,
             summary="LLM finding",
             items=[
-                ReviewItem(id="dup",
+                ReviewFinding(id="dup",
                     severity="minor",
                     category="quality",
                     file_path="src/other.py",
@@ -885,7 +965,7 @@ class TestReviewPullRequestService:
                     current_code="x = 1",
                     suggested_fix="x = 2",
                 ),
-                ReviewItem(id="dup",
+                ReviewFinding(id="dup",
                     severity="minor",
                     category="quality",
                     file_path="src/other.py",
@@ -893,7 +973,7 @@ class TestReviewPullRequestService:
                     current_code="y = 1",
                     suggested_fix="y = 2",
                 ),
-                ReviewItem(id="",
+                ReviewFinding(id="",
                     severity="minor",
                     category="quality",
                     file_path="src/other.py",
@@ -936,7 +1016,7 @@ class TestReviewPullRequestService:
         mock_llm_review,
         mock_review_publisher,
     ) -> None:
-        blocking = ReviewItem(
+        blocking = ReviewFinding(
             id="block-1",
             severity=ItemSeverity.MAJOR,
             category=IssueCategory.BUG,
@@ -967,7 +1047,7 @@ class TestReviewPullRequestService:
 
         published = mock_review_publisher.publish.call_args.args[1]
         assert [item.id for item in published.items] == ["block-1"]
-        assert published.items[0].status is ReviewItemStatus.OPEN
+        assert published.items[0].status is ReviewFindingStatus.OPEN
         assert published.verdict == ReviewVerdict.CHANGES_REQUESTED
         saved_pr = mock_pr_repository.save.call_args.args[0]
         assert saved_pr.unresolved_blocking_ids == frozenset({"block-1"})
@@ -980,7 +1060,7 @@ class TestReviewPullRequestService:
         mock_llm_review,
         mock_review_publisher,
     ) -> None:
-        blocking = ReviewItem(
+        blocking = ReviewFinding(
             id="block-1",
             severity=ItemSeverity.MAJOR,
             category=IssueCategory.BUG,
@@ -991,13 +1071,13 @@ class TestReviewPullRequestService:
             _review(ReviewVerdict.CHANGES_REQUESTED, [blocking]),
             _sha("old111"),
         ).with_unresolved_blocking("block-1")
-        resolved = ReviewItem(
+        resolved = ReviewFinding(
             id="block-1",
             severity=ItemSeverity.MAJOR,
             category=IssueCategory.BUG,
             file_path="src/app.py",
             description="Handle the failure path",
-            status=ReviewItemStatus.RESOLVED,
+            status=ReviewFindingStatus.RESOLVED,
         )
         cmd = _cmd(pr_id=prior.id, sha=_sha("new222"))
         mock_pr_repository.find.return_value = prior
@@ -1019,7 +1099,7 @@ class TestReviewPullRequestService:
 
         published = mock_review_publisher.publish.call_args.args[1]
         assert [item.id for item in published.items] == ["block-1"]
-        assert published.items[0].status is ReviewItemStatus.OPEN
+        assert published.items[0].status is ReviewFindingStatus.OPEN
         assert published.verdict == ReviewVerdict.CHANGES_REQUESTED
         saved_pr = mock_pr_repository.save.call_args.args[0]
         assert saved_pr.unresolved_blocking_ids == frozenset({"block-1"})
@@ -1032,14 +1112,14 @@ class TestReviewPullRequestService:
         mock_llm_review,
         mock_review_publisher,
     ) -> None:
-        prior_item = ReviewItem(
+        prior_item = ReviewFinding(
             id="item-1",
             severity=ItemSeverity.MAJOR,
             category=IssueCategory.BUG,
             file_path="src/app.py",
             description="Handle the failure path",
         )
-        prior_suggestion = ReviewItem(
+        prior_suggestion = ReviewFinding(
             id="suggestion-1",
             severity=ItemSeverity.INFO,
             category=IssueCategory.STYLE,
@@ -1080,7 +1160,7 @@ class TestReviewPullRequestService:
 
         assert [item.id for item in published.items] == ["item-1"]
         assert [item.id for item in published.suggestions] == ["suggestion-1"]
-        assert published.items[0].status is ReviewItemStatus.OPEN
+        assert published.items[0].status is ReviewFindingStatus.OPEN
 
     def test_reclassifies_recurrence_as_a_new_record(
         self,
@@ -1090,7 +1170,7 @@ class TestReviewPullRequestService:
         mock_llm_review,
         mock_review_publisher,
     ) -> None:
-        prior_suggestion = ReviewItem(
+        prior_suggestion = ReviewFinding(
             id="shared-1",
             severity=ItemSeverity.INFO,
             category=IssueCategory.STYLE,
@@ -1109,7 +1189,7 @@ class TestReviewPullRequestService:
             prior_review,
             _sha("old111"),
         )
-        reclassified = ReviewItem(
+        reclassified = ReviewFinding(
             id="shared-1",
             severity=ItemSeverity.MINOR,
             category=IssueCategory.BUG,
@@ -1168,7 +1248,14 @@ class TestReviewPullRequestService:
         mock_pr_repository.find.return_value = None
         mock_changeset_fetcher.fetch.return_value = diff
         mock_llm_review.review_prompt.return_value = _review(
-            ReviewVerdict.APPROVED
+            ReviewVerdict.APPROVED,
+            items=[ReviewFinding(
+                id="duration-finding",
+                severity=ItemSeverity.MINOR,
+                category=IssueCategory.QUALITY,
+                file_path="src/main.py",
+                description="Grounded duration finding",
+            )],
         )
         mock_review_publisher.publish.side_effect = (
             lambda *arguments: events.append("publish")

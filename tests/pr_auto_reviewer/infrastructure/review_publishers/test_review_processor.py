@@ -1,11 +1,13 @@
 """Tests for ReviewPublisherProcessor.process -> ProcessedReview."""
 
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.value_objects.code_review import CodeReview
 from pr_auto_reviewer.domain.value_objects.issue_category import IssueCategory
 from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
 from pr_auto_reviewer.domain.value_objects.pull_request_id import PullRequestId
-from pr_auto_reviewer.domain.value_objects.review_item_status import ReviewItemStatus
+from pr_auto_reviewer.domain.value_objects.review_finding_status import (
+    ReviewFindingStatus,
+)
 from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
 from pr_auto_reviewer.infrastructure.review_publishers._review_processor import (
     ReviewPublisherProcessor,
@@ -111,7 +113,7 @@ class TestReviewPublisherProcessor:
             ItemSeverity.MAJOR,
             IssueCategory.BUG,
             description="resolved finding",
-            status=ReviewItemStatus.RESOLVED,
+            status=ReviewFindingStatus.RESOLVED,
             status_explanation="a.py:3 verified",
         )
         active_suggestion = _item(
@@ -151,7 +153,7 @@ class TestReviewPublisherProcessor:
             ItemSeverity.INFO,
             IssueCategory.STYLE,
             description="dismissed suggestion",
-            status=ReviewItemStatus.DISMISSED,
+            status=ReviewFindingStatus.DISMISSED,
             status_explanation="Dismissed by command",
         )
         review = CodeReview(
@@ -179,7 +181,7 @@ class TestReviewPublisherProcessor:
             ItemSeverity.MAJOR,
             IssueCategory.BUG,
             description="old suggestion",
-            status=ReviewItemStatus.RESOLVED,
+            status=ReviewFindingStatus.RESOLVED,
             status_explanation=(
                 "a.py:3 was refactored; tests passed and acceptance criteria met"
             ),
@@ -249,10 +251,10 @@ def _item(
     category: IssueCategory,
     *,
     description: str = "a finding",
-    status: ReviewItemStatus = ReviewItemStatus.OPEN,
+    status: ReviewFindingStatus = ReviewFindingStatus.OPEN,
     status_explanation: str = "",
-) -> ReviewItem:
-    return ReviewItem(
+) -> ReviewFinding:
+    return ReviewFinding(
         severity=severity,
         category=category,
         file_path="a.py",

@@ -40,3 +40,16 @@ class TestReviewVerdictCoerce:
     def test_coerce_unknown_returns_none(self) -> None:
         assert ReviewVerdict.coerce("banana") is None
 
+    @pytest.mark.parametrize(
+        "value",
+        (
+            "not approved",
+            "approved but critical problems remain",
+            "changes requested but no issues remain",
+        ),
+    )
+    def test_coerce_rejects_negated_or_conflicting_prose(
+        self, value: str,
+    ) -> None:
+        assert ReviewVerdict.coerce(value) is None
+

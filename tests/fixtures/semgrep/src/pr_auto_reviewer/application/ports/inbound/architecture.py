@@ -1,5 +1,6 @@
 from typing import Protocol
 
+
 # ruleid: python-application-ports-must-use-protocol
 class BrokenPort:
     """A fixture-only concrete port."""

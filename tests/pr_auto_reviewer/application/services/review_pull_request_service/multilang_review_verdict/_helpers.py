@@ -14,7 +14,7 @@ from pr_auto_reviewer.application.services.review_pull_request_service import (
     ReviewPullRequestDependencies,
     ReviewPullRequestService,
 )
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.value_objects.code_review import CodeReview
 from pr_auto_reviewer.domain.value_objects.commit_sha import CommitSha
 from pr_auto_reviewer.domain.value_objects.issue_category import IssueCategory
@@ -78,4 +78,4 @@ def _run_review(
     return publisher.publish_calls[0][1], ctx_factory
 
 
-__all__ = ['FIXTURES', 'ClassVar', 'CodeReview', 'CommitSha', 'FakeChangesetFetcher', 'FakeLlmReview', 'FakePullRequestRepository', 'FakeReviewContextFactory', 'FakeReviewPublisher', 'IssueCategory', 'ItemSeverity', 'Path', 'PullRequestDiff', 'PullRequestId', 'ReviewItem', 'ReviewPullRequestDependencies', 'ReviewPullRequestRequest', 'ReviewPullRequestService', 'ReviewVerdict', '_load', '_run_review', 'annotations', 'pytest']
+__all__ = ['FIXTURES', 'ClassVar', 'CodeReview', 'CommitSha', 'FakeChangesetFetcher', 'FakeLlmReview', 'FakePullRequestRepository', 'FakeReviewContextFactory', 'FakeReviewPublisher', 'IssueCategory', 'ItemSeverity', 'Path', 'PullRequestDiff', 'PullRequestId', 'ReviewFinding', 'ReviewPullRequestDependencies', 'ReviewPullRequestRequest', 'ReviewPullRequestService', 'ReviewVerdict', '_load', '_run_review', 'annotations', 'pytest']

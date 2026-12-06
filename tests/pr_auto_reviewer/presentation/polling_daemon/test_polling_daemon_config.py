@@ -43,4 +43,4 @@ class TestPollingDaemonConfig:
         )
 
         with pytest.raises(AttributeError):
-            setattr(config, "poll_interval_seconds", 30)
+            config.poll_interval_seconds = 30

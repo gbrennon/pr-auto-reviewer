@@ -3,7 +3,7 @@ from ._helpers import *
 from ._helpers import (
     IssueCategory,
     ItemSeverity,
-    ReviewItem,
+    ReviewFinding,
     ReviewResponseParser,
     ReviewVerdict,
     ReviewVerdictError,
@@ -20,4 +20,5 @@ from .test_parse_top_level import TestParseTopLevel
 from .test_prose_parsing import TestProseParsing
 from .test_verdict_resolution import TestVerdictResolution
 
-__all__ = ['IssueCategory', 'ItemSeverity', 'ReviewItem', 'ReviewResponseParser', 'ReviewVerdict', 'ReviewVerdictError', 'TestInference', 'TestItemDictExtraction', 'TestJsonHelpers', 'TestMarkdownExtraction', 'TestParseTopLevel', 'TestProseParsing', 'TestVerdictResolution', 'json_loads', 'pytest']
+__all__ = ['IssueCategory', 'ItemSeverity', 'ReviewFinding', 'ReviewResponseParser', 'ReviewVerdict', 'ReviewVerdictError', 'TestInference', 'TestItemDictExtraction', 'TestJsonHelpers', 'TestMarkdownExtraction', 'TestParseTopLevel', 'TestProseParsing', 'TestVerdictResolution', 'json_loads', 'pytest']
+__all__ += ["_prose_flat_content", "_prose_issues_content"]

@@ -4,8 +4,8 @@ import os
 from unittest.mock import call, patch
 
 import pytest
-
 from pr_auto_reviewer.cli import SERVICE_NAME, main
+
 from pr_auto_reviewer.presentation.cli.settings_cli import SettingsCli
 
 

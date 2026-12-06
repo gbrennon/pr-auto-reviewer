@@ -7,8 +7,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
-from pr_auto_reviewer.domain.services.review_item_factory import ReviewItemFactory
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
+from pr_auto_reviewer.domain.services.review_finding_factory import ReviewFindingFactory
 from pr_auto_reviewer.domain.value_objects.commit_sha import CommitSha
 from pr_auto_reviewer.domain.value_objects.issue_category import IssueCategory
 from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
@@ -17,7 +17,7 @@ from pr_auto_reviewer.domain.value_objects.pull_request_id import PullRequestId
 from pr_auto_reviewer.infrastructure.context.architecture_detector import (
     ArchitectureDetector,
 )
-from pr_auto_reviewer.presentation.cli.runner import CliRunner
+from pr_auto_reviewer.presentation.cli.cli_runner import CliRunner
 from pr_auto_reviewer.presentation.polling_daemon import (
     PollingDaemon,
     PollingDaemonConfig,
@@ -29,7 +29,7 @@ from pr_auto_reviewer.presentation.ports import (
     RepoListerPort,
 )
 
-__all__ = ['ArchitectureDetector', 'CliRunner', 'CommitSha', 'IssueCategory', 'ItemSeverity', 'MagicMock', 'MockPrLister', 'MockRepoLister', 'OpenPullRequest', 'PollingDaemon', 'PollingDaemonConfig', 'PrListerPort', 'PullRequestDiff', 'PullRequestId', 'RepoInfo', 'RepoListerPort', 'ReviewItem', 'ReviewItemFactory', 'json', 'logging', 'pytest', 're']
+__all__ = ['ArchitectureDetector', 'CliRunner', 'CommitSha', 'IssueCategory', 'ItemSeverity', 'MagicMock', 'MockPrLister', 'MockRepoLister', 'OpenPullRequest', 'PollingDaemon', 'PollingDaemonConfig', 'PrListerPort', 'PullRequestDiff', 'PullRequestId', 'RepoInfo', 'RepoListerPort', 'ReviewFinding', 'ReviewFindingFactory', 'json', 'logging', 'pytest', 're']
 
 
 class MockRepoLister(RepoListerPort):

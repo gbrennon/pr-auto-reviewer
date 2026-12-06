@@ -16,7 +16,7 @@ class TurnParseResult:
 
     ``kind`` is one of :class:`TurnKind`. For verdicts,
     ``phase_result`` carries the fully-built result with validated
-    ``ReviewItem`` objects. ``raw_items`` and ``metadata`` carry the
+    ``ReviewFinding`` objects. ``raw_items`` and ``metadata`` carry the
     unvalidated extracted data for downstream validation.
     """
 

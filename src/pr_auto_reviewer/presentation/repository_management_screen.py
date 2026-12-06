@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import ClassVar
+
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.widgets import Button, Input, Select, Static
@@ -10,10 +12,18 @@ from pr_auto_reviewer.presentation.navigation import (
     NavigationScreen,
     NavigationSelect,
 )
-from pr_auto_reviewer.presentation.repository_credential_port import RepositoryCredentialPort
-from pr_auto_reviewer.presentation.repository_management_port import RepositoryManagementPort
-from pr_auto_reviewer.presentation.repository_credentials_screen import RepositoryCredentialsScreen
-from pr_auto_reviewer.presentation.repository_removal_screen import RepositoryRemovalScreen
+from pr_auto_reviewer.presentation.repository_credential_port import (
+    RepositoryCredentialPort,
+)
+from pr_auto_reviewer.presentation.repository_credentials_screen import (
+    RepositoryCredentialsScreen,
+)
+from pr_auto_reviewer.presentation.repository_management_port import (
+    RepositoryManagementPort,
+)
+from pr_auto_reviewer.presentation.repository_removal_screen import (
+    RepositoryRemovalScreen,
+)
 
 
 class RepositoryManagementScreen(NavigationScreen):
@@ -27,7 +37,7 @@ class RepositoryManagementScreen(NavigationScreen):
     #status, #error { margin: 1; }
     #error { color: $error; }
     """
-    BINDINGS = [
+    BINDINGS: ClassVar[list[Binding]] = [
         Binding("q", "back", "Back", priority=True),
         Binding("escape", "back", "Back", priority=True),
     ]
@@ -93,7 +103,7 @@ class RepositoryManagementScreen(NavigationScreen):
             self._render_repositories()
             self.query_one("#status", Static).update(f"Registered {repository}")
             self.query_one("#error", Static).update("")
-        except Exception as error:
+        except (OSError, RuntimeError, ValueError) as error:
             self.query_one("#error", Static).update(f"Repository error: {error}")
 
     def _repository(self) -> str:

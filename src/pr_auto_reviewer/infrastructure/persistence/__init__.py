@@ -1,10 +1,10 @@
 from .json_daemon_runtime_state_store import JsonDaemonRuntimeStateStore
-from .json_file_pr_repository import JsonFilePullRequestRepository
+from .json_file_pull_request_repository import JsonFilePullRequestRepository
 from .sqlite_persistence import EncryptedSqliteSecretStore, SqlitePullRequestRepository
 
 __all__ = [
+    "EncryptedSqliteSecretStore",
     "JsonDaemonRuntimeStateStore",
     "JsonFilePullRequestRepository",
-    "EncryptedSqliteSecretStore",
     "SqlitePullRequestRepository",
 ]

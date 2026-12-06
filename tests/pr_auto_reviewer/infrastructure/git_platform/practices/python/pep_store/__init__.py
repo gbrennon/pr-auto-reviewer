@@ -11,3 +11,4 @@ from .test_pep_store_ranking import TestPepStoreRanking
 from .test_pep_store_version_matching import TestPepStoreVersionMatching
 
 __all__ = ['Any', 'PepStore', 'TestPepStoreCaching', 'TestPepStoreErrorHandling', 'TestPepStoreFiltering', 'TestPepStoreGuidanceFormat', 'TestPepStoreMalformedVersions', 'TestPepStoreParseVersion', 'TestPepStoreRanking', 'TestPepStoreVersionMatching', 'annotations']
+__all__ += ["_SAMPLE_PEPS", "_make_store"]

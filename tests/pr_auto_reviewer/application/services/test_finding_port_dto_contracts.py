@@ -25,7 +25,7 @@ from pr_auto_reviewer.application.ports.inbound.aggregate_review_findings_port i
 from pr_auto_reviewer.application.ports.inbound.verify_findings_port import (
     VerifyFindingsPort,
 )
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.messages.commands.aggregate_review_findings_command import (
     AggregateReviewFindingsCommand,
 )
@@ -36,13 +36,15 @@ from pr_auto_reviewer.domain.value_objects.code_review import CodeReview
 from pr_auto_reviewer.domain.value_objects.issue_category import IssueCategory
 from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
 from pr_auto_reviewer.domain.value_objects.phase_result import PhaseResult
-from pr_auto_reviewer.domain.value_objects.review_item_rejection import (
-    ReviewItemRejection,
+from pr_auto_reviewer.domain.value_objects.review_finding_rejection import (
+    ReviewFindingRejection,
 )
-from pr_auto_reviewer.domain.value_objects.review_item_rejection_kind import (
-    ReviewItemRejectionKind,
+from pr_auto_reviewer.domain.value_objects.review_finding_rejection_kind import (
+    ReviewFindingRejectionKind,
 )
-from pr_auto_reviewer.domain.value_objects.review_item_status import ReviewItemStatus
+from pr_auto_reviewer.domain.value_objects.review_finding_status import (
+    ReviewFindingStatus,
+)
 from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
 from pr_auto_reviewer.infrastructure.command_bus.aggregate_review_findings_command_adapter import (
     AggregateReviewFindingsCommandAdapter,
@@ -90,8 +92,8 @@ _PHASE_PAYLOAD: JsonObject = {
     "unread_changed_files": [],
     "skip_reasons": ["candidate lacked an anchor"],
 }
-def _domain_item() -> ReviewItem:
-    return ReviewItem(
+def _domain_item() -> ReviewFinding:
+    return ReviewFinding(
         severity="critical",
         category="security",
         file_path="src/secret.py",
@@ -113,7 +115,7 @@ def _assert_primitive_annotation(annotation: object) -> None:
     """Reject domain objects and Any in DTO field annotations."""
     assert annotation is not Any
     assert annotation not in {
-        ReviewItem,
+        ReviewFinding,
         CodeReview,
         AggregateReviewFindingsCommand,
         VerifyFindingsCommand,
@@ -121,7 +123,7 @@ def _assert_primitive_annotation(annotation: object) -> None:
         Path,
         ItemSeverity,
         IssueCategory,
-        ReviewItemStatus,
+        ReviewFindingStatus,
         ReviewVerdict,
     }
     if annotation is JsonObject:
@@ -190,9 +192,9 @@ def test_aggregate_command_adapter_round_trips_every_review_field() -> None:
                 unread_changed_files=(),
                 skip_reasons=["candidate lacked an anchor"],
                 rejections=(
-                    ReviewItemRejection(
+                    ReviewFindingRejection(
                         raw_item_id="candidate-1",
-                        kind=ReviewItemRejectionKind.INVALID_PATH,
+                        kind=ReviewFindingRejectionKind.INVALID_PATH,
                         message="candidate lacked an anchor",
                     ),
                 ),
@@ -213,7 +215,7 @@ def test_aggregate_command_adapter_round_trips_every_review_field() -> None:
     assert result.praise[0].description == "Good validation."
 
 
-def test_verify_command_adapter_round_trips_every_review_item_field() -> None:
+def test_verify_command_adapter_round_trips_every_review_finding_field() -> None:
     """The legacy command bus receives all primitive item fields unchanged."""
     class Port:
         def execute(self, request: VerifyFindingsRequest) -> VerifyFindingsResponse:

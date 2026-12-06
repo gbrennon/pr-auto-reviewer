@@ -27,23 +27,23 @@ class TestPhaseRetryForwardsBaseSha:
         runner = _build_runner(
             command_bus=bus, tool_factory=_factory,
         )
-        result = runner.run(RunMultiPhaseReviewCommand(
-            plan=ReviewPlan(
-                phases=(ReviewPhase(
-                    phase_id="engineer",
-                    phase_name="Bug Hunt — Diff",
-                    system_prompt="EEP",
-                ),),
-                methodology="test",
-            ),
-            repo_path=Path("."),
-            changed_files=["src/a.py"],
-            model="test-model",
-            review_session="test-session",
-            base_sha="d896687cafc093f113ade5444f02df98fcfc9042",
-        ))
+        with _pytest.raises(ReviewVerdictError, match="findings"):
+            runner.run(RunMultiPhaseReviewCommand(
+                plan=ReviewPlan(
+                    phases=(ReviewPhase(
+                        phase_id="engineer",
+                        phase_name="Bug Hunt — Diff",
+                        system_prompt="",
+                    ),),
+                    methodology="test",
+                ),
+                repo_path=Path("."),
+                changed_files=["src/a.py"],
+                model="test-model",
+                review_session="test-session",
+                base_sha="d896687cafc093f113ade5444f02df98fcfc9042",
+            ))
 
-        assert result.verdict == ReviewVerdict.APPROVED
         assert seen["base_sha"] == "d896687cafc093f113ade5444f02df98fcfc9042"
         assert seen["changed_files"] == ["src/a.py"]
         assert seen["phase_name"] == "Bug Hunt — Diff"

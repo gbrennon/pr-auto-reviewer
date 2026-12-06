@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.services.finding_identity import FindingIdentity
 from pr_auto_reviewer.domain.services.finding_merge_policy import FindingMergePolicy
 
@@ -14,9 +14,9 @@ class FindingDeduplicatorService:
         self._identity = FindingIdentity()
         self._merge_policy = FindingMergePolicy()
 
-    def deduplicate(self, items: list[ReviewItem]) -> list[ReviewItem]:
+    def deduplicate(self, items: list[ReviewFinding]) -> list[ReviewFinding]:
         """Return findings with duplicate entries merged in input order."""
-        merged: list[ReviewItem] = []
+        merged: list[ReviewFinding] = []
         for item in items:
             match_index = next(
                 (

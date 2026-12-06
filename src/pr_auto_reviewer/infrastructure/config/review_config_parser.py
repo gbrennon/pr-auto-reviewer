@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from pr_auto_reviewer.infrastructure.config.advisor_granularity import AdvisorGranularity
+from pr_auto_reviewer.infrastructure.config.advisor_granularity import (
+    AdvisorGranularity,
+)
 from pr_auto_reviewer.infrastructure.config.review_settings import ReviewSettings
 
 

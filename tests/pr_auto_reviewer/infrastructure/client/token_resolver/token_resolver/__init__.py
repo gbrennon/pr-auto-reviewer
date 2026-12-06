@@ -7,3 +7,4 @@ from .test_token_resolver_resolve_source import TestTokenResolverResolveSource
 from .test_token_resolver_reviewer_username import TestTokenResolverReviewerUsername
 
 __all__ = ['EnvTokenScanner', 'TestTokenResolverForgejoPrefix', 'TestTokenResolverResolve', 'TestTokenResolverResolveSource', 'TestTokenResolverReviewerUsername', 'TokenDefaults', 'TokenResolver']
+__all__ += ["_resolver"]

@@ -71,6 +71,21 @@ class TestReviewResponseParser:
 
         assert result.verdict == ReviewVerdict.CHANGES_REQUESTED
 
+    @pytest.mark.parametrize(
+        "verdict",
+        (
+            "not approved",
+            "approved but critical problems remain",
+            "changes requested but no issues remain",
+        ),
+    )
+    def test_parse_rejects_negated_or_conflicting_json_verdict(
+        self, verdict: str,
+    ) -> None:
+        payload = self._empty_review(verdict)
+
+        with pytest.raises(ReviewVerdictError):
+            ReviewResponseParser().parse(json.dumps(payload), "m")
     def test_parse_stop_token_and_code_block_are_supported(self) -> None:
         payload = json.dumps(self._empty_review())
 

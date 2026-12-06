@@ -153,7 +153,7 @@ class ConversationTranscriptRecorder:
                 metadata=record.metadata,
                 review_session=record.review_session,
             )
-        except Exception as error:
+        except (KeyError, OSError, RuntimeError, TypeError, ValueError) as error:
             self._logger.warning(
                 f"Failed to log conversation for phase {record.phase_name}: {error}"
             )

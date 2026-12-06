@@ -7,6 +7,10 @@ from pr_auto_reviewer.domain.value_objects.pull_request_id import PullRequestId
 from pr_auto_reviewer.presentation.ports import OpenPullRequest, PrListerPort
 
 
+class FakeGithubPrListerError(RuntimeError):
+    """A simulated GitHub API failure from the fake pull-request lister."""
+
+
 class FakeGithubPrLister(PrListerPort):
     """Fake GithubPrLister that returns pre-configured PRs without making HTTP calls."""
 
@@ -52,8 +56,8 @@ class FakeGithubPrLister(PrListerPort):
 
     def simulate_error_list_open(self) -> None:
         """Simulate an error in list_open for testing."""
-        raise Exception("Simulated Forgejo API error")
+        raise FakeGithubPrListerError("Simulated Forgejo API error")
 
     def simulate_error_get_pr(self) -> None:
         """Simulate an error in get_pr for testing."""
-        raise Exception("Simulated Forgejo API error")
+        raise FakeGithubPrListerError("Simulated Forgejo API error")

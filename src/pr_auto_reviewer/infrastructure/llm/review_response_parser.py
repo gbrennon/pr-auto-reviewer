@@ -9,7 +9,7 @@ import uuid as _uuid
 from pathlib import Path
 from typing import Any
 
-from pr_auto_reviewer.domain.entities.review_item import ReviewItem
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.exceptions.review_verdict_error import (
     ReviewVerdictError,
 )
@@ -25,11 +25,6 @@ class ReviewResponseParser:
     """Parse the raw LLM text into a CodeReview domain object."""
 
     _STOP_TOKENS = ("<|im_end|>", "<｜end▁of▁thinking｜>")
-    @classmethod
-    def _new_suggestion_id(cls) -> str:
-        """Return a six-character lowercase hexadecimal suggestion ID."""
-        return _uuid.uuid4().hex[:6]
-
     _STRUCTURED_ITEM = re.compile(
         r"^###\s+\[(\w+)\]\s+\[(\w+)\]\s+([^\s—:]+)(?::(\d+))?\s*—\s*(.+)$",
         re.MULTILINE,
@@ -129,8 +124,317 @@ class ReviewResponseParser:
     def __init__(self) -> None:
         pass
 
-    @staticmethod
-    def _first_group(pattern: "re.Pattern[str]", text: str) -> str:
+    def parse_prose_recommendations(self, content: str) -> list[dict[str, str]]:
+        """Extract non-blocking improvement/recommendation prose as suggestions."""
+        return self._parse_recommendation_sections(content)
+
+    def parse_prose_praise(self, content: str) -> list[dict[str, str]]:
+        """Extract strengths / positive prose as praise entries."""
+        praise: list[dict[str, str]] = []
+        for match in self._STRENGTHS_SECTION.finditer(content):
+            section = match.group(1)
+            praise.extend(self._strength_entries(section))
+        explicit = self._extract_praise_md(content)
+        for entry in explicit:
+            if entry not in praise:
+                praise.append(entry)
+        return praise
+
+    def extract_verdict_md(self, raw_text: str) -> ReviewVerdict:
+        patterns = (
+            r"##\s*Verdict\s*\n\s*(.+)",
+            r"\*\*Verdict:\s*\*\*\s*(.+)",
+            r"Verdict:\s*(.+)",
+        )
+        for pattern in patterns:
+            match = re.search(pattern, raw_text, re.IGNORECASE)
+            if not match:
+                continue
+            verdict = ReviewVerdict.coerce(match.group(1))
+            if verdict is ReviewVerdict.APPROVED:
+                return ReviewVerdict.APPROVED
+            if verdict is ReviewVerdict.CHANGES_REQUESTED:
+                return ReviewVerdict.CHANGES_REQUESTED
+            break
+        raise ReviewVerdictError(
+            "Could not extract an APPROVED or CHANGES_REQUESTED verdict "
+            "from the LLM markdown output; refusing to default to COMMENTED."
+        )
+
+    def extract_outermost_json(self, text: str) -> str | None:
+        brace_level = 0
+        start = -1
+        for i, ch in enumerate(text):
+            if ch == "{":
+                if brace_level == 0:
+                    start = i
+                brace_level += 1
+            elif ch == "}":
+                brace_level -= 1
+                if brace_level == 0 and start != -1:
+                    return text[start : i + 1]
+        return None
+
+    def parse_item_observations(self, raw_text: str) -> list[dict[str, str]]:
+        """Extract fix-less LLM item dicts as non-blocking suggestions."""
+        normalized = self._extract_item_dicts(raw_text)
+        concrete_keys = {
+            (str(i.get("file") or ""), str(i.get("description") or ""))
+            for i in self._only_concrete(normalized)
+        }
+        observations: list[dict[str, str]] = []
+        seen: set[tuple[str, str]] = set()
+        for i in normalized:
+            if self._is_concrete(i):
+                continue
+            key = (str(i.get("file") or ""), str(i.get("description") or ""))
+            if key in concrete_keys or key in seen:
+                continue
+            seen.add(key)
+            description = str(i.get("description") or "").strip()
+            if not description:
+                continue
+            observations.append({
+                "file": str(i.get("file") or ""),
+                "line": str(i.get("line") or ""),
+                "description": description,
+            })
+        return observations
+
+    def parse_items(self, raw_text: str) -> list[dict[str, Any]]:
+        """Extract a list of item dicts from a phase response.
+
+        Each dict contains ``file``, ``severity``, ``category``,
+        ``description``, ``current_code``, and ``suggested_fix`` keys.
+        Returns an empty list if no items can be parsed.
+        """
+        cleaned = raw_text.strip()
+        code_block_match = re.search(
+            r"```(?:json)?\s*\n?(.*?)```",
+            cleaned,
+            re.DOTALL,
+        )
+        if code_block_match:
+            extracted = code_block_match.group(1).strip()
+            try:
+                json.loads(extracted)
+                cleaned = extracted
+            except (json.JSONDecodeError, ValueError):
+                pass
+        try:
+            data = json.loads(self.sanitize_json_literals(cleaned))
+            if isinstance(data, list):
+                return self._only_concrete([
+                    self.normalize_item_dict(item)
+                    for item in data
+                    if isinstance(item, dict)
+                ])
+            if isinstance(data, dict):
+                candidates = (
+                    data.get("items")
+                    or data.get("issues")
+                    or data.get("findings")
+                )
+                if isinstance(candidates, list):
+                    return self._only_concrete([
+                        self.normalize_item_dict(item)
+                        for item in candidates
+                        if isinstance(item, dict)
+                    ])
+                fallback = self._find_items_in_dict(data)
+                if fallback:
+                    return self._only_concrete([
+                        self.normalize_item_dict(item)
+                        for item in fallback
+                    ])
+                return []
+        except (json.JSONDecodeError, ValueError):
+            pass
+        extracted = self.extract_outermost_json(cleaned)
+        if extracted is not None:
+            try:
+                data = json.loads(self.sanitize_json_literals(extracted))
+                if isinstance(data, list):
+                    return self._only_concrete([
+                        self.normalize_item_dict(item)
+                        for item in data
+                        if isinstance(item, dict)
+                    ])
+                if isinstance(data, dict):
+                    fallback = self._find_items_in_dict(data)
+                    return self._only_concrete([
+                        self.normalize_item_dict(item)
+                        for item in fallback
+                    ])
+            except (json.JSONDecodeError, ValueError):
+                pass
+        logger.debug("parse_items: JSON and extraction failed, trying markdown fallback")
+        markdown_items = self._parse_markdown_items(cleaned)
+        if markdown_items:
+            return [
+                {
+                    "file": item.file_path,
+                    "severity": item.severity.value,
+                    "category": item.category.value,
+                    "description": item.description,
+                    "line": item.line,
+                    "current_code": item.current_code,
+                    "suggested_fix": item.suggested_fix,
+                }
+                for item in markdown_items
+            ]
+        prose_items = self._parse_prose_items(cleaned)
+        if prose_items:
+            logger.info("parse_items: extracted %d items via prose parser", len(prose_items))
+            return prose_items
+        logger.warning(
+            "parse_items: all parsers failed — dumping raw content (%d chars) to /tmp/parse_items_failed.txt",
+            len(raw_text),
+        )
+        Path("/tmp/parse_items_failed.txt").write_text(raw_text)
+        return []
+
+    @classmethod
+    def strip_frontmatter(cls, text: str) -> str:
+        """Remove YAML frontmatter delimited by ``---`` lines."""
+        cleaned = text.strip()
+        if not cleaned.startswith("---"):
+            return cleaned
+        second = cleaned.find("---", 3)
+        if second == -1:
+            return cleaned
+        return cleaned[second + 3:].strip()
+
+    def normalize_item_dict(self, item: dict[str, Any]) -> dict[str, Any]:
+        """Map LLM JSON item fields onto the canonical parser schema."""
+        if not isinstance(item, dict):
+            raise ReviewVerdictError("Each review item must be an object.")
+
+        severity_value = item.get("severity")
+        if not isinstance(severity_value, str):
+            raise ReviewVerdictError("Each review item must supply severity.")
+        severity_aliases = {
+            "high": "major",
+            "medium": "minor",
+            "low": "minor",
+            "critical": "critical",
+            "major": "major",
+            "minor": "minor",
+            "info": "info",
+        }
+        severity = severity_aliases.get(severity_value.strip().lower())
+        if severity is None:
+            raise ReviewVerdictError(
+                f"Review item has invalid severity {severity_value!r}."
+            )
+
+        category_value = (
+            item.get("category") if "category" in item else item.get("type")
+        )
+        if not isinstance(category_value, str):
+            raise ReviewVerdictError("Each review item must supply category.")
+        category_aliases = {
+            category.value: category.value for category in IssueCategory
+        }
+        category_aliases.update({
+            "architecture": "design",
+            "solid": "design",
+            "doc": "docs",
+            "tests": "test",
+            "correctness": "bug",
+            "safety": "security",
+            "best-practices": "quality",
+            "error-handling": "bug",
+            "concurrency": "bug",
+        })
+        category = category_aliases.get(category_value.strip().lower())
+        if category is None:
+            raise ReviewVerdictError(
+                f"Review item has invalid category {category_value!r}."
+            )
+
+        description_key = next(
+            (key for key in ("description", "issue", "title", "message") if key in item),
+            None,
+        )
+        description_value = item.get(description_key) if description_key else None
+        if not isinstance(description_value, str) or not description_value.strip():
+            raise ReviewVerdictError(
+                "Each review item must supply a non-empty description."
+            )
+
+        current_code = item.get("current_code", item.get("code", ""))
+        suggested_fix = item.get("suggested_fix", item.get("fix", ""))
+        if not isinstance(current_code, str) or not isinstance(suggested_fix, str):
+            raise ReviewVerdictError(
+                "Review item code fields must be strings when supplied."
+            )
+        return {
+            "file": str(item.get("file") or item.get("file_path") or ""),
+            "line": str(item.get("line") or ""),
+            "severity": severity,
+            "category": category,
+            "description": description_value.strip(),
+            "current_code": current_code,
+            "suggested_fix": suggested_fix,
+            "root_cause": str(item.get("root_cause") or ""),
+            "reproduction": str(item.get("reproduction") or ""),
+            "acceptance_criteria": str(item.get("acceptance_criteria") or ""),
+            "detection_method": str(item.get("detection_method") or ""),
+        }
+
+    def sanitize_json_literals(self, text: str) -> str:
+        """Escape raw control characters and invalid escapes inside JSON string literals."""
+        out: list[str] = []
+        in_string = False
+        escaped = False
+        valid_escapes = {'"', "\\", "/", "b", "f", "n", "r", "t", "u"}
+        for index, ch in enumerate(text):
+            if escaped:
+                out.append(ch)
+                escaped = False
+                continue
+            if ch == "\\":
+                if in_string and (
+                    index + 1 == len(text) or text[index + 1] not in valid_escapes
+                ):
+                    out.append("\\\\")
+                else:
+                    out.append(ch)
+                escaped = True
+                continue
+            if ch == '"':
+                out.append(ch)
+                in_string = not in_string
+                continue
+            if in_string and ord(ch) < 0x20:
+                mapping = {"\n": "\\n", "\r": "\\r", "\t": "\\t"}
+                out.append(mapping.get(ch, f"\\u{ord(ch):04x}"))
+                continue
+            out.append(ch)
+        return "".join(out)
+
+    def parse(self, content: str, model: str) -> CodeReview:
+        cleaned = self._clean_response(content)
+        try:
+            data = json.loads(self.sanitize_json_literals(cleaned))
+            return self._code_review_from_dict(data, model)
+        except (json.JSONDecodeError, ValueError):
+            logger.debug("parse: JSON decode failed, trying text extraction")
+        extracted = self.extract_outermost_json(cleaned)
+        if extracted is not None:
+            try:
+                data = json.loads(self.sanitize_json_literals(extracted))
+                return self._code_review_from_dict(data, model)
+            except (json.JSONDecodeError, ValueError):
+                logger.debug("parse: extracted JSON decode also failed")
+        return self._parse_markdown_fallback(content, model)
+
+    def _new_suggestion_id(self) -> str:
+        """Return a six-character lowercase hexadecimal suggestion ID."""
+        return _uuid.uuid4().hex[:6]
+
+    def _first_group(self, pattern: re.Pattern[str], text: str) -> str:
         """Return the first capture group of *pattern* in *text*, else ``""``."""
         match = pattern.search(text)
         return match.group(1).strip() if match else ""
@@ -155,11 +459,11 @@ class ReviewResponseParser:
                 "Markdown review output must contain a non-empty reason and summary."
             )
         items_data = self._parse_markdown_items(content)
-        suggestions = self._review_items_from_collection(
+        suggestions = self._review_findings_from_collection(
             self._extract_suggestions_md(content),
             "suggestions",
         )
-        praise = self._review_items_from_collection(
+        praise = self._review_findings_from_collection(
             self._extract_praise_md(content),
             "praise",
         )
@@ -173,12 +477,12 @@ class ReviewResponseParser:
             model_used=model,
         )
 
-    def _parse_markdown_items(self, content: str) -> list[ReviewItem]:
+    def _parse_markdown_items(self, content: str) -> list[ReviewFinding]:
         pattern = re.compile(
             r"^-\s*\[(\w+)\]\s+(\w+)\s+\(([^)]+)\)\s+(.+)$",
             re.MULTILINE,
         )
-        items: list[ReviewItem] = []
+        items: list[ReviewFinding] = []
         for match in pattern.finditer(content):
             severity_raw, category_raw, file_path, description = match.groups()
             normalized = self.normalize_item_dict({
@@ -188,7 +492,7 @@ class ReviewResponseParser:
                 "description": description.strip(),
             })
             items.append(
-                ReviewItem(
+                ReviewFinding(
                     severity=normalized["severity"],
                     category=normalized["category"],
                     file_path=normalized["file"],
@@ -397,22 +701,6 @@ class ReviewResponseParser:
         combined = (title + ": " + body).strip() if body else title
         return combined.strip()[:600]
 
-    def parse_prose_recommendations(self, content: str) -> list[dict[str, str]]:
-        """Extract non-blocking improvement/recommendation prose as suggestions."""
-        return self._parse_recommendation_sections(content)
-
-    def parse_prose_praise(self, content: str) -> list[dict[str, str]]:
-        """Extract strengths / positive prose as praise entries."""
-        praise: list[dict[str, str]] = []
-        for match in self._STRENGTHS_SECTION.finditer(content):
-            section = match.group(1)
-            praise.extend(self._strength_entries(section))
-        explicit = self._extract_praise_md(content)
-        for entry in explicit:
-            if entry not in praise:
-                praise.append(entry)
-        return praise
-
     def _strength_entries(self, section: str) -> list[dict[str, str]]:
         entries: list[dict[str, str]] = []
         for item_match in self._NUMBERED_ITEM.finditer(section):
@@ -531,35 +819,6 @@ class ReviewResponseParser:
             "suggested_fix": suggested_fix,
         }
 
-    def extract_verdict_md(self, raw_text: str) -> ReviewVerdict:
-        match = re.search(r"##\s*Verdict\s*\n\s*(.+)", raw_text, re.IGNORECASE)
-        if match:
-            value = match.group(1).strip().lower()
-            if "changes_requested" in value or "request changes" in value:
-                return ReviewVerdict.CHANGES_REQUESTED
-            if "approved" in value:
-                return ReviewVerdict.APPROVED
-        match = re.search(
-            r"\*\*Verdict:\s*\*\*\s*(.+)", raw_text, re.IGNORECASE
-        )
-        if match:
-            value = match.group(1).strip().lower()
-            if "changes" in value or "request" in value:
-                return ReviewVerdict.CHANGES_REQUESTED
-            if "approved" in value or value == "approve":
-                return ReviewVerdict.APPROVED
-        match = re.search(r"Verdict:\s*(.+)", raw_text, re.IGNORECASE)
-        if match:
-            value = match.group(1).strip().lower()
-            if "changes" in value or "request" in value:
-                return ReviewVerdict.CHANGES_REQUESTED
-            if "approved" in value or value == "approve":
-                return ReviewVerdict.APPROVED
-        raise ReviewVerdictError(
-            "Could not extract an APPROVED or CHANGES_REQUESTED verdict "
-            "from the LLM markdown output; refusing to default to COMMENTED."
-        )
-
     def _extract_summary_md(self, raw_text: str) -> str:
         pattern = r"##\s*Summary\s*\n(.*?)(?=##\s*|\Z)"
         match = re.search(pattern, raw_text, re.IGNORECASE | re.DOTALL)
@@ -593,7 +852,7 @@ class ReviewResponseParser:
 
 
     def _resolve_verdict(
-        self, explicit: object, items: list[ReviewItem],
+        self, explicit: object, items: list[ReviewFinding],
     ) -> ReviewVerdict:
         verdict = ReviewVerdict.coerce(explicit)
         if verdict is ReviewVerdict.APPROVED:
@@ -613,21 +872,6 @@ class ReviewResponseParser:
             "Review output must contain a non-empty explicit reason."
         )
 
-
-    @staticmethod
-    def extract_outermost_json(text: str) -> str | None:
-        brace_level = 0
-        start = -1
-        for i, ch in enumerate(text):
-            if ch == "{":
-                if brace_level == 0:
-                    start = i
-                brace_level += 1
-            elif ch == "}":
-                brace_level -= 1
-                if brace_level == 0 and start != -1:
-                    return text[start : i + 1]
-        return None
 
     def _find_items_in_dict(self, data: dict[str, Any]) -> list[dict[str, Any]]:
         supplied = [key for key in ("items", "findings", "issues") if key in data]
@@ -748,32 +992,6 @@ class ReviewResponseParser:
             return {"file": file_match.group(1), "description": file_match.group(2).strip()}
         return {"file": "", "description": rest}
 
-    def parse_item_observations(self, raw_text: str) -> list[dict[str, str]]:
-        """Extract fix-less LLM item dicts as non-blocking suggestions."""
-        normalized = self._extract_item_dicts(raw_text)
-        concrete_keys = {
-            (str(i.get("file") or ""), str(i.get("description") or ""))
-            for i in self._only_concrete(normalized)
-        }
-        observations: list[dict[str, str]] = []
-        seen: set[tuple[str, str]] = set()
-        for i in normalized:
-            if self._is_concrete(i):
-                continue
-            key = (str(i.get("file") or ""), str(i.get("description") or ""))
-            if key in concrete_keys or key in seen:
-                continue
-            seen.add(key)
-            description = str(i.get("description") or "").strip()
-            if not description:
-                continue
-            observations.append({
-                "file": str(i.get("file") or ""),
-                "line": str(i.get("line") or ""),
-                "description": description,
-            })
-        return observations
-
     def _extract_item_dicts(self, raw_text: str) -> list[dict[str, Any]]:
         """Extract all normalized item dicts from JSON content (concrete or not)."""
         cleaned = raw_text.strip()
@@ -821,112 +1039,7 @@ class ReviewResponseParser:
                 continue
         return []
 
-    def parse_items(self, raw_text: str) -> list[dict[str, Any]]:
-        """Extract a list of item dicts from a phase response.
-
-        Each dict contains ``file``, ``severity``, ``category``,
-        ``description``, ``current_code``, and ``suggested_fix`` keys.
-        Returns an empty list if no items can be parsed.
-        """
-        cleaned = raw_text.strip()
-        code_block_match = re.search(
-            r"```(?:json)?\s*\n?(.*?)```",
-            cleaned,
-            re.DOTALL,
-        )
-        if code_block_match:
-            extracted = code_block_match.group(1).strip()
-            try:
-                json.loads(extracted)
-                cleaned = extracted
-            except (json.JSONDecodeError, ValueError):
-                pass
-        try:
-            data = json.loads(self.sanitize_json_literals(cleaned))
-            if isinstance(data, list):
-                return self._only_concrete([
-                    self.normalize_item_dict(item)
-                    for item in data
-                    if isinstance(item, dict)
-                ])
-            if isinstance(data, dict):
-                candidates = (
-                    data.get("items")
-                    or data.get("issues")
-                    or data.get("findings")
-                )
-                if isinstance(candidates, list):
-                    return self._only_concrete([
-                        self.normalize_item_dict(item)
-                        for item in candidates
-                        if isinstance(item, dict)
-                    ])
-                fallback = self._find_items_in_dict(data)
-                if fallback:
-                    return self._only_concrete([
-                        self.normalize_item_dict(item)
-                        for item in fallback
-                    ])
-                return []
-        except (json.JSONDecodeError, ValueError):
-            pass
-        extracted = self.extract_outermost_json(cleaned)
-        if extracted is not None:
-            try:
-                data = json.loads(self.sanitize_json_literals(extracted))
-                if isinstance(data, list):
-                    return self._only_concrete([
-                        self.normalize_item_dict(item)
-                        for item in data
-                        if isinstance(item, dict)
-                    ])
-                if isinstance(data, dict):
-                    fallback = self._find_items_in_dict(data)
-                    return self._only_concrete([
-                        self.normalize_item_dict(item)
-                        for item in fallback
-                    ])
-            except (json.JSONDecodeError, ValueError):
-                pass
-        logger.debug("parse_items: JSON and extraction failed, trying markdown fallback")
-        markdown_items = self._parse_markdown_items(cleaned)
-        if markdown_items:
-            return [
-                {
-                    "file": item.file_path,
-                    "severity": item.severity.value,
-                    "category": item.category.value,
-                    "description": item.description,
-                    "line": item.line,
-                    "current_code": item.current_code,
-                    "suggested_fix": item.suggested_fix,
-                }
-                for item in markdown_items
-            ]
-        prose_items = self._parse_prose_items(cleaned)
-        if prose_items:
-            logger.info("parse_items: extracted %d items via prose parser", len(prose_items))
-            return prose_items
-        logger.warning(
-            "parse_items: all parsers failed — dumping raw content (%d chars) to /tmp/parse_items_failed.txt",
-            len(raw_text),
-        )
-        Path("/tmp/parse_items_failed.txt").write_text(raw_text)
-        return []
-
-    @staticmethod
-    def strip_frontmatter(text: str) -> str:
-        """Remove YAML frontmatter delimited by ``---`` lines."""
-        cleaned = text.strip()
-        if not cleaned.startswith("---"):
-            return cleaned
-        second = cleaned.find("---", 3)
-        if second == -1:
-            return cleaned
-        return cleaned[second + 3:].strip()
-
-    @staticmethod
-    def _provided_collection(
+    def _provided_collection(self,
         data: dict[str, Any], keys: tuple[str, ...], label: str,
     ) -> list[Any]:
         supplied = [key for key in keys if key in data]
@@ -939,10 +1052,10 @@ class ReviewResponseParser:
             raise ReviewVerdictError(f"Review {label} collection must be a list.")
         return value
 
-    def _review_items_from_collection(
+    def _review_findings_from_collection(
         self, raw: list[Any], label: str,
-    ) -> list[ReviewItem]:
-        result: list[ReviewItem] = []
+    ) -> list[ReviewFinding]:
+        result: list[ReviewFinding] = []
         for entry in raw:
             if isinstance(entry, str):
                 description = entry.strip()
@@ -971,7 +1084,7 @@ class ReviewResponseParser:
                     f"Each {label} suggested_fix must be a string."
                 )
             result.append(
-                ReviewItem(
+                ReviewFinding(
                     severity=ItemSeverity.INFO,
                     category=IssueCategory.GENERAL,
                     file_path=str(values.get("file") or values.get("file_path") or ""),
@@ -988,138 +1101,10 @@ class ReviewResponseParser:
             )
         return result
 
-    @staticmethod
-    def normalize_item_dict(item: dict[str, Any]) -> dict[str, Any]:
-        """Map LLM JSON item fields onto the canonical parser schema."""
-        if not isinstance(item, dict):
-            raise ReviewVerdictError("Each review item must be an object.")
-
-        severity_value = item.get("severity")
-        if not isinstance(severity_value, str):
-            raise ReviewVerdictError("Each review item must supply severity.")
-        severity_aliases = {
-            "high": "major",
-            "medium": "minor",
-            "low": "minor",
-            "critical": "critical",
-            "major": "major",
-            "minor": "minor",
-            "info": "info",
-        }
-        severity = severity_aliases.get(severity_value.strip().lower())
-        if severity is None:
-            raise ReviewVerdictError(
-                f"Review item has invalid severity {severity_value!r}."
-            )
-
-        category_value = (
-            item.get("category") if "category" in item else item.get("type")
-        )
-        if not isinstance(category_value, str):
-            raise ReviewVerdictError("Each review item must supply category.")
-        category_aliases = {
-            category.value: category.value for category in IssueCategory
-        }
-        category_aliases.update({
-            "architecture": "design",
-            "solid": "design",
-            "doc": "docs",
-            "tests": "test",
-            "correctness": "bug",
-            "safety": "security",
-            "best-practices": "quality",
-            "error-handling": "bug",
-            "concurrency": "bug",
-        })
-        category = category_aliases.get(category_value.strip().lower())
-        if category is None:
-            raise ReviewVerdictError(
-                f"Review item has invalid category {category_value!r}."
-            )
-
-        description_key = next(
-            (key for key in ("description", "issue", "title", "message") if key in item),
-            None,
-        )
-        description_value = item.get(description_key) if description_key else None
-        if not isinstance(description_value, str) or not description_value.strip():
-            raise ReviewVerdictError(
-                "Each review item must supply a non-empty description."
-            )
-
-        current_code = item.get("current_code", item.get("code", ""))
-        suggested_fix = item.get("suggested_fix", item.get("fix", ""))
-        if not isinstance(current_code, str) or not isinstance(suggested_fix, str):
-            raise ReviewVerdictError(
-                "Review item code fields must be strings when supplied."
-            )
-        return {
-            "file": str(item.get("file") or item.get("file_path") or ""),
-            "line": str(item.get("line") or ""),
-            "severity": severity,
-            "category": category,
-            "description": description_value.strip(),
-            "current_code": current_code,
-            "suggested_fix": suggested_fix,
-            "root_cause": str(item.get("root_cause") or ""),
-            "reproduction": str(item.get("reproduction") or ""),
-            "acceptance_criteria": str(item.get("acceptance_criteria") or ""),
-            "detection_method": str(item.get("detection_method") or ""),
-        }
-
-    @staticmethod
-    def _is_concrete(item: dict[str, Any]) -> bool:
+    def _is_concrete(self, item: dict[str, Any]) -> bool:
         code = str(item.get("current_code") or "").strip()
         fix = str(item.get("suggested_fix") or "").strip()
         return bool(code) and bool(fix)
-
-    @staticmethod
-    def sanitize_json_literals(text: str) -> str:
-        """Escape raw control characters and invalid escapes inside JSON string literals."""
-        out: list[str] = []
-        in_string = False
-        escaped = False
-        valid_escapes = {'"', "\\", "/", "b", "f", "n", "r", "t", "u"}
-        for index, ch in enumerate(text):
-            if escaped:
-                out.append(ch)
-                escaped = False
-                continue
-            if ch == "\\":
-                if in_string and (
-                    index + 1 == len(text) or text[index + 1] not in valid_escapes
-                ):
-                    out.append("\\\\")
-                else:
-                    out.append(ch)
-                escaped = True
-                continue
-            if ch == '"':
-                out.append(ch)
-                in_string = not in_string
-                continue
-            if in_string and ord(ch) < 0x20:
-                mapping = {"\n": "\\n", "\r": "\\r", "\t": "\\t"}
-                out.append(mapping.get(ch, f"\\u{ord(ch):04x}"))
-                continue
-            out.append(ch)
-        return "".join(out)
-
-    def parse(self, content: str, model: str) -> CodeReview:
-        cleaned = self._clean_response(content)
-        try:
-            data = json.loads(self.sanitize_json_literals(cleaned))
-            return self._code_review_from_dict(data, model)
-        except (json.JSONDecodeError, ValueError):
-            logger.debug("parse: JSON decode failed, trying text extraction")
-        extracted = self.extract_outermost_json(cleaned)
-        if extracted is not None:
-            try:
-                data = json.loads(self.sanitize_json_literals(extracted))
-                return self._code_review_from_dict(data, model)
-            except (json.JSONDecodeError, ValueError):
-                logger.debug("parse: extracted JSON decode also failed")
-        return self._parse_markdown_fallback(content, model)
 
     def _clean_response(self, content: str) -> str:
         cleaned = content.strip()
@@ -1148,13 +1133,13 @@ class ReviewResponseParser:
             ("items", "issues", "findings"),
             "findings",
         )
-        items: list[ReviewItem] = []
+        items: list[ReviewFinding] = []
         for item_dict in items_data:
             if not isinstance(item_dict, dict):
                 raise ReviewVerdictError("Each review item must be an object.")
             normalized = self.normalize_item_dict(item_dict)
             items.append(
-                ReviewItem(
+                ReviewFinding(
                     severity=normalized["severity"],
                     category=normalized["category"],
                     file_path=normalized["file"],
@@ -1176,7 +1161,7 @@ class ReviewResponseParser:
             raise ReviewVerdictError(
                 "Review output must contain a non-empty explicit summary."
             )
-        suggestions = self._review_items_from_collection(
+        suggestions = self._review_findings_from_collection(
             self._provided_collection(
                 target,
                 ("suggestions", "recommendations", "improvements", "recommended"),
@@ -1184,7 +1169,7 @@ class ReviewResponseParser:
             ),
             "suggestions",
         )
-        praise = self._review_items_from_collection(
+        praise = self._review_findings_from_collection(
             self._provided_collection(
                 target,
                 ("praise", "strengths", "positives"),

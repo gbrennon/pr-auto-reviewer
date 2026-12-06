@@ -3,12 +3,10 @@
 import json
 from dataclasses import dataclass
 
-from pr_auto_reviewer.infrastructure.github.gh_cli_client import GhCliClient
-
-
 from pr_auto_reviewer.infrastructure.client.remote_host_backoff import (
     RemoteHostBackoff,
 )
+from pr_auto_reviewer.infrastructure.github.gh_cli_client import GhCliClient
 
 
 class _Clock:

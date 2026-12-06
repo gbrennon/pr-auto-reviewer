@@ -29,6 +29,19 @@ class TestVerdictResolution:
     def test_extract_verdict_md_when_absent_then_raises(self) -> None:
         with pytest.raises(ReviewVerdictError):
             ReviewResponseParser().extract_verdict_md("nothing here")
+    @pytest.mark.parametrize(
+        "value",
+        (
+            "not approved",
+            "approved but critical problems remain",
+            "changes requested but no issues remain",
+        ),
+    )
+    def test_extract_verdict_md_rejects_negated_or_conflicting_prose(
+        self, value: str,
+    ) -> None:
+        with pytest.raises(ReviewVerdictError):
+            ReviewResponseParser().extract_verdict_md(f"## Verdict\n{value}")
 
     def test_resolve_verdict_when_request_changes_then_cr(self) -> None:
         assert (
