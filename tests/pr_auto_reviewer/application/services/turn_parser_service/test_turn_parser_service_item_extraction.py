@@ -6,7 +6,7 @@ from ._helpers import *
 class TestTurnParserServiceItemExtraction:
     """TurnParserService must pass normalized item dicts into raw_items."""
 
-    def test_verdict_branch_normalizes_supplied_aliases(self) -> None:
+    def test_rejects_inferred_verdict_aliases(self) -> None:
         parser = TurnParserService(ReviewResponseParser())
         result = parser.execute(ParseReviewTurnRequest(content=json.dumps({
             "verdict": "Needs Improvement",
@@ -19,12 +19,8 @@ class TestTurnParserServiceItemExtraction:
             "suggestions": [],
             "praise": [],
         })))
-        assert result.kind == TurnKind.VERDICT.value
-        assert result.raw_items is not None
-        assert len(result.raw_items) == 1
-        assert result.raw_items[0]["description"] == "No error handling."
-        assert result.raw_items[0]["severity"] == "major"
-        assert result.raw_items[0]["category"] == "bug"
+
+        assert result.kind == TurnKind.UNPARSEABLE.value
 
     def test_missing_item_field_is_unparseable(self) -> None:
         parser = TurnParserService(ReviewResponseParser())

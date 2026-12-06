@@ -14,11 +14,25 @@ from pr_auto_reviewer.domain.value_objects.pull_request_id import PullRequestId
 from pr_auto_reviewer.infrastructure.client.git_platform_http_client import (
     GitPlatformHttpClient,
 )
+from pr_auto_reviewer.infrastructure.client.preflight.forgejo_auth_headers import (
+    ForgejoAuthHeaders,
+)
+from pr_auto_reviewer.infrastructure.client.preflight_verifier import (
+    PreflightVerifier,
+)
+from pr_auto_reviewer.infrastructure.client.remote_host_backoff import (
+    RemoteHostBackoff,
+)
 from pr_auto_reviewer.infrastructure.client.token_resolver import (
     TokenDefaults,
     TokenResolver,
 )
-from tests.fakes import FakeTokenResolver, FakeVerifier
+from tests.fakes import (
+    FakeHttpClient,
+    FakeResponse,
+    FakeTokenResolver,
+    FakeVerifier,
+)
 
 
 class TestGitPlatformHttpClientTokens:
@@ -402,6 +416,43 @@ class TestGitPlatformHttpClientTokens:
         )
         client2.verify_token_for_pr(pr_id)
         assert len(verifier2.calls) == 1
+
+    @pytest.mark.parametrize(
+        "write_status", [204, 400, 404, 429, 500, 503],
+    )
+    def test_verify_token_for_pr_retries_after_unallowed_write_status(
+        self, tmp_path, write_status: int,
+    ) -> None:
+        """A rejected write check is not cached and can be retried."""
+        cache_path = tmp_path / "verified-tokens.json"
+        http = FakeHttpClient(responses=[
+            FakeResponse(200), FakeResponse(write_status),
+            FakeResponse(200), FakeResponse(201),
+        ])
+        preflight = PreflightVerifier(
+            http, ForgejoAuthHeaders(), "https://api.example.com", "forgejo",
+        )
+        resolver = FakeTokenResolver({"my-org/repo": "org-token"})
+        client = GitPlatformHttpClient(
+            "https://api.example.com",
+            "default-token",
+            token_resolver=resolver,
+            preflight_verifier=preflight,  # pyright: ignore[reportArgumentType]
+            _verified_cache_path=cache_path,
+            remote_host_backoff=RemoteHostBackoff(
+                interval_seconds=0,
+                interval_increment_seconds=0,
+            ),
+        )
+        pr_id = PullRequestId(repository="my-org/repo", number=1)
+
+        with pytest.raises(PreflightVerificationError):
+            client.verify_token_for_pr(pr_id)
+        client.verify_token_for_pr(pr_id)
+
+        assert len(http.calls) == 4
+        assert cache_path.exists()
+
     # ------------------------------------------------------------------
     # _get_auth_header — repo propagation
     # ------------------------------------------------------------------

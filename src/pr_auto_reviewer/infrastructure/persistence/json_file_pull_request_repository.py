@@ -16,7 +16,7 @@ from ...application.ports.outbound.pull_request_repository_port import (
     PullRequestRepositoryPort,
 )
 from ...domain.entities.pull_request import PullRequest
-from ...domain.exceptions import RepositoryCorruptedError
+from ...domain.exceptions import DomainError, RepositoryCorruptedError
 from ...domain.services.review_finding_factory import ReviewFindingFactory
 from ...domain.value_objects.code_review import CodeReview
 from ...domain.value_objects.comment_id import CommentId
@@ -62,21 +62,39 @@ class JsonFilePullRequestRepository(PullRequestRepositoryPort):
         *,
         persist_repair: bool = True,
     ) -> PullRequest:
-        needs_repair = self._needs_finding_id_repair(raw)
-        loaded = self._deserialize(pr_id, raw, allow_empty_ids=needs_repair)
-        if not needs_repair:
-            return loaded
+        try:
+            if not isinstance(raw, dict):
+                raise TypeError("pull request payload must be an object")
+            needs_repair = self._needs_finding_id_repair(raw)
+            loaded = self._deserialize(
+                pr_id, raw, allow_empty_ids=needs_repair
+            )
+            if not needs_repair:
+                return loaded
 
-        repaired = replace(
-            loaded,
-            reviews=tuple(
-                ReviewFindingFactory.ensure_unique_ids(review)
-                for review in loaded.reviews
-            ),
-        )
-        if persist_repair:
-            self.save(repaired)
-        return repaired
+            repaired = replace(
+                loaded,
+                reviews=tuple(
+                    ReviewFindingFactory.ensure_unique_ids(review)
+                    for review in loaded.reviews
+                ),
+            )
+            if persist_repair:
+                self.save(repaired)
+            return repaired
+        except RepositoryCorruptedError:
+            raise
+        except (
+            AttributeError,
+            DomainError,
+            IndexError,
+            KeyError,
+            TypeError,
+            ValueError,
+        ) as exc:
+            raise RepositoryCorruptedError(
+                f"Persisted pull request is malformed: {exc}"
+            ) from exc
 
     def _needs_finding_id_repair(self, raw: dict) -> bool:
         return any(
@@ -139,8 +157,13 @@ class JsonFilePullRequestRepository(PullRequestRepositoryPort):
             return {"reviewed": {}}
         try:
             with open(self._file_path, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except (json.JSONDecodeError, OSError) as exc:
+                data = json.load(f)
+            if not isinstance(data, dict):
+                raise TypeError("state root must be an object")
+            if not isinstance(data.get("reviewed"), dict):
+                raise TypeError("state reviewed field must be an object")
+            return data
+        except (json.JSONDecodeError, OSError, TypeError, UnicodeError) as exc:
             raise RepositoryCorruptedError(
                 f"State file {self._file_path} is corrupted or unreadable"
             ) from exc
@@ -148,56 +171,102 @@ class JsonFilePullRequestRepository(PullRequestRepositoryPort):
     def _deserialize(
         self, pr_id: PullRequestId, raw: dict, *, allow_empty_ids: bool = False
     ) -> PullRequest:
-        reviews_raw = raw.get("reviews", [])
-        reviews: tuple[CodeReview, ...] = tuple(
-            self._code_review_codec.deserialize(
-                r, allow_empty_ids=allow_empty_ids
+        try:
+            if not isinstance(raw, dict):
+                raise TypeError("pull request payload must be an object")
+            reviews_raw = self._list_field(raw, "reviews")
+            reviews: tuple[CodeReview, ...] = tuple(
+                self._code_review_codec.deserialize(
+                    review, allow_empty_ids=allow_empty_ids
+                )
+                for review in reviews_raw
             )
-            for r in reviews_raw
-        )
-        unresolved_ids: frozenset[str] = frozenset(
-            raw.get("unresolved_blocking_ids", [])
-        )
-        created_issue_item_ids: frozenset[str] = frozenset(
-            raw.get("created_issue_item_ids", [])
-        )
-        dismissed_item_ids: frozenset[str] = frozenset(
-            raw.get("dismissed_item_ids", [])
-        )
-        lifecycles: tuple[ReviewFindingLifecycle, ...] = tuple(
-            self._lifecycle_codec.deserialize(raw_lifecycle)
-            for raw_lifecycle in raw.get("lifecycles", [])
-        )
-        processed_ids: frozenset[CommentId] = frozenset(
-            CommentId(str(cid))
-            for cid in raw.get("processed_comment_ids", [])
-        )
-        return PullRequest(
-            id=pr_id,
-            title=raw.get("title", ""),
-            head_sha=CommitSha(raw.get("head_sha", "")),
-            unresolved_blocking_ids=unresolved_ids,
-            created_issue_item_ids=created_issue_item_ids,
-            dismissed_item_ids=dismissed_item_ids,
-            last_reviewed_at=raw.get("last_reviewed_at"),
-            is_draft=raw.get("is_draft", False),
-            reviews=reviews,
-            processed_comment_ids=processed_ids,
-            last_review_request_event_id=raw.get(
-                "last_review_request_event_id"
-            ),
-            last_platform_review_id=raw.get("last_platform_review_id"),
-            last_platform_review_dismissed=raw.get(
+            unresolved_ids = self._string_set(raw, "unresolved_blocking_ids")
+            created_issue_item_ids = self._string_set(
+                raw, "created_issue_item_ids"
+            )
+            dismissed_item_ids = self._string_set(raw, "dismissed_item_ids")
+            lifecycles_raw = self._list_field(raw, "lifecycles")
+            lifecycles: tuple[ReviewFindingLifecycle, ...] = tuple(
+                self._lifecycle_codec.deserialize(raw_lifecycle)
+                for raw_lifecycle in lifecycles_raw
+            )
+            processed_ids = frozenset(
+                CommentId(comment_id)
+                for comment_id in self._string_list(
+                    raw, "processed_comment_ids"
+                )
+            )
+            title = raw.get("title", "")
+            if not isinstance(title, str):
+                raise TypeError("title must be a string")
+            is_draft = raw.get("is_draft", False)
+            if not isinstance(is_draft, bool):
+                raise TypeError("is_draft must be a boolean")
+            last_reviewed_at = raw.get("last_reviewed_at")
+            if last_reviewed_at is not None and not isinstance(
+                last_reviewed_at, str
+            ):
+                raise TypeError("last_reviewed_at must be a string or null")
+            last_platform_review_dismissed = raw.get(
                 "last_platform_review_dismissed", False
-            ),
-            last_inconclusive_sha=(
-                CommitSha(raw["last_inconclusive_sha"])
-                if raw.get("last_inconclusive_sha")
-                else None
-            ),
-            last_command_checked_at=raw.get("last_command_checked_at"),
-            lifecycles=lifecycles,
-        ).with_derived_lifecycles()
+            )
+            if not isinstance(last_platform_review_dismissed, bool):
+                raise TypeError(
+                    "last_platform_review_dismissed must be a boolean"
+                )
+            return PullRequest(
+                id=pr_id,
+                title=title,
+                head_sha=CommitSha(raw.get("head_sha", "")),
+                unresolved_blocking_ids=unresolved_ids,
+                created_issue_item_ids=created_issue_item_ids,
+                dismissed_item_ids=dismissed_item_ids,
+                last_reviewed_at=last_reviewed_at,
+                is_draft=is_draft,
+                reviews=reviews,
+                processed_comment_ids=processed_ids,
+                last_review_request_event_id=raw.get(
+                    "last_review_request_event_id"
+                ),
+                last_platform_review_id=raw.get("last_platform_review_id"),
+                last_platform_review_dismissed=last_platform_review_dismissed,
+                last_inconclusive_sha=(
+                    CommitSha(raw["last_inconclusive_sha"])
+                    if raw.get("last_inconclusive_sha")
+                    else None
+                ),
+                last_command_checked_at=raw.get("last_command_checked_at"),
+                lifecycles=lifecycles,
+            ).with_derived_lifecycles()
+        except RepositoryCorruptedError:
+            raise
+        except (
+            AttributeError,
+            DomainError,
+            IndexError,
+            KeyError,
+            TypeError,
+            ValueError,
+        ) as exc:
+            raise RepositoryCorruptedError(
+                f"Persisted pull request is malformed: {exc}"
+            ) from exc
+
+    def _list_field(self, raw: dict, field: str) -> list:
+        value = raw.get(field, [])
+        if not isinstance(value, list):
+            raise TypeError(f"{field} must be a list")
+        return value
+
+    def _string_list(self, raw: dict, field: str) -> list[str]:
+        values = self._list_field(raw, field)
+        if not all(isinstance(value, str) for value in values):
+            raise TypeError(f"{field} must contain only strings")
+        return values
+
+    def _string_set(self, raw: dict, field: str) -> frozenset[str]:
+        return frozenset(self._string_list(raw, field))
 
     def _save(self, data: dict) -> None:
         self._file_path.parent.mkdir(parents=True, exist_ok=True)

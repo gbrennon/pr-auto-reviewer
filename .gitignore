@@ -3,6 +3,7 @@ logs/
 runner-data/
 *.log
 *.lock
+!uv.lock
 *.pid
 *.service
 __pycache__

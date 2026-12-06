@@ -141,29 +141,22 @@ class ReviewResponseParser:
         return praise
 
     def extract_verdict_md(self, raw_text: str) -> ReviewVerdict:
-        match = re.search(r"##\s*Verdict\s*\n\s*(.+)", raw_text, re.IGNORECASE)
-        if match:
-            value = match.group(1).strip().lower()
-            if "changes_requested" in value or "request changes" in value:
-                return ReviewVerdict.CHANGES_REQUESTED
-            if "approved" in value:
-                return ReviewVerdict.APPROVED
-        match = re.search(
-            r"\*\*Verdict:\s*\*\*\s*(.+)", raw_text, re.IGNORECASE
+        """Extract an explicit formal verdict from markdown output."""
+        patterns = (
+            r"##\s*Verdict\s*\n\s*(.+)",
+            r"\*\*Verdict:\s*\*\*\s*(.+)",
+            r"Verdict:\s*(.+)",
         )
-        if match:
-            value = match.group(1).strip().lower()
-            if "changes" in value or "request" in value:
-                return ReviewVerdict.CHANGES_REQUESTED
-            if "approved" in value or value == "approve":
-                return ReviewVerdict.APPROVED
-        match = re.search(r"Verdict:\s*(.+)", raw_text, re.IGNORECASE)
-        if match:
-            value = match.group(1).strip().lower()
-            if "changes" in value or "request" in value:
-                return ReviewVerdict.CHANGES_REQUESTED
-            if "approved" in value or value == "approve":
-                return ReviewVerdict.APPROVED
+        for pattern in patterns:
+            match = re.search(pattern, raw_text, re.IGNORECASE)
+            if not match:
+                continue
+            verdict = ReviewVerdict.coerce(match.group(1))
+            if verdict is ReviewVerdict.APPROVED:
+                return verdict
+            if verdict is ReviewVerdict.CHANGES_REQUESTED:
+                return verdict
+            break
         raise ReviewVerdictError(
             "Could not extract an APPROVED or CHANGES_REQUESTED verdict "
             "from the LLM markdown output; refusing to default to COMMENTED."
