@@ -73,12 +73,11 @@ class ReviewExecution:
                 raise ReviewVerdictError(
                     "Review completed without findings; no publishable review exists."
                 )
-        except (ReviewBudgetExhaustedError, ReviewVerdictError) as exc:
-            self._persist_inconclusive(prepared.pull_request, command)
-            if isinstance(exc, ReviewBudgetExhaustedError):
-                raise ReviewVerdictError(
-                    "Review budget exhausted without a publishable verdict."
-                ) from exc
+        except ReviewBudgetExhaustedError as exc:
+            raise ReviewVerdictError(
+                "Review budget exhausted without a publishable verdict."
+            ) from exc
+        except ReviewVerdictError:
             raise
         pr = self._publication.publish_and_record(command, review, diff, pr)
         self._dependencies.pr_repository.save(pr)
@@ -92,13 +91,6 @@ class ReviewExecution:
         if prepared.composed is None:
             raise RuntimeError("Review preparation did not create a composed prompt")
         return self._runner.run(prepared, command)
-
-    def _persist_inconclusive(
-        self, pr: PullRequest, command: ReviewPullRequestCommand
-    ) -> None:
-        self._dependencies.pr_repository.save(
-            pr.record_inconclusive_review(command.head_sha)
-        )
 
     def _log_complete(self, command: ReviewPullRequestCommand, review) -> None:
         self._dependencies.logger.debug(
