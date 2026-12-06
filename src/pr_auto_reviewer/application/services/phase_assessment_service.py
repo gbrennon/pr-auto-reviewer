@@ -89,7 +89,7 @@ class PhaseAssessmentService(PhaseAssessmentPort):
             )
             raise
         directive = self._cap_unevidenced_grade(
-            self._parse_directive(raw), phase_result,
+            self._safe_parse_directive(raw, assignment), phase_result,
         )
         self._publish_exchange(AgentExchangeEvent(
             role=SubAgentRole.ADVISOR,
@@ -194,6 +194,25 @@ class PhaseAssessmentService(PhaseAssessmentPort):
         if self._command_bus is None:
             return
         self._command_bus.dispatch(event)
+
+    def _safe_parse_directive(
+        self,
+        raw: str,
+        assignment: str,
+    ) -> AdvisorDirective:
+        """Convert malformed advisor output into a manager correction request."""
+        try:
+            return self._parse_directive(raw)
+        except LlmResponseMalformedError:
+            self._logger.warning(
+                "Advisor returned malformed grading output; treating it as a "
+                "blocked grade and asking the manager to correct the phase"
+            )
+            return AdvisorDirective(
+                grade=SubAgentGrade.DONT_DO_THIS,
+                feedback=f"Malformed advisor response: {raw}",
+                improved_prompt=assignment,
+            )
 
     def _parse_directive(self, raw: str) -> AdvisorDirective:
         """Parse an advisor JSON reply into a validated directive."""
