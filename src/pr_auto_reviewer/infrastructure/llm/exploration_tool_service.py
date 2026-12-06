@@ -93,12 +93,12 @@ class ExplorationToolService:
             A dict with status and result/error fields.
         """
         if operation == "run_snippet" and isinstance(args, dict):
-            code = args.get("code") or args.get("snippet")
-            if isinstance(code, str) and code.strip():
-                return self.run_snippet(code)
+            snippet = args.get("snippet") or args.get("code")
+            if isinstance(snippet, str) and snippet.strip():
+                return self.run_snippet(snippet)
             return {
                 "status": "error",
-                "error": "run_snippet requires a non-empty code argument",
+                "error": "run_snippet requires a non-empty snippet argument",
             }
         if isinstance(args, dict):
             args = next(iter(args.values()), "")
