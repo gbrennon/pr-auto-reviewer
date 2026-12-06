@@ -209,6 +209,16 @@ class TestConversationLoopGuardrails:
 
         assert result.llm_verdict == "approved"
         assert mock_chat_port.send.call_count == 3
+        follow_up_messages = mock_chat_port.send.call_args_list[1].args[0]
+        tool_messages = [
+            message for message in follow_up_messages
+            if message.tool_call is not None or message.tool_result is not None
+        ]
+        assert [message.role for message in tool_messages] == ["assistant", "user"]
+        assert tool_messages[0].tool_call is not None
+        assert tool_messages[1].tool_result == ToolResult(
+            status="success", data={"ok": True}
+        )
         sent_messages = [
             message
             for call in mock_chat_port.send.call_args_list
