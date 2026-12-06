@@ -117,9 +117,15 @@ class TestOrchestratorCommentedIsFailureMarker:
 
     def test_advisor_blocked_grade_restarts_with_grounded_feedback(self) -> None:
         class Advisor:
+            def __init__(self):
+                self._grades = iter((
+                    SubAgentGrade.DONT_DO_THIS,
+                    SubAgentGrade.ACCEPTABLE,
+                ))
+
             def assess(self, *args, **kwargs):
                 return AdvisorDirective(
-                    grade=SubAgentGrade.DONT_DO_THIS,
+                    grade=next(self._grades),
                     feedback="drifted off task",
                     improved_prompt="",
                 )
