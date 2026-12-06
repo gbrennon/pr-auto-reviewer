@@ -45,6 +45,9 @@ from pr_auto_reviewer.domain.value_objects.conversation_message import (
     ConversationMessage,
 )
 from pr_auto_reviewer.domain.value_objects.conversation_prompt import ConversationPrompt
+from pr_auto_reviewer.domain.value_objects.conversation_turn_state_machine import (
+    ConversationTurnStateMachine,
+)
 from pr_auto_reviewer.domain.value_objects.phase_result import PhaseResult
 
 
@@ -130,6 +133,7 @@ class ConversationRunner:
             run_snippet_count=0,
             repeated_tool_call_streak=0,
             read_file_replays={},
+            turn_state=ConversationTurnStateMachine.initial(),
         )
         return state, context
 
