@@ -1,3 +1,4 @@
+from pr_auto_reviewer.domain.exceptions.review_verdict_error import ReviewVerdictError
 from tests.fakes.fake_logger import FakeLogger
 
 from ._helpers import *
@@ -32,7 +33,7 @@ class TestReviewVerdict:
     def test_shell_with_shebang_is_approved(
         self, pr_id: PullRequestId, head_sha: CommitSha,
     ) -> None:
-        """Shell script with no findings publishes an approved clean review."""
+        """A review with no findings is rejected before publication."""
         diff = PullRequestDiff(
             pr_id=pr_id,
             head_sha=head_sha,
@@ -56,11 +57,12 @@ class TestReviewVerdict:
             review_publisher=publisher,
             logger=FakeLogger(),
         ))
-        service.execute(
-            _request(pr_id=pr_id, head_sha=head_sha, title="Add deploy script")
-        )
+        with pytest.raises(ReviewVerdictError, match="without findings"):
+            service.execute(
+                _request(pr_id=pr_id, head_sha=head_sha, title="Add deploy script")
+            )
 
-        assert len(publisher.publish_calls) == 1
+        assert publisher.publish_calls == []
     def test_shell_missing_shebang_real_model(
         self, pr_id: PullRequestId, head_sha: CommitSha,
     ) -> None:
@@ -122,7 +124,21 @@ class TestReviewVerdict:
                 "scripts/deploy.sh": _load_fixture("diffs/shell-with-shebang.full"),
             },
         )
-        review = CodeReview(items=[], verdict=ReviewVerdict.APPROVED, model_used="code-review", reason="test reason", summary="test summary")
+        review = CodeReview(
+            items=[
+                ReviewFinding(
+                    id="prompt-finding",
+                    severity=ItemSeverity.MINOR,
+                    category=IssueCategory.QUALITY,
+                    file_path="scripts/deploy.sh",
+                    description="Review the deploy script",
+                ),
+            ],
+            verdict=ReviewVerdict.APPROVED,
+            model_used="code-review",
+            reason="test reason",
+            summary="test summary",
+        )
 
         fetcher = FakeChangesetFetcher(diff)
         llm_stub = FakeLlmReview(review)
@@ -254,7 +270,15 @@ class TestReviewVerdict:
         fetcher = FakeChangesetFetcher(diff)
 
         review = CodeReview(
-            items=[],
+            items=[
+                ReviewFinding(
+                    id="terminal-finding",
+                    severity=ItemSeverity.MINOR,
+                    category=IssueCategory.QUALITY,
+                    file_path="src/main.py",
+                    description="Review the changed service",
+                ),
+            ],
             verdict=ReviewVerdict.APPROVED,
             summary="Good changes, approved",
             model_used="code-review",
@@ -279,7 +303,7 @@ class TestReviewVerdict:
         assert len(publisher.publish_calls) == 1
         published: CodeReview = publisher.publish_calls[0][1]
         assert published.verdict is ReviewVerdict.APPROVED
-        assert published.items == []
+        assert len(published.items) == 1
     def test_e2e_review_terminal_with_items(
         self,
         pr_id_fixture: PullRequestId,
