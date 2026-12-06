@@ -7,7 +7,7 @@ with atomic writes and structured deserialization.
 from __future__ import annotations
 
 from ...domain.entities.review_finding import ReviewFinding
-from ...domain.exceptions import RepositoryCorruptedError
+from ...domain.exceptions import DomainError, RepositoryCorruptedError
 from ...domain.value_objects.code_review import CodeReview
 from ...domain.value_objects.review_verdict import ReviewVerdict
 from .review_finding_codec import ReviewFindingCodec
@@ -58,7 +58,13 @@ class CodeReviewCodec:
             )
         except RepositoryCorruptedError:
             raise
-        except (KeyError, TypeError, ValueError) as exc:
+        except (
+            AttributeError,
+            DomainError,
+            KeyError,
+            TypeError,
+            ValueError,
+        ) as exc:
             raise RepositoryCorruptedError(
                 f"Persisted review is malformed: {exc}"
             ) from exc
