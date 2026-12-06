@@ -15,13 +15,16 @@ each one's responsibility, and grades every action against the task the
   - `acceptable` — C: met the minimum of the task, nothing more.
   - `whatever` — D: drifted.
   - `don't do this!` — F: acted against the task.
-- On D or F, interrupts immediately: the peer's next turn opens with
-  the advisor's feedback and a restatement of the assigned task, so a
-  drifting peer is corrected mid-conversation instead of after it.
-- On repeated F grades for the same phase (limit is injected
-  configuration), reports the blocker to the
-  [manager](manager.md), who re-plans the sub-agent's task and improves
-  its prompt before the phase restarts.
+- On D or F at phase completion, blocks that phase output immediately:
+  the manager re-plans only the affected task, and the same peer retries
+  it with the corrected prompt.
+- Repeats D/F re-planning for the same phase until the peer receives an
+  acceptable grade, bounded by the configured review retry limit. If the
+  limit is exhausted, the phase fails closed and later phases do not
+  advance from that bad result.
+- During a live turn, advisor feedback still opens the peer's next turn
+  with a restatement of the assigned task, so drift is corrected before
+  phase completion.
 - Grades output compliance as part of focus: a peer that answers with
   malformed JSON, invented verdict values, or findings keyed outside
   the agreed schema has acted against its task.
@@ -34,9 +37,10 @@ focused on its assigned task.
 ## Behavior
 
 Watch peer turns as they happen, grade each on focus, and interrupt
-drift with immediate feedback. On an F, tell the peer "don't do this!",
-block the output, and report the blocker to the [manager](manager.md) —
-the manager re-plans the task so the restarted phase performs better.
+drift with immediate feedback. On D or F at phase completion, block the
+output and report the blocker to the [manager](manager.md). The manager
+re-plans only that task, and the same peer retries until an acceptable
+grade is returned or the configured retry limit is exhausted.
 
 ## Description
 
