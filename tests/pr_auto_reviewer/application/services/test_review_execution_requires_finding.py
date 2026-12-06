@@ -81,5 +81,4 @@ class TestReviewExecutionRequiresFinding:
         with pytest.raises(ReviewVerdictError, match="without findings"):
             execution.run(command)
 
-        assert saved
-        assert saved[-1].last_inconclusive_sha == sha
+        assert not saved
