@@ -281,6 +281,81 @@ class TestJsonFilePullRequestRepository:
         repo = JsonFilePullRequestRepository(state_file)
         with pytest.raises(RepositoryCorruptedError):
             repo.find(PullRequestId(repository="owner/repo", number=1))
+    @pytest.mark.parametrize(
+        "corruption",
+        (
+            "root_list",
+            "reviewed_list",
+            "record_list",
+            "reviews_dict",
+            "lifecycles_dict",
+            "lifecycle_list_entry",
+            "lifecycle_status",
+            "transition_status",
+            "missing_head_sha",
+        ),
+    )
+    def test_find_wraps_malformed_schema_and_lifecycle_payloads(
+        self, tmp_path: Path, corruption: str
+    ) -> None:
+        repo = self._repo(tmp_path)
+        pull_request = self._pr()
+        repo.save(pull_request)
+        state_file = tmp_path / "state.json"
+        payload = json.loads(state_file.read_text(encoding="utf-8"))
+        record = payload["reviewed"]["owner/repo/42"]
+
+        if corruption == "root_list":
+            payload = []
+        elif corruption == "reviewed_list":
+            payload["reviewed"] = []
+        elif corruption == "record_list":
+            payload["reviewed"]["owner/repo/42"] = []
+        elif corruption == "reviews_dict":
+            record["reviews"] = {}
+        elif corruption == "lifecycles_dict":
+            record["lifecycles"] = {}
+        elif corruption == "lifecycle_list_entry":
+            record["lifecycles"] = [[]]
+        elif corruption == "lifecycle_status":
+            record["lifecycles"] = [
+                {
+                    "item_id": "item-1",
+                    "status": "invalid",
+                    "first_seen_sha": "sha-1",
+                    "last_audited_sha": "sha-1",
+                    "status_explanation": "",
+                    "transitions": [],
+                }
+            ]
+        elif corruption == "transition_status":
+            record["lifecycles"] = [
+                {
+                    "item_id": "item-1",
+                    "status": "created",
+                    "first_seen_sha": "sha-1",
+                    "last_audited_sha": "sha-1",
+                    "status_explanation": "",
+                    "transitions": [
+                        {
+                            "from_status": None,
+                            "to_status": "invalid",
+                            "commit_sha": "sha-1",
+                            "explanation": "",
+                        }
+                    ],
+                }
+            ]
+        else:
+            del record["head_sha"]
+
+        state_file.write_text(json.dumps(payload), encoding="utf-8")
+
+        with pytest.raises(RepositoryCorruptedError) as exc_info:
+            repo.find(pull_request.id)
+
+        assert exc_info.value.__cause__ is not None
+
 
     def test_multiple_prs_do_not_clobber_each_other(self, tmp_path: Path) -> None:
         repo = self._repo(tmp_path)
