@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pr_auto_reviewer.domain.exceptions.advisor_blocked_error import AdvisorBlockedError
 from pr_auto_reviewer.domain.value_objects.advisor_directive import AdvisorDirective
 from pr_auto_reviewer.domain.value_objects.conversation_prompt import (
     ConversationPrompt,
@@ -31,14 +32,22 @@ class PhaseAdjudicator:
         phase: ReviewPhase,
         request: PhaseAdjudicationRequest,
     ) -> PhaseResult:
-        """Grade output and restart with source-grounded correction when blocked."""
-        advisor = self._dependencies.advisor
-        if advisor is None:
+        """Grade output and replan only this phase until it is acceptable."""
+        if self._dependencies.advisor is None:
             return request.phase_result
-        directive = self._assess(phase, request)
-        if not directive.blocks_output:
-            return request.phase_result
-        return self._restart(phase, request, directive)
+        current = request
+        retry_limit = max(1, self._dependencies.max_retries)
+        for attempt in range(retry_limit):
+            directive = self._assess(phase, current)
+            if not directive.blocks_output:
+                return current.phase_result
+            if attempt == retry_limit - 1:
+                raise AdvisorBlockedError(
+                    f"Advisor blocked phase {phase.phase_name} after "
+                    f"{attempt + 1} grades"
+                )
+            current = self._restart(phase, current, directive)
+        raise RuntimeError("Unreachable: max_retries must be positive")
 
     def _assess(
         self,
@@ -62,7 +71,7 @@ class PhaseAdjudicator:
         phase: ReviewPhase,
         request: PhaseAdjudicationRequest,
         directive: AdvisorDirective,
-    ) -> PhaseResult:
+    ) -> PhaseAdjudicationRequest:
         correction = self._correction(request, directive)
         manager_replan = self._manager_replan(phase, directive, request.context)
         corrected_prompt = self._corrected_prompt(
@@ -71,7 +80,13 @@ class PhaseAdjudicator:
         existing_ids = frozenset(
             item.id for item in request.phase_result.items if item.id
         )
-        return request.rerun(corrected_prompt, existing_ids)
+        return PhaseAdjudicationRequest(
+            phase_result=request.rerun(corrected_prompt, existing_ids),
+            context=request.context,
+            prompt=corrected_prompt,
+            assignment=manager_replan or request.assignment,
+            rerun=request.rerun,
+        )
 
     def _correction(
         self,
