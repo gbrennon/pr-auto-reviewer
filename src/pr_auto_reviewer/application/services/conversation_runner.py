@@ -156,7 +156,10 @@ class ConversationRunner:
             )
         forced_result = self._verdict_handler.attempt_final(state, context)
         if forced_result is not None:
-            return forced_result
+            return replace(
+                forced_result,
+                conversation_messages=tuple(state.messages),
+            )
         self._recorder.record(context, state, None)
         fd, dump_path = tempfile.mkstemp(
             prefix="pr-review-exhausted-",
