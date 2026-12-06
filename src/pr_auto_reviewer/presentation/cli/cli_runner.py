@@ -40,6 +40,9 @@ from pr_auto_reviewer.application.ports.outbound.token_verifier_port import (
 from pr_auto_reviewer.application.services.pr_identifier_service import (
     PRIdentifierService,
 )
+from pr_auto_reviewer.domain.exceptions.advisor_blocked_error import (
+    AdvisorBlockedError,
+)
 from pr_auto_reviewer.domain.exceptions.domain_error import DomainError
 from pr_auto_reviewer.domain.exceptions.llm_unavailable_error import LlmUnavailableError
 from pr_auto_reviewer.domain.exceptions.pull_request_not_found_error import (
@@ -211,6 +214,15 @@ class CliRunner:
                     f"PR #{args.pr}",
                 )
             return 0
+        except AdvisorBlockedError as e:
+            print(f"Error: advisor blocked the review phase — {e}")
+            if self._notifier:
+                self._notifier.notify_error(
+                    f"Advisor blocked review for PR #{request.pull_request_number}", e
+                )
+            if args.verbose:
+                traceback.print_exc()
+            return 1
         except LlmUnavailableError as e:
             print("Error: LLM host unreachable — cancelling review")
             if self._notifier:
