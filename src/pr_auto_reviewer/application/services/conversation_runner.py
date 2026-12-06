@@ -76,7 +76,10 @@ class ConversationRunner:
         while state.guardrails.has_turns_remaining():
             should_continue, result = self._turn_processor.process(state, context)
             if result is not None:
-                return result
+                return replace(
+                    result,
+                    conversation_messages=tuple(state.messages),
+                )
             if not should_continue:
                 break
         return self._exhausted_result(state, context)
@@ -106,7 +109,7 @@ class ConversationRunner:
         )
         context = ConversationContext(command, coverage, guardrails)
         file_listing = "\n  - ".join(command.changed_files) or "(none)"
-        messages = [
+        messages = list(command.continuation_messages) or [
             ConversationMessage(role="system", content=command.system_prompt),
             self._prompt_renderer.render(
                 ConversationPrompt.INITIAL_USER,
@@ -119,6 +122,10 @@ class ConversationRunner:
                 },
             ),
         ]
+        if command.continuation_messages:
+            messages.append(
+                ConversationMessage(role="user", content=command.system_prompt)
+            )
         state = ConversationLoopState(
             messages=messages,
             guardrails=context.initial_guardrails,
