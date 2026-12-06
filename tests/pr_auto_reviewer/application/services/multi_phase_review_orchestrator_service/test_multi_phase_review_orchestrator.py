@@ -45,6 +45,16 @@ class TestMultiPhaseReviewOrchestrator:
                 verdict=ReviewVerdict.coerce(command.phase_result.llm_verdict)
                 or ReviewVerdict.APPROVED,
                 items=list(command.items),
+                suggestions=[
+                    _make_review_finding(
+                        entry.get("file", ""), entry.get("description", "")
+                    )
+                    for entry in (
+                        command.suggestions_phase_result.llm_suggestions
+                        if command.suggestions_phase_result is not None
+                        else []
+                    )
+                ],
             )
 
         bus.register(AggregateReviewFindingsCommand, aggregate)
@@ -317,7 +327,15 @@ class TestMultiPhaseReviewOrchestrator:
         bus = InMemoryCommandBus()
         bus.register(
             RunAgentConversationCommand,
-            lambda command: _phase_result(items=[item]),
+            lambda command: _phase_result(
+                items=[item],
+                suggestions=[
+                    {
+                        "file": "src/main.py",
+                        "description": "Keep review responsibilities separated.",
+                    }
+                ],
+            ),
         )
         self._register_review_handlers(bus)
         runner = self._wired_runner(bus, max_conversations=1)
