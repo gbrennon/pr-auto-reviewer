@@ -93,7 +93,7 @@ class ExplorationToolService:
             A dict with status and result/error fields.
         """
         if operation == "run_snippet" and isinstance(args, dict):
-            code = args.get("code")
+            code = args.get("code") or args.get("snippet")
             if isinstance(code, str) and code.strip():
                 return self.run_snippet(code)
             return {
