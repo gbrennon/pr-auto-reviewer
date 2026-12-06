@@ -108,7 +108,7 @@ class PreflightVerifier:
                 url=url, method="POST",
             ) from exc
 
-        if resp.status_code in (401, 403):
+        if resp.status_code not in (200, 201, 422):
             raise PreflightVerificationError(
                 platform=self._platform, org=org, role=role,
                 http_status=resp.status_code, step="write_access",
