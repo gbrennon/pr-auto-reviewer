@@ -124,7 +124,7 @@ class TestReviewPullRequestService:
         mock_pr_repository.save.assert_called_once()
 
 
-    def test_inconclusive_review_is_persisted_for_same_sha(
+    def test_inconclusive_review_is_not_persisted_for_same_sha(
         self, mock_pr_repository, mock_changeset_fetcher,
         mock_review_context_factory, mock_llm_review, mock_review_publisher,
     ):
@@ -153,10 +153,9 @@ class TestReviewPullRequestService:
         with pytest.raises(ReviewVerdictError, match="inconclusive"):
             service.execute(_request(cmd))
 
-        saved = mock_pr_repository.save.call_args.args[0]
-        assert saved.last_inconclusive_sha == cmd.head_sha
+        mock_pr_repository.save.assert_not_called()
 
-    def test_budget_exhaustion_is_persisted_as_inconclusive_review(
+    def test_budget_exhaustion_is_not_persisted_as_inconclusive_review(
         self, mock_pr_repository, mock_changeset_fetcher,
         mock_review_context_factory, mock_llm_review, mock_review_publisher,
     ):
@@ -185,8 +184,7 @@ class TestReviewPullRequestService:
         with pytest.raises(ReviewVerdictError, match="budget exhausted"):
             service.execute(_request(cmd))
 
-        saved = mock_pr_repository.save.call_args.args[0]
-        assert saved.last_inconclusive_sha == cmd.head_sha
+        mock_pr_repository.save.assert_not_called()
 
     def test_force_bypasses_idempotency_guard(
         self, mock_pr_repository, mock_changeset_fetcher,
