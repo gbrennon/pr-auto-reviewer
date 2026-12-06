@@ -28,39 +28,34 @@ class FailingPostClient:
 
 
 class TestPreflightVerifierWriteAccess:
-    def test_verify_passes_when_write_check_returns_200(self) -> None:
-        http = FakeHttpClient(responses=[FakeResponse(200), FakeResponse(200)])
+    @pytest.mark.parametrize("status_code", [200, 201, 422])
+    def test_verify_passes_when_write_check_returns_allowed_status(
+        self, status_code: int,
+    ) -> None:
+        http = FakeHttpClient(responses=[FakeResponse(200), FakeResponse(status_code)])
         verifier = PreflightVerifier(
             http, ForgejoAuthHeaders(), "https://api.example.com", "forgejo"
         )
+
         verifier.verify("tok", "my-org", "my-repo", 42, "reviewer")
+
         assert "/repos/my-org/my-repo/pulls/42/requested_reviewers" in http.calls[1]["url"]
 
-    def test_verify_passes_when_write_check_returns_422(self) -> None:
-        http = FakeHttpClient(responses=[FakeResponse(200), FakeResponse(422)])
+    @pytest.mark.parametrize(
+        "status_code", [204, 400, 401, 403, 404, 429, 500, 503],
+    )
+    def test_verify_raises_when_write_check_returns_unallowed_status(
+        self, status_code: int,
+    ) -> None:
+        http = FakeHttpClient(responses=[FakeResponse(200), FakeResponse(status_code)])
         verifier = PreflightVerifier(
             http, ForgejoAuthHeaders(), "https://api.example.com", "forgejo"
         )
-        verifier.verify("tok", "my-org", "my-repo", 1)
 
-    def test_verify_raises_when_write_check_returns_403(self) -> None:
-        http = FakeHttpClient(responses=[FakeResponse(200), FakeResponse(403)])
-        verifier = PreflightVerifier(
-            http, ForgejoAuthHeaders(), "https://api.example.com", "forgejo"
-        )
         with pytest.raises(PreflightVerificationError) as exc:
             verifier.verify("tok", "my-org", "my-repo", 1)
-        assert exc.value.http_status == 403
-        assert exc.value.step == "write_access"
 
-    def test_verify_raises_when_write_check_returns_401(self) -> None:
-        http = FakeHttpClient(responses=[FakeResponse(200), FakeResponse(401)])
-        verifier = PreflightVerifier(
-            http, ForgejoAuthHeaders(), "https://api.example.com", "forgejo"
-        )
-        with pytest.raises(PreflightVerificationError) as exc:
-            verifier.verify("tok", "my-org", "my-repo", 1)
-        assert exc.value.http_status == 401
+        assert exc.value.http_status == status_code
         assert exc.value.step == "write_access"
 
     def test_verify_raises_when_write_check_request_fails(self) -> None:
