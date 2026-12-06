@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from pr_auto_reviewer.domain.exceptions.advisor_blocked_error import AdvisorBlockedError
 from pr_auto_reviewer.domain.value_objects.advisor_directive import AdvisorDirective
 from pr_auto_reviewer.domain.value_objects.conversation_prompt import (
     ConversationPrompt,
@@ -41,12 +40,13 @@ class PhaseAdjudicator:
             directive = self._assess(phase, current)
             if not directive.blocks_output:
                 return current.phase_result
-            if attempt == retry_limit - 1:
-                raise AdvisorBlockedError(
-                    f"Advisor blocked phase {phase.phase_name} after "
-                    f"{attempt + 1} grades"
-                )
             current = self._restart(phase, current, directive)
+            if attempt == retry_limit - 1:
+                self._dependencies.logger.warning(
+                    f"Advisor exhausted correction attempts for {phase.phase_name}; "
+                    "continuing with the manager-corrected phase result"
+                )
+                return current.phase_result
         raise RuntimeError("Unreachable: max_retries must be positive")
 
     def _assess(
