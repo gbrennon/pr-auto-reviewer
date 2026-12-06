@@ -3,9 +3,10 @@
    verifier prompt spells the exact JSON contract the same way.  A
    macro takes no arguments and renders the literal schema prose. #}
 
-{% macro tool_call_schema() %}Respond to a tool request with a single JSON object containing `action` and `args` keys:
+{% macro tool_call_schema() %}Respond to a tool request with a single JSON object containing `action` and `args` keys. For `run_snippet`, `args` must be an object with a `snippet` field:
 ```json
-{"action": "<tool name>", "args": "<arguments the tool expects>"}
+{"action": "read_file", "args": "path/to/file"}
+{"action": "run_snippet", "args": {"snippet": "print('hello')"}}
 ```
 {% endmacro %}
 
