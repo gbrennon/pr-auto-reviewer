@@ -32,6 +32,9 @@ from pr_auto_reviewer.domain.value_objects.conversation_prompt import (
 )
 
 
+_MAX_REPEATED_TOOL_CALLS = 3
+_MAX_INVALID_TOOL_CALLS = 3
+
 class VerificationTurnProcessor:
     """Process one verifier response and update conversation messages."""
 
@@ -44,6 +47,7 @@ class VerificationTurnProcessor:
         self._prompt_renderer = prompt_renderer
         self._parser = parser
         self._logger = logger
+
     def process(self, request: VerificationTurnRequest) -> VerificationTurnOutcome:
         """Classify one response as a retry, tool turn, verdict, or abort."""
         if not request.content:
@@ -61,7 +65,9 @@ class VerificationTurnProcessor:
         )
         if isinstance(parsed, list):
             return self._verdict(request.messages, guardrails, parsed)
-        return self._tool(request.messages, guardrails, request.tool_service, parsed)
+        return self._tool(
+            request.messages, guardrails, request.tool_service, parsed, request,
+        )
 
     def _failure(
         self,
@@ -126,6 +132,7 @@ class VerificationTurnProcessor:
         guardrails: ConversationGuardrails,
         tool_service: Any,
         parsed: dict[str, Any],
+        request: VerificationTurnRequest,
     ) -> VerificationTurnOutcome:
         """Execute one exploration call and append its serialized result."""
         guardrails = guardrails.record_tool_call()
@@ -134,10 +141,33 @@ class VerificationTurnProcessor:
         self._logger.debug(
             f"Verify tool call — action={action} args={str(args)[:200]}"
         )
+        signature = json.dumps(parsed, sort_keys=True, default=str)
+        repeated_tool_calls = (
+            request.repeated_tool_calls + 1
+            if signature == request.last_tool_signature
+            else 1
+        )
         result = tool_service.execute(action, args)
         result_json = json.dumps(result)
         self._logger.debug(
             f"Tool result ({len(result_json)} chars): {result_json[:300]}"
         )
         messages.append(ConversationMessage(role="user", content=result_json))
-        return VerificationTurnOutcome(guardrails, completed=False)
+        invalid_tool_calls = (
+            request.invalid_tool_calls + 1
+            if isinstance(result, dict) and result.get("status") == "error"
+            else 0
+        )
+        if repeated_tool_calls >= _MAX_REPEATED_TOOL_CALLS:
+            self._logger.warning("Verification repeated one tool call; aborting")
+            return VerificationTurnOutcome(guardrails, completed=True)
+        if invalid_tool_calls >= _MAX_INVALID_TOOL_CALLS:
+            self._logger.warning("Verification issued invalid tool calls; aborting")
+            return VerificationTurnOutcome(guardrails, completed=True)
+        return VerificationTurnOutcome(
+            guardrails,
+            completed=False,
+            last_tool_signature=signature,
+            repeated_tool_calls=repeated_tool_calls,
+            invalid_tool_calls=invalid_tool_calls,
+        )
