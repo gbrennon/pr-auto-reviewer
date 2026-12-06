@@ -162,6 +162,12 @@ class VerificationTurnProcessor:
         if invalid_tool_calls >= _MAX_INVALID_TOOL_CALLS:
             self._logger.warning("Verification issued invalid tool calls; aborting")
             return VerificationTurnOutcome(guardrails, completed=True)
+        if guardrails.tool_calls >= guardrails.max_tool_calls:
+            self._logger.warning(
+                f"Verification reached tool budget ({guardrails.max_tool_calls}); "
+                "aborting instead of allowing unbounded exploration"
+            )
+            return VerificationTurnOutcome(guardrails, completed=True)
         return VerificationTurnOutcome(
             guardrails,
             completed=False,
