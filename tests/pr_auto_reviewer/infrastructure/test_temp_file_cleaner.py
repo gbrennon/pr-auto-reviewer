@@ -5,8 +5,23 @@ from __future__ import annotations
 import os
 import time
 from pathlib import Path
+from typing import cast
 
 from pr_auto_reviewer.infrastructure.temp_file_cleaner import clean_temp_files
+
+
+class UnlinkFailureDirectory:
+    def __init__(self, path: Path) -> None:
+        self._path = path
+
+    def glob(self, _pattern: str) -> list[UnlinkFailureDirectory]:
+        return [self]
+
+    def stat(self) -> os.stat_result:
+        return self._path.stat()
+
+    def unlink(self) -> None:
+        raise OSError("permission denied")
 
 
 class TestCleanTempFiles:
@@ -53,22 +68,15 @@ class TestCleanTempFiles:
         now = time.time()
         old_ts = now - 7200
 
-        subdir = tmp_path / "readonly"
-        subdir.mkdir()
-        old_file = subdir / "http-old.log"
+        old_file = tmp_path / "http-old.log"
         old_file.write_text("old")
         os.utime(old_file, (old_ts, old_ts))
 
-        # Remove write permission from the directory — glob still works
-        # (needs r-x), but unlink fails (needs -w-).
-        subdir.chmod(0o555)
+        failing_directory = UnlinkFailureDirectory(old_file)
 
-        try:
-            deleted = clean_temp_files(target_dir=subdir)
-            assert deleted == 0
-            assert old_file.exists()
-        finally:
-            subdir.chmod(0o755)
+        deleted = clean_temp_files(target_dir=cast(Path, failing_directory))
+        assert deleted == 0
+        assert old_file.exists()
 
     def test_does_not_delete_non_matching_files(self, tmp_path: Path) -> None:
         now = time.time()
