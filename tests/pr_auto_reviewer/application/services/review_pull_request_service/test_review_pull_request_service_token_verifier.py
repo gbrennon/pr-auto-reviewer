@@ -120,7 +120,7 @@ class TestReviewPullRequestServiceTokenVerifier:
                 logger=FakeLogger(),
             )).execute(_request(cmd))
 
-        assert mock_pr_repository.save.call_args.args[0].last_inconclusive_sha == cmd.head_sha
+        mock_pr_repository.save.assert_not_called()
         mock_review_publisher.publish.assert_not_called()
 
 
