@@ -50,6 +50,9 @@ from pr_auto_reviewer.domain.value_objects.conversation_prompt import Conversati
 from pr_auto_reviewer.domain.value_objects.conversation_purpose import (
     ConversationPurpose,
 )
+from pr_auto_reviewer.domain.value_objects.conversation_turn_state import (
+    ConversationTurnState,
+)
 from pr_auto_reviewer.domain.value_objects.phase_result import PhaseResult
 from pr_auto_reviewer.domain.value_objects.turn_kind import TurnKind
 from pr_auto_reviewer.domain.value_objects.turn_parse_result import TurnParseResult
@@ -93,6 +96,9 @@ class VerdictTurnHandler:
             exploration_complete=coverage_complete,
         )
         if decision is ConversationDecision.ACCEPT_VERDICT:
+            state.turn_state = state.turn_state.transition(
+                ConversationTurnState.COMPLETED
+            )
             self.collect_optional_metadata(state, context)
             return False, self.finish_final(parsed, state, context)
         if decision is ConversationDecision.REFUSED_EXPLORATION:
@@ -100,6 +106,9 @@ class VerdictTurnHandler:
                 "Model refused exploration after "
                 f"{state.guardrails.demands_issued} demand(s)"
             )
+        state.turn_state = state.turn_state.transition(
+            ConversationTurnState.REPROMPTING
+        )
         self._request_coverage(state, context)
         return True, None
 
@@ -258,6 +267,9 @@ class VerdictTurnHandler:
         if approved and not complete:
             self._logger.warning("Refusing approval after exhaustion with incomplete coverage")
             return None
+        state.turn_state = state.turn_state.transition(
+            ConversationTurnState.COMPLETED
+        )
         state.messages.append(ConversationMessage(role="assistant", content=content))
         try:
             return self.finish_final(parsed, state, context)
