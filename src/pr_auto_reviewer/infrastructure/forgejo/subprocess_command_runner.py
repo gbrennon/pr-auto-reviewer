@@ -19,4 +19,4 @@ class SubprocessCommandRunner:
         )
         if result.returncode:
             raise RuntimeError(result.stderr.strip() or "Forgejo CLI command failed")
-        return result.stdout
+        return result.stdout or result.stderr
