@@ -30,11 +30,10 @@ class TestForgejoCiWorkflow:
         """The test job installs Python and runs every required gate."""
         workflow = self._load_workflow()
         steps = workflow["jobs"]["test"]["steps"]
-        setup_python = next(step for step in steps if step.get("name") == "Set up Python")
         commands = "\n".join(step.get("run", "") for step in steps)
 
         assert steps[0] == {"uses": "actions/checkout@v6"}
-        assert setup_python["with"]["python-version"] == "3.14.7"
+        assert "uv python install 3.14.7" in commands
         assert "uv sync --locked" in commands
         assert "uv run pytest tests/ -x -q" in commands
         assert "uv run ruff check src/ tests/" in commands
