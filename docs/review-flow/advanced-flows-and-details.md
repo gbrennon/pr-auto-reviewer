@@ -26,7 +26,8 @@ MultiPhaseReviewOrchestrator.execute()
        │         ├─▶ Phase 3: Architecture Review (architect)
        │         │
        │         ├─▶ After each phase: advisor grades the finished output.
-       │         │    On F → manager re-plans the task → restart once,
+       │         │    On D/F → manager re-plans only that task → retry the
+       │         │    same peer until an acceptable grade or retry exhaustion,
        │         │    never replaying the failed prompt.
        │         │
        │         └─▶ Aggregate: AggregateReviewFindingsCommand
