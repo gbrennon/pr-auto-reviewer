@@ -16,6 +16,7 @@ from pr_auto_reviewer.domain import (
     ReviewFinding,
     ReviewVerdict,
 )
+from pr_auto_reviewer.domain.exceptions import RepositoryCorruptedError
 from pr_auto_reviewer.infrastructure.persistence.sqlite_persistence import (
     EncryptedSqliteSecretStore,
     EncryptionKeyError,
@@ -149,6 +150,65 @@ class TestSqlitePersistence:
             match="Configured encryption key could not decrypt persisted data",
         ):
             EncryptedSqliteSecretStore(database, "wrong-key").get("TOKEN")
+    @pytest.mark.parametrize(
+        "plaintext",
+        (
+            "not json",
+            "[]",
+            "{}",
+            json.dumps(
+                {
+                    "title": "Corrupt",
+                    "head_sha": "sha-1",
+                    "reviews": [],
+                    "lifecycles": [
+                        {
+                            "item_id": "item-1",
+                            "status": "invalid",
+                            "first_seen_sha": "sha-1",
+                            "last_audited_sha": "sha-1",
+                            "status_explanation": "",
+                            "transitions": [],
+                        }
+                    ],
+                }
+            ),
+        ),
+    )
+    def test_find_wraps_malformed_encrypted_payload(
+        self, tmp_path: Path, plaintext: str
+    ) -> None:
+        database = tmp_path / "state.sqlite3"
+        repository = SqlitePullRequestRepository(database, "test-key")
+        pull_request = self._pull_request()
+        repository.save(pull_request)
+        cipher = SqliteCipher("test-key")
+
+        with SqliteDatabase(database).connect() as connection:
+            connection.execute(
+                "UPDATE pull_requests SET payload = ? "
+                "WHERE repository = ? AND number = ?",
+                (cipher.encrypt(plaintext), "owner/repo", 42),
+            )
+            connection.commit()
+
+        with pytest.raises(RepositoryCorruptedError) as exc_info:
+            repository.find(pull_request.id)
+
+        assert exc_info.value.__cause__ is not None
+
+    def test_find_preserves_wrong_encryption_key_error(
+        self, tmp_path: Path
+    ) -> None:
+        database = tmp_path / "state.sqlite3"
+        pull_request = self._pull_request()
+        SqlitePullRequestRepository(database, "test-key").save(pull_request)
+
+        with pytest.raises(EncryptionKeyError):
+            SqlitePullRequestRepository(database, "wrong-key").find(
+                pull_request.id
+            )
+
 
     def test_secret_store_validates_key_against_persisted_data(
         self, tmp_path: Path,

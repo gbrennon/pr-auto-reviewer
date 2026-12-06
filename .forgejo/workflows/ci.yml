@@ -15,3 +15,33 @@ jobs:
     runs-on: codeberg-medium
     steps:
       - uses: actions/checkout@v6
+
+      - name: Install uv and Python
+        run: |
+          curl -LsSf https://astral.sh/uv/install.sh | sh
+          export PATH="$HOME/.local/bin:$PATH"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          uv python install 3.14.7
+
+      - name: Install locked dependencies
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          uv sync --locked --python 3.14.7
+
+      - name: Run tests
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          export ENV=production
+          unset PLATFORM_MODE FORGEJO_MODE PLATFORM_TRANSPORT GITHUB_API_URL FORGEJO_API_URL FORGEJO_HOST
+          uv run pytest tests/ -x -q
+
+      - name: Run Ruff
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          uv run ruff check src/ tests/
+      # Type-check policy: no supported type-check dependency is configured.
+      - name: Run Semgrep architecture checks
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          uv run --with semgrep==1.188.0 semgrep --validate --config .semgrep
+          uv run --with semgrep==1.188.0 bash tests/scripts/semgrep_test.sh

@@ -327,11 +327,18 @@ class ReviewFindingFactory:
         symbols = cls._extract_symbols(description)
         if not symbols:
             return None
-        search_files = [f for f in (changed_files or []) if f and not f.startswith("a/")]
+        search_files = [
+            f for f in (changed_files or []) if f and not f.startswith("a/")
+        ]
         for symbol in symbols:
-            for cf in search_files or []:
+            for cf in search_files:
+                resolved_path = cls._resolve_inside_repo(
+                    Path(cls._clean_changed_file(cf)), repo_root,
+                )
+                if resolved_path is None or not resolved_path.exists():
+                    continue
                 try:
-                    content = (repo_root / cf).read_text()
+                    content = resolved_path.read_text()
                 except (OSError, UnicodeDecodeError):
                     continue
                 hit = cls._symbol_hit(content, symbol)
@@ -339,6 +346,28 @@ class ReviewFindingFactory:
                     line_num, excerpt = hit
                     return cf, str(line_num), excerpt
         return None
+
+    @staticmethod
+    def _canonicalize_path(path: Path) -> Path | None:
+        """Return a canonical path, or None when it cannot be resolved."""
+        try:
+            return path.resolve()
+        except (OSError, RuntimeError):
+            return None
+
+    @classmethod
+    def _resolve_inside_repo(cls, path: Path, repo_root: Path) -> Path | None:
+        """Return a canonical path only when it remains inside repo_root."""
+        candidate = cls._canonicalize_path(
+            path if path.is_absolute() else repo_root / path,
+        )
+        if candidate is None:
+            return None
+        try:
+            candidate.relative_to(repo_root.resolve())
+        except (OSError, RuntimeError, ValueError):
+            return None
+        return candidate
 
     @classmethod
     def _symbol_hit(cls, content: str, symbol: str) -> tuple[int, str] | None:
@@ -469,17 +498,14 @@ class ReviewFindingFactory:
         repo_root: Path,
         changed_files: list[str] | None,
     ) -> tuple[Path | None, str]:
-        """Resolve a potentially partial file path against changed_files.
-
-        Relative paths retain their existing direct and changed-file matching
-        behavior. Absolute paths are converted to repository-relative metadata
-        when they resolve inside the repository or match a known changed file.
-        """
+        """Resolve a potentially partial file path against changed_files."""
         resolved_repo_root = repo_root.resolve()
         supplied_path = Path(file_path)
 
         if supplied_path.is_absolute():
-            resolved_path = supplied_path.resolve()
+            resolved_path = cls._canonicalize_path(supplied_path)
+            if resolved_path is None:
+                return None, file_path
             try:
                 relative_path = resolved_path.relative_to(resolved_repo_root)
             except ValueError:
@@ -490,39 +516,42 @@ class ReviewFindingFactory:
                 return None, file_path
             return resolved_path, relative_path.as_posix()
 
-        direct_path = resolved_repo_root / file_path
-        if direct_path.exists():
+        direct_path = cls._resolve_inside_repo(supplied_path, resolved_repo_root)
+        if direct_path is not None and direct_path.exists():
             return direct_path, Path(file_path).as_posix()
 
         if not changed_files:
             return None, file_path
 
         cleaned = file_path.lstrip("/")
-        candidates: list[tuple[int, str]] = []
-
+        candidates: list[tuple[int, str, Path]] = []
         for changed_file in changed_files:
             changed_file_path = cls._clean_changed_file(changed_file)
-
-            if changed_file_path == cleaned:
-                candidates.append((0, changed_file_path))
+            candidate_path = cls._resolve_inside_repo(
+                Path(changed_file_path), resolved_repo_root,
+            )
+            if candidate_path is None:
                 continue
-
-            if changed_file_path.endswith("/" + cleaned):
-                candidates.append((1, changed_file_path))
-                continue
-
-            if "/" not in cleaned:
-                changed_basename = changed_file_path.rsplit("/", 1)[-1]
-                if changed_basename == cleaned:
-                    candidates.append((2, changed_file_path))
+            match_rank = cls._path_match_rank(changed_file_path, cleaned)
+            if match_rank is not None:
+                candidates.append((match_rank, changed_file_path, candidate_path))
 
         if not candidates:
             return None, file_path
-
         candidates.sort(key=lambda candidate: (candidate[0], len(candidate[1])))
-        matched = candidates[0][1]
-        return resolved_repo_root / matched, Path(matched).as_posix()
+        _, matched, matched_path = candidates[0]
+        return matched_path, Path(matched).as_posix()
 
+    @staticmethod
+    def _path_match_rank(changed_file_path: str, cleaned: str) -> int | None:
+        """Return the match priority for a changed-file citation."""
+        if changed_file_path == cleaned:
+            return 0
+        if changed_file_path.endswith("/" + cleaned):
+            return 1
+        if "/" not in cleaned and changed_file_path.rsplit("/", 1)[-1] == cleaned:
+            return 2
+        return None
     @classmethod
     def _resolve_absolute_changed_file(
         cls,
