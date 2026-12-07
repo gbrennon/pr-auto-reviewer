@@ -14,6 +14,7 @@ from pr_auto_reviewer.application.ports.outbound.changeset_fetcher_port import (
 from pr_auto_reviewer.application.ports.outbound.command_bus_port import (
     CommandBusPort,
 )
+from pr_auto_reviewer.application.ports.outbound.event_bus_port import EventBusPort
 from pr_auto_reviewer.application.ports.outbound.comment_publisher_port import (
     CommentPublisherPort,
 )
@@ -155,6 +156,9 @@ class Container:
     @property
     def command_bus(self) -> CommandBusPort:
         return self._command_bus
+    @property
+    def event_bus(self) -> EventBusPort:
+        return self._event_bus
 
     @property
     def repo_lister(self) -> RepoListerPort:
@@ -243,6 +247,7 @@ class Container:
         self._pr_repository = core.pr_repository
         self._llm_review = core.llm_review
         self._command_bus = core.command_bus
+        self._event_bus = core.event_bus
         self._conversation_logger = core.conversation_logger
         self._logger_port = core.logger_port
         self._notifier = core.notifier
