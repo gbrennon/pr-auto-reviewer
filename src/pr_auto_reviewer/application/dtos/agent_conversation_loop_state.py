@@ -11,6 +11,9 @@ from pr_auto_reviewer.domain.value_objects.conversation_guardrails import (
 from pr_auto_reviewer.domain.value_objects.conversation_message import (
     ConversationMessage,
 )
+from pr_auto_reviewer.domain.value_objects.conversation_turn_state_machine import (
+    ConversationTurnStateMachine,
+)
 from pr_auto_reviewer.domain.value_objects.tool_result import ToolResult
 
 from .agent_conversation_coverage_facts import CoverageFacts
@@ -34,4 +37,6 @@ class ConversationLoopState:
     repeated_tool_call_streak: int
 
     read_file_replays: dict[tuple[str, str], int]
+    last_verdict: Any | None
+    turn_state: ConversationTurnStateMachine
 

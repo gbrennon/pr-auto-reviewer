@@ -2,15 +2,11 @@
 
 from __future__ import annotations
 
-from pr_auto_reviewer.domain.exceptions.advisor_blocked_error import AdvisorBlockedError
 from pr_auto_reviewer.domain.value_objects.advisor_directive import AdvisorDirective
 from pr_auto_reviewer.domain.value_objects.conversation_prompt import (
     ConversationPrompt,
 )
 from pr_auto_reviewer.domain.value_objects.phase_result import PhaseResult
-from pr_auto_reviewer.domain.value_objects.review_execution_context import (
-    ReviewExecutionContext,
-)
 from pr_auto_reviewer.domain.value_objects.review_interaction_context import (
     ReviewInteractionContext,
 )
@@ -36,17 +32,18 @@ class PhaseAdjudicator:
         if self._dependencies.advisor is None:
             return request.phase_result
         current = request
-        retry_limit = max(1, self._dependencies.max_retries)
+        retry_limit = 2
         for attempt in range(retry_limit):
             directive = self._assess(phase, current)
             if not directive.blocks_output:
                 return current.phase_result
-            if attempt == retry_limit - 1:
-                raise AdvisorBlockedError(
-                    f"Advisor blocked phase {phase.phase_name} after "
-                    f"{attempt + 1} grades"
-                )
             current = self._restart(phase, current, directive)
+            if attempt == retry_limit - 1:
+                self._dependencies.logger.warning(
+                    f"Advisor exhausted correction attempts for {phase.phase_name}; "
+                    "continuing with the manager-corrected phase result"
+                )
+                return current.phase_result
         raise RuntimeError("Unreachable: max_retries must be positive")
 
     def _assess(
@@ -73,7 +70,7 @@ class PhaseAdjudicator:
         directive: AdvisorDirective,
     ) -> PhaseAdjudicationRequest:
         correction = self._correction(request, directive)
-        manager_replan = self._manager_replan(phase, directive, request.context)
+        manager_replan = self._manager_replan(phase, request, directive)
         corrected_prompt = self._corrected_prompt(
             request.prompt, correction, manager_replan
         )
@@ -127,20 +124,38 @@ class PhaseAdjudicator:
     def _manager_replan(
         self,
         phase: ReviewPhase,
+        request: PhaseAdjudicationRequest,
         directive: AdvisorDirective,
-        context: ReviewExecutionContext,
     ) -> str:
         manager = self._dependencies.manager
         if manager is None:
             return ""
+        findings_summary = self._manager_input(request, directive)
         return manager.brief(
             phase=phase,
-            findings_summary=directive.feedback or "phase drifted off its task",
+            findings_summary=findings_summary,
             interaction=ReviewInteractionContext(
-                review_session=context.review_session,
-                pr_identifier_service=context.pr_identifier_service,
+                review_session=request.context.review_session,
+                pr_identifier_service=request.context.pr_identifier_service,
             ),
         )
+    @staticmethod
+    def _manager_input(
+        request: PhaseAdjudicationRequest,
+        directive: AdvisorDirective,
+    ) -> str:
+        evidence = PhaseAdjudicator._evidence(
+            request.prompt, request.assignment, request.phase_result
+        )
+        feedback = directive.feedback or "phase drifted off its task"
+        return (
+            f"Advisor grade: {directive.grade}.\n"
+            f"Advisor feedback: {feedback}\n"
+            "Analyze the failed response and simplify the assignment for the "
+            "same sub-agent. Preserve only the original task's essential goal.\n"
+            f"Failed response evidence:\n{evidence}"
+        )
+
     @staticmethod
     def _evidence(
         prompt: str, assignment: str, result: PhaseResult

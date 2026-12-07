@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import logging
 import sys
+import time
 import traceback
 
 import requests
@@ -40,12 +41,16 @@ from pr_auto_reviewer.application.ports.outbound.token_verifier_port import (
 from pr_auto_reviewer.application.services.pr_identifier_service import (
     PRIdentifierService,
 )
+from pr_auto_reviewer.domain.exceptions.advisor_blocked_error import (
+    AdvisorBlockedError,
+)
 from pr_auto_reviewer.domain.exceptions.domain_error import DomainError
 from pr_auto_reviewer.domain.exceptions.llm_unavailable_error import LlmUnavailableError
 from pr_auto_reviewer.domain.exceptions.pull_request_not_found_error import (
     PullRequestNotFoundError,
 )
 from pr_auto_reviewer.domain.exceptions.review_publish_error import ReviewPublishError
+from pr_auto_reviewer.domain.exceptions.review_verdict_error import ReviewVerdictError
 from pr_auto_reviewer.domain.services.review_finding_parser import ReviewFindingParser
 from pr_auto_reviewer.domain.value_objects.pull_request_id import PullRequestId
 from pr_auto_reviewer.infrastructure.client.http_request_counter import (
@@ -190,6 +195,7 @@ class CliRunner:
         )
 
         HttpRequestCounter.instance().reset()
+        started_at = time.perf_counter()
         try:
             result = self._review_service.execute(request)
             if not result.reviewed:
@@ -211,11 +217,35 @@ class CliRunner:
                     f"PR #{args.pr}",
                 )
             return 0
+        except AdvisorBlockedError as e:
+            print(f"Error: advisor blocked the review phase — {e}")
+            if self._notifier:
+                self._notifier.notify_error(
+                    f"Advisor blocked review for PR #{request.pull_request_number}", e
+                )
+            if args.verbose:
+                traceback.print_exc()
+            return 1
         except LlmUnavailableError as e:
             print("Error: LLM host unreachable — cancelling review")
             if self._notifier:
                 self._notifier.notify_error(
                     f"LLM unavailable for PR #{request.pull_request_number}", e)
+            if args.verbose:
+                traceback.print_exc()
+            return 1
+        except ReviewVerdictError as e:
+            duration = self._format_duration(
+                e.duration_seconds
+                if e.duration_seconds is not None
+                else time.perf_counter() - started_at
+            )
+            print(f"Error: {e} ({duration})")
+            if self._notifier:
+                self._notifier.notify_error(
+                    f"Review inconclusive for PR #{request.pull_request_number} ({duration})",
+                    e,
+                )
             if args.verbose:
                 traceback.print_exc()
             return 1

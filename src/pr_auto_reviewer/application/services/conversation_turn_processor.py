@@ -51,6 +51,9 @@ from pr_auto_reviewer.domain.value_objects.conversation_prompt import Conversati
 from pr_auto_reviewer.domain.value_objects.conversation_purpose import (
     ConversationPurpose,
 )
+from pr_auto_reviewer.domain.value_objects.conversation_turn_state import (
+    ConversationTurnState,
+)
 from pr_auto_reviewer.domain.value_objects.sub_agent_grade import SubAgentGrade
 from pr_auto_reviewer.domain.value_objects.turn_kind import TurnKind
 from pr_auto_reviewer.domain.value_objects.turn_parse_result import TurnParseResult
@@ -82,6 +85,10 @@ class ConversationTurnProcessor:
     ) -> tuple[bool, Any]:
         """Process one response and return continuation plus optional result."""
         command = context.command
+        if state.turn_state.current is ConversationTurnState.RESULT_DELIVERED or state.turn_state.current is ConversationTurnState.REPROMPTING:
+            state.turn_state = state.turn_state.transition(
+                ConversationTurnState.AWAITING_MODEL_TURN
+            )
         content = self._dependencies.chat_port.send(
             state.messages,
             purpose=command.purpose,
@@ -98,7 +105,13 @@ class ConversationTurnProcessor:
         parsed = self._dispatch_response(content, state, context)
         if parsed.kind is TurnKind.UNPARSEABLE:
             return self.unparseable_response(state)
-        state.messages.append(ConversationMessage(role="assistant", content=content))
+        state.messages.append(
+            ConversationMessage(
+                role="assistant",
+                content=content,
+                tool_call=parsed.tool_call,
+            )
+        )
         return self.route_parsed(parsed, state, context)
 
     def empty_response(self, state: ConversationLoopState) -> tuple[bool, Any]:
@@ -153,6 +166,7 @@ class ConversationTurnProcessor:
         state.repeated_tool_call_streak = 0
         if parsed.kind is not TurnKind.VERDICT:
             return True, None
+        state.last_verdict = parsed
         return self._verdict_handler.process(state, parsed, context)
 
     def _dispatch_response(

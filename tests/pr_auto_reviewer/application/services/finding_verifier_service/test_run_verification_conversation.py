@@ -120,6 +120,42 @@ class TestRunVerificationConversation:
         results = runner.run("prompt", Path("."), [], "")[0]
 
         assert results is None
+        assert mock_chat_port.send.call_count == 3
+
+    def test_aborts_after_repeated_invalid_tool_results(
+        self, mock_chat_port, mock_tool_factory,
+    ) -> None:
+        invalid_tool = json.dumps({"action": "run_snippet", "args": ""})
+        mock_chat_port.send.side_effect = [invalid_tool] * 5
+        mock_tool_factory.return_value.execute.return_value = {
+            "status": "error", "error": "run_snippet requires a non-empty snippet argument"
+        }
+        runner = _transcript_runner(mock_chat_port, mock_tool_factory)
+
+        results = runner.run("prompt", Path("."), [], "")[0]
+
+        assert results is None
+        assert mock_chat_port.send.call_count == 3
+
+    def test_aborts_after_interleaved_invalid_tool_results(
+        self, mock_chat_port, mock_tool_factory,
+    ) -> None:
+        invalid = json.dumps({"action": "run_snippet", "args": {"snippet": "x"}})
+        valid = json.dumps({"action": "read_file", "args": "src/a.py"})
+        mock_chat_port.send.side_effect = [invalid, valid, invalid, valid, invalid]
+        mock_tool_factory.return_value.execute.side_effect = [
+            {"status": "error", "error": "invalid snippet"},
+            {"status": "success", "data": {}},
+            {"status": "error", "error": "invalid snippet"},
+            {"status": "success", "data": {}},
+            {"status": "error", "error": "invalid snippet"},
+        ]
+        runner = _transcript_runner(mock_chat_port, mock_tool_factory)
+
+        results = runner.run("prompt", Path("."), [], "")[0]
+
+        assert results is None
+        assert mock_chat_port.send.call_count == 5
 
     def test_demands_exploration_when_results_without_tool_calls(
         self, mock_chat_port, mock_tool_factory,

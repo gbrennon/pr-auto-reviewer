@@ -17,3 +17,6 @@ class VerificationTurnOutcome:
     guardrails: ConversationGuardrails
     completed: bool
     results: list[dict[str, Any]] | None = None
+    last_tool_signature: str | None = None
+    repeated_tool_calls: int = 0
+    invalid_tool_calls: int = 0
