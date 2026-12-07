@@ -85,11 +85,7 @@ class ConversationTurnProcessor:
     ) -> tuple[bool, Any]:
         """Process one response and return continuation plus optional result."""
         command = context.command
-        if state.turn_state.current is ConversationTurnState.RESULT_DELIVERED:
-            state.turn_state = state.turn_state.transition(
-                ConversationTurnState.AWAITING_MODEL_TURN
-            )
-        elif state.turn_state.current is ConversationTurnState.REPROMPTING:
+        if state.turn_state.current is ConversationTurnState.RESULT_DELIVERED or state.turn_state.current is ConversationTurnState.REPROMPTING:
             state.turn_state = state.turn_state.transition(
                 ConversationTurnState.AWAITING_MODEL_TURN
             )
