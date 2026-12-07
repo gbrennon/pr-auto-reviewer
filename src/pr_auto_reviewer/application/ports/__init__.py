@@ -32,6 +32,7 @@ __all__ = [
     "CommandBusPort",
     "CommentPublisherPort",
     "CommentReaderPort",
+    "ComposeReviewPromptPort",
     "EventBusPort",
     "FragmentRepositoryPort",
     "IssueContentPreparationPort",
