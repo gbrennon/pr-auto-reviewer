@@ -76,9 +76,15 @@ class ReviewExecution:
                 )
         except ReviewBudgetExhaustedError as exc:
             raise ReviewVerdictError(
-                "Review budget exhausted without a publishable verdict."
+                "Review budget exhausted without a publishable verdict.",
+                duration_seconds=time.perf_counter() - prepared.started_at,
             ) from exc
-        except ReviewVerdictError:
+        except ReviewVerdictError as exc:
+            if exc.duration_seconds is None:
+                raise ReviewVerdictError(
+                    str(exc),
+                    duration_seconds=time.perf_counter() - prepared.started_at,
+                ) from exc
             raise
         pr = self._publication.publish_and_record(command, review, diff, pr)
         self._dependencies.pr_repository.save(pr)
