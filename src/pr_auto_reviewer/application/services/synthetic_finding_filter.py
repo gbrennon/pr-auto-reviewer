@@ -28,9 +28,14 @@ class SyntheticFindingFilter:
             if self._snippet_is_absent(item, repo_path):
                 self._logger.debug(
                     f"S3 snippet-existence gate: dropping finding {item.id} — "
-                    f"current_code not found in {item.file_path}"
+                    f"file not found at {item.file_path}"
                 )
                 continue
+            if self._snippet_is_unmatched(item, repo_path):
+                self._logger.warning(
+                    f"S3 snippet matcher could not prove finding {item.id} "
+                    f"against {item.file_path}; retaining it for LLM verification"
+                )
             survivors.append(item)
         self._log_dropped(len(items), len(survivors))
         return survivors
@@ -41,7 +46,13 @@ class SyntheticFindingFilter:
         return bool(current and current == item.suggested_fix.strip())
 
     def _snippet_is_absent(self, item: ReviewFinding, repo_path: Path) -> bool:
-        """Return whether a cited, readable file lacks the finding snippet."""
+        """Return whether a cited file is absent from the review checkout."""
+        if not item.file_path:
+            return False
+        return not (repo_path / item.file_path).exists()
+
+    def _snippet_is_unmatched(self, item: ReviewFinding, repo_path: Path) -> bool:
+        """Return whether a present file does not mechanically match its snippet."""
         current = item.current_code.strip()
         if not item.file_path or not current:
             return False
