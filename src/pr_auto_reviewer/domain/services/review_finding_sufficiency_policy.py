@@ -38,10 +38,5 @@ class ReviewFindingSufficiencyPolicy:
     @staticmethod
     def _required_evidence_gaps(review: CodeReview) -> int:
         if review.verdict.value == "approved":
-            return int(
-                not any(
-                    item.is_active and not item.is_blocking
-                    for item in review.items
-                )
-            ) + int(not review.suggestions)
+            return 0
         return int(not any(item.is_open_blocking for item in review.items))
