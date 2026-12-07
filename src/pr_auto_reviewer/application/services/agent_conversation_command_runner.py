@@ -45,6 +45,9 @@ from pr_auto_reviewer.domain.messages.commands.run_agent_conversation_command im
 from pr_auto_reviewer.domain.value_objects.conversation_purpose import (
     ConversationPurpose,
 )
+from pr_auto_reviewer.domain.value_objects.guardrail_scaling_config import (
+    GuardrailScalingConfig,
+)
 from pr_auto_reviewer.domain.value_objects.phase_result import PhaseResult
 
 
@@ -127,6 +130,9 @@ class AgentConversationCommandRunner(AgentConversationCommandRunnerPort):
             max_unparseable_responses=values.pop("max_unparseable_responses", 3),
             turn_observer=values.pop("turn_observer", None),
             max_advisor_blocks=values.pop("max_advisor_blocks", 2),
+            guardrail_scaling=values.pop(
+                "guardrail_scaling", GuardrailScalingConfig(),
+            ),
         )
 
     def _derive_identifier(self, repo_path: Path | None) -> str:

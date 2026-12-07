@@ -135,6 +135,9 @@ from pr_auto_reviewer.domain.messages.events.review_turn_parsed_event import (
     ReviewTurnParsedEvent,
 )
 from pr_auto_reviewer.domain.ports.logger_port import LoggerPort
+from pr_auto_reviewer.domain.value_objects.guardrail_scaling_config import (
+    GuardrailScalingConfig,
+)
 from pr_auto_reviewer.domain.value_objects.review_phase import ReviewPhase
 from pr_auto_reviewer.domain.value_objects.review_plan import ReviewPlan
 from pr_auto_reviewer.domain.value_objects.sub_agent_role import SubAgentRole
@@ -331,6 +334,7 @@ def wire_core_services(
     )
     chat_client = ChatClientFactory.create(config)
     command_bus = InMemoryCommandBus()
+    guardrail_scaling = GuardrailScalingConfig()
     turn_parser = TurnParserService(ReviewResponseParser())
     conversation_logger = MarkdownConversationLogger(
         base_dir=artifact_root / "conversations"
@@ -362,6 +366,7 @@ def wire_core_services(
         logger=logger_port,
         conversation_logger=conversation_logger,
         max_turns=config.llm_max_turns,
+        guardrail_scaling=guardrail_scaling,
         turn_observer=turn_observer,
         max_advisor_blocks=config.advisor_max_blocks,
         prompt_renderer=renderer,
@@ -389,6 +394,7 @@ def wire_core_services(
         max_turns=config.llm_max_turns,
         prompt_renderer=renderer,
         logger=logger_port,
+        guardrail_scaling=guardrail_scaling,
     )
     verifier_conversation = VerificationConversation(
         verifier_dependencies, VerificationResponseParser()
