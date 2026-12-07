@@ -14,15 +14,19 @@ class SnippetMatcher:
             file_text = file_path.read_text()
         except (OSError, UnicodeDecodeError):
             return True
-        snippet_lines = self._non_empty_lines(snippet)
+        snippet_lines = self.normalized_lines(snippet)
         if not snippet_lines:
             return True
-        file_lines = self._non_empty_lines(file_text)
+        file_lines = self.normalized_lines(file_text)
         return self._ordered_match(snippet_lines, file_lines)
 
-    def _non_empty_lines(self, text: str) -> list[str]:
-        """Normalize source lines for matching."""
-        return [line.strip() for line in text.split("\n") if line.strip()]
+    def normalized_lines(self, text: str) -> list[str]:
+        """Normalize code fences and insignificant whitespace for matching."""
+        return [
+            " ".join(line.split())
+            for line in text.splitlines()
+            if line.strip() and not line.strip().startswith("```")
+        ]
 
     def _ordered_match(self, snippet_lines: list[str], file_lines: list[str]) -> bool:
         """Check that snippet lines appear in order with optional gaps."""

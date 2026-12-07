@@ -25,9 +25,18 @@ class ReviewFindingSufficiencyPolicy:
         refuted_count = sum(
             rejection.requires_reexamination for rejection in rejections
         )
+        required_evidence_gaps = ReviewFindingSufficiencyPolicy._required_evidence_gaps(
+            review
+        )
         return ReviewFindingSufficiency(
             accepted_count=len(review.items),
             invalid_count=invalid_count,
             refuted_count=refuted_count,
-            coverage_gap_count=len(coverage_gaps),
+            coverage_gap_count=len(coverage_gaps) + required_evidence_gaps,
         )
+
+    @staticmethod
+    def _required_evidence_gaps(review: CodeReview) -> int:
+        if review.verdict.value == "approved":
+            return 0
+        return int(not any(item.is_open_blocking for item in review.items))

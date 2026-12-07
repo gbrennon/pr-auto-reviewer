@@ -52,7 +52,7 @@ class TestPhaseRunOutcome:
         assert outcome.reported_count == 3
         assert outcome.is_clean_refutation is True
         assert outcome.has_items is False
-        assert outcome.requires_feedback is True
+        assert outcome.requires_feedback is False
 
     def test_complete_clean_outcome_does_not_require_feedback(self) -> None:
         outcome = _PhaseRunOutcome(

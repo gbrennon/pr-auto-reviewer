@@ -115,7 +115,15 @@ explicitly stated. Follow these rules:
    suggestion `description` MUST name the changed file or files and explain the
    direct or indirect relationship. An unchanged file without demonstrated
    relationship evidence is not a valid suggestion target.
-6. If the improvement spans the whole repository and has no single target file,
+6. If you identified a valid architectural improvement but cannot demonstrate
+   a direct relationship to a changed file, keep the suggestion by using an
+   empty `file` value and state the repository-wide architectural scope in the
+   description. Do not omit every valid suggestion merely because its best
+   target is outside the diff.
+7. For a multi-file pull request, provide at least one concrete, non-blocking
+   suggestion when any grounded improvement opportunity exists. Do not emit an
+   empty suggestions array merely because the review found no blocking issue.
+8. If the improvement spans the whole repository and has no single target file,
    use an empty `file` and describe the architectural direction.
 7. Never suggest introducing an abstraction, interface, port, trait, wrapper,
    or "mockable" type whose only justification is to ease testing, improve test

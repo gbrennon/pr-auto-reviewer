@@ -6,9 +6,14 @@ from pathlib import Path
 
 from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 
+from .snippet_matcher import SnippetMatcher
+
 
 class FindingSourceContext:
     """Format findings with cited-file context for verifier prompts."""
+
+    def __init__(self) -> None:
+        self._snippet_matcher = SnippetMatcher()
 
     def format_findings(self, items: list[ReviewFinding], repo_path: Path) -> str:
         """Render each finding and any available surrounding source context."""
@@ -51,17 +56,14 @@ class FindingSourceContext:
     def _find_match_line(self, file_lines: list[str], snippet_line: str) -> int | None:
         """Find the first exact or substring match for a snippet line."""
         for index, line in enumerate(file_lines):
-            stripped = line.strip()
+            stripped = " ".join(line.split())
             if stripped == snippet_line or snippet_line in stripped:
                 return index
         return None
 
     def _context_window(self, file_text: str, snippet: str) -> str:
         """Return bounded source context around the first snippet line."""
-        snippet_lines = [
-            line.strip()
-            for line in filter(str.strip, snippet.strip().split("\n"))
-        ]
+        snippet_lines = self._snippet_matcher.normalized_lines(snippet)
         file_lines = file_text.split("\n")
         match_line = self._find_match_line(file_lines, snippet_lines[0])
         if match_line is None:

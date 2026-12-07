@@ -195,14 +195,16 @@ class TestPhaseAdvisor:
         assert directive.improved_prompt == "re-explain the task"
         assert directive.blocks_output is True
 
-    def test_assess_unparseable_reply_raises_malformed_error(self) -> None:
+    def test_assess_unparseable_reply_becomes_blocking_correction(self) -> None:
         chat = MagicMock()
         chat.send.return_value = "the phase was great"
         advisor = PhaseAssessmentService(chat_port=chat, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
 
-        with pytest.raises(LlmResponseMalformedError):
-            _assess(advisor, _phase(), "assignment", _phase_result(),
-            review_session="test-session",)
+        directive = _assess(advisor, _phase(), "assignment", _phase_result(),
+        review_session="test-session",)
+
+        assert directive.grade is SubAgentGrade.DONT_DO_THIS
+        assert directive.blocks_output is True
 
     def test_assess_chat_failure_is_not_silently_accepted(self) -> None:
         chat = MagicMock()
@@ -265,16 +267,18 @@ class TestPhaseAdvisor:
         assert directive.grade is SubAgentGrade.WHATEVER
         assert directive.feedback == "drifted"
 
-    def test_assess_rejects_a_verdict_key_as_a_grade(self) -> None:
+    def test_assess_rejects_a_verdict_key_as_a_grade_with_correction(self) -> None:
         chat = MagicMock()
         chat.send.return_value = (
             '{"verdict": "changes_requested", "reason": "found bugs"}'
         )
         advisor = PhaseAssessmentService(chat_port=chat, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
 
-        with pytest.raises(LlmResponseMalformedError):
-            _assess(advisor, _phase(), "assignment", _phase_result(),
-            review_session="test-session",)
+        directive = _assess(advisor, _phase(), "assignment", _phase_result(),
+        review_session="test-session",)
+
+        assert directive.grade is SubAgentGrade.DONT_DO_THIS
+        assert directive.blocks_output is True
 
     def test_observe_rejects_a_verdict_key_as_a_grade(self) -> None:
         chat = MagicMock()

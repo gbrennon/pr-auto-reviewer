@@ -13,3 +13,9 @@ class ReviewVerdictError(DomainError):
     review must carry an explicit APPROVED or CHANGES_REQUESTED verdict
     with the evidence behind it.
     """
+
+    def __init__(
+        self, message: str, duration_seconds: float | None = None
+    ) -> None:
+        super().__init__(message)
+        self.duration_seconds = duration_seconds

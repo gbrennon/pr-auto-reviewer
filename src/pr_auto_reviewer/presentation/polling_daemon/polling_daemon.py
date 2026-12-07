@@ -322,13 +322,22 @@ class PollingDaemon:
         except ReviewVerdictError as e:
             failure_error = self._exception_message(e)
             self._cycle_error = failure_error
-            logger.warning(
-                "Review inconclusive for PR #%d in %s; same SHA is suppressed "
-                "until a new review trigger (new head, review request, "
-                "platform review change, or force trigger)",
-                pr.pr_id.number,
-                pr.pr_id.repository,
+            duration = (
+                self._format_duration(e.duration_seconds)
+                if e.duration_seconds is not None
+                else "duration unavailable"
             )
+            message = (
+                f"Review inconclusive for PR #{pr.pr_id.number} in "
+                f"{pr.pr_id.repository} ({duration})"
+            )
+            logger.warning(
+                "%s; same SHA is suppressed until a new review trigger "
+                "(new head, review request, platform review change, or force trigger)",
+                message,
+            )
+            if self._notifier:
+                self._notifier.notify_error(message, e)
         except Exception as e:
             failure_error = self._exception_message(e)
             self._cycle_error = failure_error

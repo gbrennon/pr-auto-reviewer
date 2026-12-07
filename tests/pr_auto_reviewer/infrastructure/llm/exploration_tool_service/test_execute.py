@@ -13,6 +13,15 @@ class TestExecute:
         assert result["status"] == "ok"
         assert result["stdout"] == "snippet ok\n"
 
+    def test_execute_run_snippet_accepts_snippet_alias(self, repo) -> None:
+        result = _service(repo).execute(
+            "run_snippet",
+            {"snippet": "print('snippet alias ok')"},
+        )
+
+        assert result["status"] == "ok"
+        assert result["stdout"] == "snippet alias ok\n"
+
     def test_execute_tool_run_snippet_uses_code_from_dict_args(self, repo) -> None:
         result = _service(repo).execute_tool(
             ToolCall(

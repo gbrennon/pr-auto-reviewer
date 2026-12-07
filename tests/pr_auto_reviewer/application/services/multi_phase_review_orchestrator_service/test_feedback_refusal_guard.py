@@ -12,7 +12,7 @@ class TestFeedbackRefusalGuard:
     """An inconclusive review re-runs; only a genuine verdict completes."""
 
 
-    def test_refuted_findings_re_enter_the_feedback_loop(self) -> None:
+    def test_all_refuted_findings_finish_as_clean_review(self) -> None:
         plan = ReviewPlan(
             phases=(ReviewPhase(
                 phase_id="engineer",
@@ -22,39 +22,29 @@ class TestFeedbackRefusalGuard:
             methodology="test",
         )
         bus = InMemoryCommandBus()
-        attempts = iter((
-            PhaseResult(
-                items=[],
-                llm_verdict="approved",
-                llm_reason="The reported issues did not survive verification.",
-                llm_summary="The change is assessed as correct.",
-                rejections=tuple(
-                    ReviewFindingRejection(
-                        raw_item_id=str(index),
-                        kind=ReviewFindingRejectionKind.VERIFIER_REFUTED,
-                        message="Refuted by verification.",
-                    )
-                    for index in range(3)
-                ),
+        result_phase = PhaseResult(
+            items=[],
+            llm_verdict="approved",
+            llm_reason="The reported issues did not survive verification.",
+            llm_summary="The change is assessed as correct.",
+            rejections=tuple(
+                ReviewFindingRejection(
+                    raw_item_id=str(index),
+                    kind=ReviewFindingRejectionKind.VERIFIER_REFUTED,
+                    message="Refuted by verification.",
+                )
+                for index in range(3)
             ),
-            PhaseResult(
-                items=[_make_review_finding("src/main.py", "found later")],
-                llm_verdict="changes_requested",
-                llm_reason="A genuine issue was confirmed.",
-                llm_summary="The change needs correction.",
-            ),
-        ))
-        prompts: list[str] = []
+        )
 
-        def phase(command: RunAgentConversationCommand) -> PhaseResult:
-            prompts.append(command.system_prompt)
-            return next(attempts)
-
-        bus.register(RunAgentConversationCommand, phase)
+        bus.register(
+            RunAgentConversationCommand,
+            lambda command: result_phase,
+        )
         bus.register(
             AggregateReviewFindingsCommand,
             lambda command: _code_review(
-                verdict=ReviewVerdict.CHANGES_REQUESTED,
+                verdict=ReviewVerdict.APPROVED,
                 items=list(command.items),
             ),
         )
@@ -72,9 +62,8 @@ class TestFeedbackRefusalGuard:
             review_session="test-session",
         ))
 
-        assert len(result.items) == 1
-        assert result.verdict is ReviewVerdict.CHANGES_REQUESTED
-        assert len(prompts) == 2
+        assert result.items == []
+        assert result.verdict is ReviewVerdict.APPROVED
     def test_partial_loss_reenters_feedback_and_returns_richer_retry(self) -> None:
         plan = ReviewPlan(
             phases=(ReviewPhase(
@@ -100,8 +89,8 @@ class TestFeedbackRefusalGuard:
         )
         second = PhaseResult(
             items=[
-                _make_review_finding("src/main.py", "first"),
-                _make_review_finding("src/main.py", "second"),
+                _make_review_finding("src/main.py", "first", severity="major"),
+                _make_review_finding("src/main.py", "second", severity="major"),
             ],
             llm_verdict="changes_requested",
             llm_reason="Two findings survived verification.",
@@ -180,7 +169,7 @@ class TestFeedbackRefusalGuard:
         assert result.verdict is ReviewVerdict.APPROVED
         assert result.items == []
 
-    def test_inconclusive_refutation_keeps_trying_then_raises_by_default(self) -> None:
+    def test_all_refuted_findings_are_approved_by_default(self) -> None:
         plan = ReviewPlan(
             phases=(ReviewPhase(
                 phase_id="engineer",
@@ -213,11 +202,13 @@ class TestFeedbackRefusalGuard:
             max_tries=2,
         )
 
-        with _pytest.raises(ReviewVerdictError):
-            runner.run(RunMultiPhaseReviewCommand(
-                plan=plan,
-                repo_path=Path("/tmp"),
-                changed_files=["src/main.py"],
-                model="test",
-                review_session="test-session",
-            ))
+        result = runner.run(RunMultiPhaseReviewCommand(
+            plan=plan,
+            repo_path=Path("/tmp"),
+            changed_files=["src/main.py"],
+            model="test",
+            review_session="test-session",
+        ))
+
+        assert result.verdict is ReviewVerdict.APPROVED
+        assert result.items == []

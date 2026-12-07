@@ -45,6 +45,9 @@ from pr_auto_reviewer.domain.value_objects.conversation_message import (
     ConversationMessage,
 )
 from pr_auto_reviewer.domain.value_objects.conversation_prompt import ConversationPrompt
+from pr_auto_reviewer.domain.value_objects.conversation_turn_state_machine import (
+    ConversationTurnStateMachine,
+)
 from pr_auto_reviewer.domain.value_objects.phase_result import PhaseResult
 
 
@@ -73,7 +76,10 @@ class ConversationRunner:
         while state.guardrails.has_turns_remaining():
             should_continue, result = self._turn_processor.process(state, context)
             if result is not None:
-                return result
+                return replace(
+                    result,
+                    conversation_messages=tuple(state.messages),
+                )
             if not should_continue:
                 break
         return self._exhausted_result(state, context)
@@ -103,7 +109,7 @@ class ConversationRunner:
         )
         context = ConversationContext(command, coverage, guardrails)
         file_listing = "\n  - ".join(command.changed_files) or "(none)"
-        messages = [
+        messages = list(command.continuation_messages) or [
             ConversationMessage(role="system", content=command.system_prompt),
             self._prompt_renderer.render(
                 ConversationPrompt.INITIAL_USER,
@@ -116,6 +122,10 @@ class ConversationRunner:
                 },
             ),
         ]
+        if command.continuation_messages:
+            messages.append(
+                ConversationMessage(role="user", content=command.system_prompt)
+            )
         state = ConversationLoopState(
             messages=messages,
             guardrails=context.initial_guardrails,
@@ -130,6 +140,8 @@ class ConversationRunner:
             run_snippet_count=0,
             repeated_tool_call_streak=0,
             read_file_replays={},
+            last_verdict=None,
+            turn_state=ConversationTurnStateMachine.initial(),
         )
         return state, context
 
@@ -144,7 +156,10 @@ class ConversationRunner:
             )
         forced_result = self._verdict_handler.attempt_final(state, context)
         if forced_result is not None:
-            return forced_result
+            return replace(
+                forced_result,
+                conversation_messages=tuple(state.messages),
+            )
         self._recorder.record(context, state, None)
         fd, dump_path = tempfile.mkstemp(
             prefix="pr-review-exhausted-",

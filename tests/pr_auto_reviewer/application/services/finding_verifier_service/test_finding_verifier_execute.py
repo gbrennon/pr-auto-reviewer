@@ -197,7 +197,7 @@ class TestFindingVerifierExecute:
         assert result == []
         mock_chat_port.send.assert_not_called()
 
-    def test_s3_fabricated_snippet_gate_applies_to_minor_items(
+    def test_s3_fabricated_snippet_is_retained_for_llm_verification(
         self, mock_chat_port, mock_tool_factory, tmp_path,
     ) -> None:
         (tmp_path / "src").mkdir()
@@ -207,7 +207,13 @@ class TestFindingVerifierExecute:
             current_code="class Nonexistent:\n    pass",
             suggested_fix="class Fixed:\n    pass",
         )
-        verifier = _verifier(mock_chat_port, mock_tool_factory)
+        verifier = _verifier(mock_chat_port, mock_tool_factory, [
+            json.dumps({"action": "read_file", "args": "src/a.py"}),
+            json.dumps({"results": [{"finding_index": 0, "verified": True}]}),
+        ])
+        mock_tool_factory.return_value.execute.return_value = {
+            "status": "success", "data": {}
+        }
         result = _execute(verifier,
             VerifyFindingsCommand(
                 items=[minor_fabricated], repo_path=tmp_path,
@@ -215,10 +221,9 @@ class TestFindingVerifierExecute:
             )
         )
 
-        assert result == []
-        mock_chat_port.send.assert_not_called()
+        assert result == [minor_fabricated]
 
-    def test_s3_snippet_absent_from_cited_file_is_dropped_before_llm(
+    def test_s3_snippet_absent_from_cited_file_is_retained_for_verification(
         self, mock_chat_port, mock_tool_factory, tmp_path,
     ) -> None:
         (tmp_path / "src").mkdir()
@@ -228,7 +233,13 @@ class TestFindingVerifierExecute:
             current_code="class Nonexistent:\n    pass",
             suggested_fix="class Fixed:\n    pass",
         )
-        verifier = _verifier(mock_chat_port, mock_tool_factory)
+        verifier = _verifier(mock_chat_port, mock_tool_factory, [
+            json.dumps({"action": "read_file", "args": "src/a.py"}),
+            json.dumps({"results": [{"finding_index": 0, "verified": True}]}),
+        ])
+        mock_tool_factory.return_value.execute.return_value = {
+            "status": "success", "data": {}
+        }
         result = _execute(verifier,
             VerifyFindingsCommand(
                 items=[fabricated], repo_path=tmp_path, changed_files=[],
@@ -236,10 +247,9 @@ class TestFindingVerifierExecute:
             )
         )
 
-        assert result == []
-        mock_chat_port.send.assert_not_called()
+        assert result == [fabricated]
 
-    def test_s3_real_anchor_with_fabricated_body_is_dropped(
+    def test_s3_real_anchor_with_fabricated_body_is_retained_for_verification(
         self, mock_chat_port, mock_tool_factory, tmp_path,
     ) -> None:
         (tmp_path / "src").mkdir()
@@ -251,7 +261,13 @@ class TestFindingVerifierExecute:
             current_code="class Real:\n    INVENTED = True\n",
             suggested_fix="class Fixed:\n    pass",
         )
-        verifier = _verifier(mock_chat_port, mock_tool_factory)
+        verifier = _verifier(mock_chat_port, mock_tool_factory, [
+            json.dumps({"action": "read_file", "args": "src/a.py"}),
+            json.dumps({"results": [{"finding_index": 0, "verified": True}]}),
+        ])
+        mock_tool_factory.return_value.execute.return_value = {
+            "status": "success", "data": {}
+        }
         result = _execute(verifier,
             VerifyFindingsCommand(
                 items=[anchored_fabrication], repo_path=tmp_path,
@@ -259,8 +275,7 @@ class TestFindingVerifierExecute:
             )
         )
 
-        assert result == []
-        mock_chat_port.send.assert_not_called()
+        assert result == [anchored_fabrication]
 
     def test_s3_genuine_snippet_passes_through_to_verification(
         self, mock_chat_port, mock_tool_factory, tmp_path,

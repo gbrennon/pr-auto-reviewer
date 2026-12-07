@@ -63,8 +63,9 @@ class ReviewOutcomeAssembler:
                 rejections=self._rejections(data),
                 coverage_gaps=self._coverage_gaps(data),
             )
+            current = self._merge_history(current, context)
             return _PhaseRunOutcome(
-                review=self._merge_history(current, context),
+                review=current,
                 sufficiency=sufficiency,
             )
         aggregate = self._aggregate(data, context)
@@ -136,10 +137,7 @@ class ReviewOutcomeAssembler:
             )
         rejected = self._reported_count(data)
         reason, summary = self._no_item_text(phase, rejected, context, plan)
-        if any(
-            rejection.requires_reexamination
-            for rejection in self._rejections(data)
-        ) or self._coverage_gaps(data):
+        if self._coverage_gaps(data):
             resolved_verdict = ReviewVerdict.CHANGES_REQUESTED
         return CodeReview(
             verdict=resolved_verdict,
@@ -267,7 +265,7 @@ class ReviewOutcomeAssembler:
         self, previous: CodeReview, items: list[ReviewFinding], dropped: int
     ) -> ReviewVerdict:
         if dropped and not items:
-            return ReviewVerdict.CHANGES_REQUESTED
+            return ReviewVerdict.APPROVED
         return previous.verdict
 
     def _suggestions(
