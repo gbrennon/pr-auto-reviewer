@@ -35,7 +35,7 @@ class PhaseAdjudicator:
         if self._dependencies.advisor is None:
             return request.phase_result
         current = request
-        retry_limit = max(2, self._dependencies.max_retries)
+        retry_limit = 2
         for attempt in range(retry_limit):
             directive = self._assess(phase, current)
             if not directive.blocks_output:
