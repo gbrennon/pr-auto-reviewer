@@ -1,7 +1,5 @@
 from pathlib import Path
 
-import pytest
-
 from pr_auto_reviewer.application.services.multi_phase_review_dependencies import (
     MultiPhaseReviewDependencies,
 )
