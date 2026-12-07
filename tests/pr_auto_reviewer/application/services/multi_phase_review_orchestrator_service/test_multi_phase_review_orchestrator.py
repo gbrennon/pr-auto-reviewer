@@ -6,6 +6,12 @@ import pytest
 from pr_auto_reviewer.domain.messages.events.findings_aggregated_event import (
     FindingsAggregatedEvent,
 )
+from pr_auto_reviewer.domain.messages.events.phase_completed_event import (
+    PhaseCompletedEvent,
+)
+from pr_auto_reviewer.infrastructure.event_bus.in_memory_event_bus import (
+    InMemoryEventBus,
+)
 
 from ._helpers import *
 
@@ -80,6 +86,33 @@ class TestMultiPhaseReviewOrchestrator:
 
         assert result.verdict is ReviewVerdict.CHANGES_REQUESTED
         assert [item.description for item in result.items] == ["fix this"]
+
+    def test_phase_completion_uses_event_bus(self) -> None:
+        command_bus = InMemoryCommandBus()
+        command_bus.register(
+            RunAgentConversationCommand,
+            lambda command: _phase_result(
+                verdict="approved",
+                reason="No issues found.",
+                summary="The change is clean.",
+            ),
+        )
+        command_bus.register(
+            PhaseCompletedEvent,
+            lambda event: pytest.fail("phase completion used the command bus"),
+        )
+        self._register_review_handlers(command_bus)
+        event_bus = InMemoryEventBus()
+        events = []
+        event_bus.subscribe(PhaseCompletedEvent, events.append)
+        runner = self._wired_runner(command_bus, event_bus=event_bus)
+
+        runner.run(self._command(self._single_plan()))
+
+        assert len(events) == 1
+        assert events[0].phase_name == "Engineer Review"
+        assert events[0].total_findings == 0
+
     def test_execute_publishes_complete_clean_review(self) -> None:
         bus = InMemoryCommandBus()
         bus.register(
