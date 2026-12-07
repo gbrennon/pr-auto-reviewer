@@ -4,9 +4,6 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from pr_auto_reviewer.domain.exceptions.advisor_blocked_error import (
-    AdvisorBlockedError,
-)
 from pr_auto_reviewer.application.dtos.requests.review_pull_request_request import (
     ReviewPullRequestRequest,
 )
@@ -15,6 +12,9 @@ from pr_auto_reviewer.application.dtos.responses.list_allowed_repositories_respo
 )
 from pr_auto_reviewer.application.dtos.responses.review_pull_request_response import (
     ReviewPullRequestResponse,
+)
+from pr_auto_reviewer.domain.exceptions.advisor_blocked_error import (
+    AdvisorBlockedError,
 )
 from pr_auto_reviewer.domain.value_objects.commit_sha import CommitSha
 from pr_auto_reviewer.domain.value_objects.pull_request_id import PullRequestId
