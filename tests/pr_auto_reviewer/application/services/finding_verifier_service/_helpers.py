@@ -16,12 +16,18 @@ from pr_auto_reviewer.application.services.verification_audit_transcript_runner 
 from pr_auto_reviewer.application.services.verification_conversation import (
     VerificationConversation,
 )
+from pr_auto_reviewer.application.services.verification_conversation_request import (
+    VerificationConversationRequest,
+)
 from pr_auto_reviewer.application.services.verification_response_parser import (
     VerificationResponseParser,
 )
 from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.messages.commands.verify_findings_command import (
     VerifyFindingsCommand,
+)
+from pr_auto_reviewer.domain.value_objects.guardrail_scaling_config import (
+    GuardrailScalingConfig,
 )
 from pr_auto_reviewer.domain.value_objects.issue_category import IssueCategory
 from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
@@ -57,7 +63,11 @@ def _item(
 
 
 def _dependencies(
-    mock_chat_port, mock_tool_factory, responses: list[str] | None = None,
+    mock_chat_port,
+    mock_tool_factory,
+    responses: list[str] | None = None,
+    guardrail_scaling: GuardrailScalingConfig | None = None,
+    max_turns: int = 5,
 ) -> FindingVerifierDependencies:
     if responses is not None:
         mock_chat_port.send.side_effect = responses
@@ -67,6 +77,8 @@ def _dependencies(
         tool_factory=mock_tool_factory,
         prompt_renderer=FakeContextPromptRenderer(),
         logger=FakeLogger(),
+        max_turns=max_turns,
+        guardrail_scaling=guardrail_scaling or GuardrailScalingConfig(),
     )
 
 
@@ -93,4 +105,4 @@ def _execute(verifier, command):
     return VerifyFindingsCommandAdapter(verifier).execute(command)
 
 
-__all__ = ['FakeContextPromptRenderer', 'FakeConversationPromptRenderer', 'FakeLogger', 'FindingSourceContext', 'FindingVerifierDependencies', 'FindingVerifierService', 'IssueCategory', 'ItemSeverity', 'Path', 'ReviewFinding', 'VerificationAuditTranscriptRunner', 'VerificationConversation', 'VerificationResponseParser', 'VerifyFindingsCommand', '_dependencies', '_execute', '_item', '_transcript_runner', '_verifier', 'json']
+__all__ = ['FakeContextPromptRenderer', 'FakeConversationPromptRenderer', 'FakeLogger', 'FindingSourceContext', 'FindingVerifierDependencies', 'FindingVerifierService', 'GuardrailScalingConfig', 'IssueCategory', 'ItemSeverity', 'Path', 'ReviewFinding', 'VerificationAuditTranscriptRunner', 'VerificationConversation', 'VerificationConversationRequest', 'VerificationResponseParser', 'VerifyFindingsCommand', '_dependencies', '_execute', '_item', '_transcript_runner', '_verifier', 'json']
