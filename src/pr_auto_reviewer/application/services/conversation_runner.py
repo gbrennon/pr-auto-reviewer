@@ -186,11 +186,8 @@ class ConversationRunner:
     ) -> ConversationGuardrails:
         """Return configured guardrails scaled to the readable file set."""
         base = self._dependencies.build_guardrails()
-        required = len(readable_files)
-        return replace(
+        return self._dependencies.guardrail_scaling.apply(
             base,
-            min_turns=max(base.min_turns, required + 6),
-            max_turns=max(base.max_turns, required * 2 + 12),
-            max_tool_calls=max(base.max_tool_calls, required + 8),
+            readable_file_count=len(readable_files),
         )
 
