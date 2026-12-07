@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +13,9 @@ from pr_auto_reviewer.application.ports.outbound.conversation_prompt_renderer_po
     ConversationPromptRendererPort,
 )
 from pr_auto_reviewer.domain.ports.logger_port import LoggerPort
+from pr_auto_reviewer.domain.value_objects.guardrail_scaling_config import (
+    GuardrailScalingConfig,
+)
 
 _VERIFY_MAX_TURNS = 5
 
@@ -28,3 +31,6 @@ class FindingVerifierDependencies:
     logger: LoggerPort
     command_bus: CommandBusPort | None = None
     max_turns: int = _VERIFY_MAX_TURNS
+    guardrail_scaling: GuardrailScalingConfig = field(
+        default_factory=GuardrailScalingConfig,
+    )
