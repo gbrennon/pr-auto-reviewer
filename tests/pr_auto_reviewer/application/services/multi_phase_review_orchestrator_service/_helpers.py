@@ -167,12 +167,12 @@ def _phase_result(
     )
 
 
-def _make_review_finding(file_path, description) -> ReviewFinding:
+def _make_review_finding(file_path, description, severity="minor") -> ReviewFinding:
     """Create a review item."""
     return ReviewFinding(
         file_path=file_path,
         description=description,
-        severity="minor",
+        severity=severity,
         category="style",
     )
 

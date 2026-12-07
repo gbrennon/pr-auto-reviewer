@@ -62,6 +62,61 @@ class TestConversationLoopGuardrails:
         )
         assert demand_seen
 
+    def test_changes_requested_verdict_is_conclusive_with_partial_coverage(
+        self, mock_chat_port, mock_command_bus, tmp_path,
+    ) -> None:
+        first_file = tmp_path / "first.py"
+        second_file = tmp_path / "second.py"
+        first_file.write_text("first = True\n")
+        second_file.write_text("second = True\n")
+        command = RunAgentConversationCommand(
+            system_prompt="Review the changes.",
+            repo_path=tmp_path,
+            changed_files=["first.py", "second.py"],
+            tool_execution=MagicMock(),
+            phase_name="phase",
+            review_session="test-session",
+            model="test-model",
+        )
+        first_tool = ToolCall(
+            tool_name="read_file", arguments={"file": "first.py"}
+        )
+        changes_requested = TurnParseResult(
+            kind=TurnKind.VERDICT,
+            raw_items=[{"file": "first.py", "description": "Found a defect"}],
+            metadata={
+                "verdict": "changes_requested",
+                "reason": "The inspected file has a defect.",
+                "summary": "One issue is confirmed.",
+                "suggestions": [],
+                "praise": [],
+            },
+        )
+        mock_chat_port.send.side_effect = [
+            "first tool", "verdict", *("metadata" for _ in range(20)),
+        ]
+        mock_command_bus.dispatch.side_effect = [
+            TurnParseResult(kind=TurnKind.TOOL_CALL, tool_call=first_tool),
+            None,
+            changes_requested,
+            None,
+            *(TurnParseResult(kind=TurnKind.UNPARSEABLE) for _ in range(20)),
+        ]
+        command.tool_execution.execute_tool.return_value = ToolResult(
+            status="ok", data={"path": "first.py"}
+        )
+
+        result = _agent_service(
+            chat_port=mock_chat_port,
+            command_bus=mock_command_bus,
+            max_turns=2,
+            prompt_renderer=FakeContextPromptRenderer(),
+        ).run(command)
+
+        assert result.llm_verdict == "changes_requested"
+        assert result.read_file_paths == ("first.py",)
+        assert result.unread_changed_files == ("second.py",)
+
     def test_verdict_waits_for_every_readable_changed_file(
         self, mock_chat_port, mock_command_bus, tmp_path,
     ) -> None:
@@ -209,6 +264,16 @@ class TestConversationLoopGuardrails:
 
         assert result.llm_verdict == "approved"
         assert mock_chat_port.send.call_count == 3
+        follow_up_messages = mock_chat_port.send.call_args_list[1].args[0]
+        tool_messages = [
+            message for message in follow_up_messages
+            if message.tool_call is not None or message.tool_result is not None
+        ]
+        assert [message.role for message in tool_messages] == ["assistant", "user"]
+        assert tool_messages[0].tool_call is not None
+        assert tool_messages[1].tool_result == ToolResult(
+            status="success", data={"ok": True}
+        )
         sent_messages = [
             message
             for call in mock_chat_port.send.call_args_list

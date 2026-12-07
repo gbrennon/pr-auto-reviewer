@@ -22,6 +22,9 @@ from pr_auto_reviewer.domain.value_objects.conversation_guardrails import (
 from pr_auto_reviewer.domain.value_objects.conversation_message import (
     ConversationMessage,
 )
+from pr_auto_reviewer.domain.value_objects.conversation_turn_state import (
+    ConversationTurnState,
+)
 from pr_auto_reviewer.domain.value_objects.tool_call import ToolCall
 
 _MAX_COVERAGE_FILES = 15
@@ -83,8 +86,29 @@ class CoverageTracker:
             else max(0, state.guardrails.max_tool_calls - state.guardrails.tool_calls)
         )
         for path in missing[:available]:
-            result = context.command.tool_execution.execute_tool(
-                ToolCall(tool_name="read_file", arguments={"file": path})
+            if state.turn_state.current in {
+                ConversationTurnState.RESULT_DELIVERED,
+                ConversationTurnState.REPROMPTING,
+            }:
+                state.turn_state = state.turn_state.transition(
+                    ConversationTurnState.AWAITING_MODEL_TURN
+                )
+            state.turn_state = state.turn_state.transition(
+                ConversationTurnState.TOOL_REQUESTED
+            )
+            tool_call = ToolCall(
+                tool_name="read_file",
+                arguments={"file": path},
+            )
+            call_key = (
+                tool_call.tool_name,
+                json.dumps(tool_call.arguments, sort_keys=True),
+            )
+            state.seen_tool_calls.add(call_key)
+            result = context.command.tool_execution.execute_tool(tool_call)
+            state.read_file_results[call_key] = result
+            state.turn_state = state.turn_state.transition(
+                ConversationTurnState.TOOL_EXECUTED
             )
             state.guardrails = state.guardrails.record_tool_call()
             state.coverage = self.record_read(
@@ -93,16 +117,29 @@ class CoverageTracker:
                 context.repo_path,
                 context.coverage.readable_changed_files,
             )
-            state.messages.append(
-                ConversationMessage(
-                    role="user",
-                    content=json.dumps({
-                        "status": result.status,
-                        "data": result.data,
-                        "error": result.error,
-                    }),
-                    tool_result=result,
-                )
+            state.messages.extend(
+                [
+                    ConversationMessage(
+                        role="assistant",
+                        content=json.dumps({
+                            "action": tool_call.tool_name,
+                            "args": tool_call.arguments,
+                        }),
+                        tool_call=tool_call,
+                    ),
+                    ConversationMessage(
+                        role="user",
+                        content=json.dumps({
+                            "status": result.status,
+                            "data": result.data,
+                            "error": result.error,
+                        }),
+                        tool_result=result,
+                    ),
+                ]
+            )
+            state.turn_state = state.turn_state.transition(
+                ConversationTurnState.RESULT_DELIVERED
             )
         return state.coverage
 

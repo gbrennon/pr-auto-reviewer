@@ -19,6 +19,7 @@ from pr_auto_reviewer.application.ports.outbound.command_bus_port import (
 from pr_auto_reviewer.application.services.pr_identifier_service import (
     PRIdentifierService,
 )
+from pr_auto_reviewer.application.services.snippet_matcher import SnippetMatcher
 from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.messages.commands.audit_remediation_command import (
     AuditRemediationCommand,
@@ -58,6 +59,7 @@ class RemediationAuditService(AuditRemediationPort):
         self._transcript_runner = transcript_runner
         self._audit_prompt = audit_prompt
         self._command_bus = command_bus
+        self._snippet_matcher = SnippetMatcher()
 
     def execute(self, command: AuditRemediationCommand) -> ReviewAuditResult:
         """Audit all historical records and return their lifecycle projection."""
@@ -333,7 +335,9 @@ class RemediationAuditService(AuditRemediationPort):
         current_file = self._read_evidence_file(repo_path, item.file_path)
         if current_file is None:
             return False
-        return self._contains_evidence(current_file, item.current_code)
+        return self._snippet_matcher.matches(
+            item.current_code, repo_path / item.file_path
+        )
 
     def _read_evidence_file(
         self, repo_path: Path, file_path: str,

@@ -37,7 +37,7 @@ class TestForgejoCiWorkflow:
         assert "uv sync --locked" in commands
         assert "uv sync --locked --python 3.14.7" in commands
         assert "uv run pytest tests/ -x -q" in commands
-        assert "uv run ruff check src/ tests/" in commands
+        assert "uv run --locked ruff check src/ tests/" in commands
         assert "uv run --with semgrep==1.188.0 semgrep" in commands
         assert "mypy" not in commands
         assert "pyright" not in commands

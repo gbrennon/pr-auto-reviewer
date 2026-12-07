@@ -128,6 +128,8 @@ class TestReviewFlowVCR:
             }
             for role in ("manager", "reviewer")
         ]))
+        monkeypatch.setenv("PLATFORM_MODE", scenario["platform"])
+        monkeypatch.setenv("GITHUB_API_URL", "https://api.github.com")
         monkeypatch.setenv("LLM_HOST", "http://localhost:11434")
         monkeypatch.setenv("LLM_MODEL", "code-review:latest")
         monkeypatch.setenv("REVIEW_OUTPUT", scenario["review_output"])
@@ -157,10 +159,6 @@ class TestReviewFlowVCR:
             "--force",
         ]
         exit_code = components.cli_runner.run(review_argv)
-        if scenario["expected_items"] == 0:
-            assert exit_code == 1
-            assert notifier.successes == []
-            return
         assert exit_code == 0
         assert notifier.errors == []
         assert len(notifier.successes) == 1
@@ -219,10 +217,6 @@ class TestReviewFlowVCR:
         )
 
         daemon.start()
-        if scenario.get("expected_items", 0) == 0:
-            assert notifier.successes == []
-            return
-
         assert notifier.errors == []
         assert len(notifier.successes) == 1
         notification_context, notification_detail = notifier.successes[0]
