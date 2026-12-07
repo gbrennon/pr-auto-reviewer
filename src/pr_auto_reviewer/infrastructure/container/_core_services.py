@@ -167,9 +167,6 @@ from pr_auto_reviewer.infrastructure.config.advisor_granularity import (
 from pr_auto_reviewer.infrastructure.config.app_paths import (
     AppPaths,
 )
-from pr_auto_reviewer.infrastructure.event_bus.in_memory_event_bus import (
-    InMemoryEventBus,
-)
 from pr_auto_reviewer.infrastructure.container.chat_client_factory import (
     ChatClientFactory,
 )
@@ -185,6 +182,9 @@ from pr_auto_reviewer.infrastructure.conversation_logger import (
 from pr_auto_reviewer.infrastructure.dto_mappers import (
     RunAgentConversationDtoMapper,
     RunMultiPhaseReviewDtoMapper,
+)
+from pr_auto_reviewer.infrastructure.event_bus.in_memory_event_bus import (
+    InMemoryEventBus,
 )
 from pr_auto_reviewer.infrastructure.event_logger_adapter import (
     EventLoggerAdapter,
