@@ -45,11 +45,22 @@ class TestReviewFindingSufficiency:
         assert result.accepted_count == 0
         assert result.invalid_count == 1
         assert result.refuted_count == 0
-        assert result.coverage_gap_count == 2
-        assert not result.is_complete
-        assert result.requires_feedback
+        assert result.coverage_gap_count == 0
+        assert result.is_complete
+        assert not result.requires_feedback
 
-    def test_refuted_candidates_require_feedback(self) -> None:
+    def test_all_refuted_candidates_do_not_require_feedback(self) -> None:
+        result = ReviewFindingSufficiency(
+            accepted_count=0,
+            invalid_count=0,
+            refuted_count=1,
+            coverage_gap_count=0,
+        )
+
+        assert result.is_clean_refutation
+        assert not result.requires_feedback
+
+    def test_clean_refutation_policy_does_not_require_feedback(self) -> None:
         rejection = ReviewFindingRejection(
             raw_item_id="candidate-1",
             kind=ReviewFindingRejectionKind.VERIFIER_REFUTED,
@@ -63,12 +74,12 @@ class TestReviewFindingSufficiency:
 
         assert result.refuted_count == 1
         assert result.is_clean_refutation
-        assert result.requires_feedback
+        assert not result.requires_feedback
 
     def test_coverage_gaps_require_feedback(self) -> None:
         result = ReviewFindingSufficiencyPolicy.assess(_review([]), (), ("src/a.py",))
 
-        assert result.coverage_gap_count == 3
+        assert result.coverage_gap_count == 1
         assert result.requires_feedback
         assert not result.is_complete
 
