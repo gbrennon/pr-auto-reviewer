@@ -50,7 +50,7 @@ class LogScreen(NavigationScreen):
             mode=self._navigation_mode,
         )
         yield NavigationButton("Back", id="back", mode=self._navigation_mode)
-        yield Static("No logs loaded", id="logs")
+        yield Static("No logs loaded", id="logs", markup=False)
         yield Static("", id="error")
 
     def on_mount(self) -> None:
