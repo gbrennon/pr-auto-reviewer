@@ -41,7 +41,7 @@ class TestReviewFindingSufficiencyPolicy:
         assert sufficiency.refuted_count == 0
         assert sufficiency.requires_feedback is False
 
-    def test_approved_review_requires_nonblocking_finding_and_suggestion(self) -> None:
+    def test_approved_review_without_findings_is_complete(self) -> None:
         review = CodeReview(
             verdict=ReviewVerdict.APPROVED,
             reason="Clean.",
@@ -56,8 +56,8 @@ class TestReviewFindingSufficiencyPolicy:
             coverage_gaps=(),
         )
 
-        assert sufficiency.coverage_gap_count == 2
-        assert sufficiency.requires_feedback is True
+        assert sufficiency.coverage_gap_count == 0
+        assert sufficiency.requires_feedback is False
 
     def test_approved_review_with_required_evidence_is_complete(self) -> None:
         item = ReviewFinding(
