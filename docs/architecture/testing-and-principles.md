@@ -40,7 +40,6 @@ tests/
 - **Presentation Layer**: CLI, daemon, DI wiring (CompositionRoot)
 - **Dependency Rule**: Inner layers never import from outer layers
 - **Ports as Protocols**: All outbound ports are `Protocol` classes (interfaces)
-- **CQRS**: Commands (writes) and queries (reads) are separate
-- **Events**: Domain events published via in-memory command bus
+- **Events**: Domain events are published via the in-memory event bus; commands use the command bus
 - **Frozen Value Objects**: All domain value objects are immutable (`frozen=True`)
 - **DI Container**: Centralized wiring in `CompositionRoot` / `Container`

@@ -42,6 +42,20 @@ async def test_log_screen_uses_injected_theme_and_keyboard_back() -> None:
         assert len(pilot.app.screen_stack) == 1
         assert pilot.app.query_one("#root", Static)
 
+@pytest.mark.asyncio
+async def test_log_screen_renders_raw_markup_like_log_text() -> None:
+    raw_log = (
+        '[{"role": "user", '
+        '"content": "ConversationMessage(role=\\"user\\")"}]'
+    )
+    screen = LogScreen(lambda: raw_log)
+
+    async with LogApp(lambda: raw_log, screen).run_test():
+        rendered = str(screen.query_one("#logs").render())
+
+    assert raw_log in rendered
+
+
 
 @pytest.mark.asyncio
 async def test_log_screen_renders_provider_errors() -> None:
