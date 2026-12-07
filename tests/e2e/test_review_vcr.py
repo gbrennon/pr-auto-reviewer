@@ -128,6 +128,8 @@ class TestReviewFlowVCR:
             }
             for role in ("manager", "reviewer")
         ]))
+        monkeypatch.setenv("PLATFORM_MODE", scenario["platform"])
+        monkeypatch.setenv("GITHUB_API_URL", "https://api.github.com")
         monkeypatch.setenv("LLM_HOST", "http://localhost:11434")
         monkeypatch.setenv("LLM_MODEL", "code-review:latest")
         monkeypatch.setenv("REVIEW_OUTPUT", scenario["review_output"])
