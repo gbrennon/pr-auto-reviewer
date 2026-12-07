@@ -1,6 +1,5 @@
 from pathlib import Path, PosixPath
 
-from pr_auto_reviewer.domain.exceptions.review_verdict_error import ReviewVerdictError
 from pr_auto_reviewer.domain.messages.commands.audit_remediation_command import (
     AuditRemediationCommand,
 )
@@ -96,7 +95,7 @@ class TestReviewPullRequestServiceTokenVerifier:
         mock_pr_repository.save.assert_called_once()
         assert mock_pr_repository.save.call_args.args[0].head_sha == cmd.head_sha
 
-    def test_single_turn_empty_review_is_rejected(
+    def test_single_turn_clean_approved_review_is_published(
         self, request,
     ):
         mock_pr_repository = request.getfixturevalue("mock_pr_repository")
@@ -109,19 +108,19 @@ class TestReviewPullRequestServiceTokenVerifier:
         mock_changeset_fetcher.fetch.return_value = _diff_fixture(cmd.pr_id, cmd.head_sha)
         mock_llm_review.review_prompt.return_value = _review()
 
-        with pytest.raises(ReviewVerdictError, match="without findings"):
-            ReviewPullRequestService(ReviewPullRequestDependencies(
-                mock_pr_repository,
-                mock_changeset_fetcher,
-                mock_review_context_factory,
-                mock_llm_review,
-                mock_review_publisher,
-                command_bus=None,
-                logger=FakeLogger(),
-            )).execute(_request(cmd))
+        result = ReviewPullRequestService(ReviewPullRequestDependencies(
+            mock_pr_repository,
+            mock_changeset_fetcher,
+            mock_review_context_factory,
+            mock_llm_review,
+            mock_review_publisher,
+            command_bus=None,
+            logger=FakeLogger(),
+        )).execute(_request(cmd))
 
-        mock_pr_repository.save.assert_not_called()
-        mock_review_publisher.publish.assert_not_called()
+        assert result.reviewed is True
+        mock_pr_repository.save.assert_called_once()
+        mock_review_publisher.publish.assert_called_once()
 
 
 

@@ -1,3 +1,6 @@
+from pr_auto_reviewer.domain.exceptions.advisor_blocked_error import (
+    AdvisorBlockedError,
+)
 from pr_auto_reviewer.infrastructure.command_bus.parse_review_turn_command_adapter import (
     ParseReviewTurnCommandAdapter,
 )
@@ -126,6 +129,6 @@ class TestTurnObserverWiring:
             prompt_renderer=FakeContextPromptRenderer(),
         )
 
-        with _pytest.raises(LlmUnavailableError, match="Advisor blocked"):
+        with _pytest.raises(AdvisorBlockedError, match="Advisor blocked"):
             service.run(_command(_StubToolExecution()))
 

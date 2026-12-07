@@ -129,6 +129,12 @@ class ReviewAttemptRunner:
             )
             if completed is not None:
                 return completed
+        if best.has_items:
+            self._dependencies.logger.warning(
+                "Feedback attempts exhausted; publishing the best source-grounded "
+                "review with its existing findings"
+            )
+            return best.review
         raise ReviewVerdictError(
             "Review remained inconclusive after "
             f"{self._dependencies.max_tries} attempts; no genuine verdict is available."
@@ -143,6 +149,8 @@ class ReviewAttemptRunner:
     ) -> tuple[_PhaseRunOutcome, CodeReview | None]:
         if outcome is None:
             return best, None
+        if not outcome.has_items and not outcome.requires_feedback:
+            return outcome, outcome.review
         if not outcome.has_items:
             return best, None
         if not outcome.requires_feedback:
@@ -181,7 +189,13 @@ class ReviewAttemptRunner:
         explanation = outcome.review.summary or outcome.review.reason
         escalation = (
             "Re-examine the source evidence for every reported candidate. "
-            "Do not target a number of findings or invent an issue."
+            "An APPROVED review must include at least one published, "
+            "non-blocking finding and at least one concrete architecture "
+            "suggestion grounded in the changed code. A "
+            "CHANGES_REQUESTED review must include at least one published "
+            "blocking finding. Suggestions are improvement opportunities, "
+            "not defects. Do not target a number of findings or invent an "
+            "issue."
         )
         renderer = self._dependencies.prompt_renderer
         if renderer is not None:

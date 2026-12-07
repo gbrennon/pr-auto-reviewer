@@ -23,6 +23,7 @@ class TestMultiPhaseReviewOrchestrator:
         )
 
     def _single_plan(self, **kwargs):
+        suggestions_phase_id = kwargs.pop("suggestions_phase_id", None)
         return ReviewPlan(
             phases=(ReviewPhase(
                 phase_id="engineer",
@@ -31,6 +32,7 @@ class TestMultiPhaseReviewOrchestrator:
                 **kwargs,
             ),),
             methodology="test",
+            suggestions_phase_id=suggestions_phase_id,
         )
 
     def _wired_runner(self, bus, **kwargs):
@@ -45,6 +47,16 @@ class TestMultiPhaseReviewOrchestrator:
                 verdict=ReviewVerdict.coerce(command.phase_result.llm_verdict)
                 or ReviewVerdict.APPROVED,
                 items=list(command.items),
+                suggestions=[
+                    _make_review_finding(
+                        entry.get("file", ""), entry.get("description", "")
+                    )
+                    for entry in (
+                        command.suggestions_phase_result.llm_suggestions
+                        if command.suggestions_phase_result is not None
+                        else []
+                    )
+                ],
             )
 
         bus.register(AggregateReviewFindingsCommand, aggregate)
@@ -96,7 +108,7 @@ class TestMultiPhaseReviewOrchestrator:
         )
         runner = self._wired_runner(bus)
 
-        with _pytest.raises(ReviewVerdictError, match="publishable"):
+        with _pytest.raises(ReviewVerdictError, match="inconclusive"):
             runner.run(self._command(self._single_plan()))
 
 
@@ -132,7 +144,7 @@ class TestMultiPhaseReviewOrchestrator:
                 verdict="changes_requested",
                 reason="One finding survived verification.",
                 summary="Partial result.",
-                items=[_make_review_finding("src/main.py", "first")],
+                items=[_make_review_finding("src/main.py", "first", severity="major")],
                 rejected_count=2,
             ),
             _phase_result(
@@ -140,8 +152,8 @@ class TestMultiPhaseReviewOrchestrator:
                 reason="Two findings survived verification.",
                 summary="Richer result.",
                 items=[
-                    _make_review_finding("src/main.py", "first"),
-                    _make_review_finding("src/main.py", "second"),
+                    _make_review_finding("src/main.py", "first", severity="major"),
+                    _make_review_finding("src/main.py", "second", severity="major"),
                 ],
             ),
         ))
@@ -161,7 +173,7 @@ class TestMultiPhaseReviewOrchestrator:
         assert "refuted" in prompts[1]
         assert "accepted" in prompts[1]
 
-    def test_all_refuted_candidates_exhaust_feedback_without_publishing(self) -> None:
+    def test_all_refuted_candidates_produce_clean_approved_review(self) -> None:
         bus = InMemoryCommandBus()
         bus.register(
             RunAgentConversationCommand,
@@ -174,24 +186,37 @@ class TestMultiPhaseReviewOrchestrator:
         )
         runner = self._wired_runner(bus, max_tries=2)
 
-        with _pytest.raises(ReviewVerdictError):
-            runner.run(self._command(self._single_plan()))
+        result = runner.run(self._command(self._single_plan()))
 
-    def test_all_verified_findings_are_not_published(self) -> None:
+        assert result.verdict is ReviewVerdict.APPROVED
+        assert result.items == []
+
+    def test_all_verified_findings_produce_clean_approved_review(self) -> None:
         finding = _make_review_finding("src/main.py", "refuted")
         bus = InMemoryCommandBus()
         bus.register(
             RunAgentConversationCommand,
-            lambda command: _phase_result(items=[finding]),
+            lambda command: _phase_result(
+                items=[finding],
+                suggestions=[
+                    {
+                        "file": "src/main.py",
+                        "description": "Keep the review boundary explicit.",
+                    }
+                ],
+            ),
         )
         self._register_review_handlers(bus)
         bus.register(VerifyFindingsCommand, lambda command: [])
         events: list[FindingsAggregatedEvent] = []
         bus.register(FindingsAggregatedEvent, events.append)
         runner = self._wired_runner(bus)
-        with pytest.raises(ReviewVerdictError):
-            runner.run(self._command(self._single_plan()))
+        result = runner.run(
+            self._command(self._single_plan(suggestions_phase_id="engineer"))
+        )
 
+        assert result.verdict is ReviewVerdict.APPROVED
+        assert result.items == []
         assert events == []
 
     def test_feedback_reaches_every_phase(self) -> None:
@@ -217,16 +242,33 @@ class TestMultiPhaseReviewOrchestrator:
         def phase(command):
             nonlocal first
             prompts.append(command.system_prompt)
+            is_architecture = command.phase_name == "Architecture Review"
             result = _phase_result(
-                verdict="approved",
-                reason="No issues found.",
-                summary="The change is safe.",
+                verdict=(
+                    "changes_requested"
+                    if is_architecture
+                    else "approved"
+                ),
+                reason=(
+                    "A finding was reported."
+                    if is_architecture
+                    else "No issues found."
+                ),
+                summary=(
+                    "The change needs correction."
+                    if is_architecture
+                    else "The change is safe."
+                ),
                 items=(
                     []
-                    if first
-                    else [_make_review_finding("src/main.py", "Recovered finding")]
+                    if not is_architecture
+                    else [_make_review_finding(
+                        "src/main.py",
+                        "Initial finding" if first else "Recovered finding",
+                        severity="major",
+                    )]
                 ),
-                rejected_count=1 if first else 0,
+                rejected_count=1 if is_architecture and first else 0,
             )
             if command.phase_name == "Architecture Review":
                 first = False
@@ -242,7 +284,7 @@ class TestMultiPhaseReviewOrchestrator:
         assert any("reported" in prompt for prompt in prompts)
         feedback_prompts = [prompt for prompt in prompts if "reported" in prompt]
         assert len(feedback_prompts) == 2
-        assert all("rejected" in prompt and "accepted" in prompt for prompt in feedback_prompts)
+        assert all("reported" in prompt for prompt in feedback_prompts)
 
     def test_only_first_phase_receives_changed_file_coverage(self) -> None:
         plan = ReviewPlan(
@@ -317,7 +359,15 @@ class TestMultiPhaseReviewOrchestrator:
         bus = InMemoryCommandBus()
         bus.register(
             RunAgentConversationCommand,
-            lambda command: _phase_result(items=[item]),
+            lambda command: _phase_result(
+                items=[item],
+                suggestions=[
+                    {
+                        "file": "src/main.py",
+                        "description": "Keep review responsibilities separated.",
+                    }
+                ],
+            ),
         )
         self._register_review_handlers(bus)
         runner = self._wired_runner(bus, max_conversations=1)
@@ -393,7 +443,7 @@ class TestMultiPhaseReviewOrchestrator:
         )
         runner = self._wired_runner(bus)
 
-        with pytest.raises(ReviewVerdictError, match="findings"):
+        with pytest.raises(ReviewVerdictError, match="inconclusive"):
             runner.run(self._command(self._single_plan()))
 
     def test_zero_item_metadata_paths_are_published(self, tmp_path: Path) -> None:

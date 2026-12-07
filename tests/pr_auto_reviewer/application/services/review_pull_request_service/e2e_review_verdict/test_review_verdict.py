@@ -1,4 +1,3 @@
-from pr_auto_reviewer.domain.exceptions.review_verdict_error import ReviewVerdictError
 from tests.fakes.fake_logger import FakeLogger
 
 from ._helpers import *
@@ -33,7 +32,7 @@ class TestReviewVerdict:
     def test_shell_with_shebang_is_approved(
         self, pr_id: PullRequestId, head_sha: CommitSha,
     ) -> None:
-        """A review with no findings is rejected before publication."""
+        """A clean approved review is published."""
         diff = PullRequestDiff(
             pr_id=pr_id,
             head_sha=head_sha,
@@ -57,12 +56,12 @@ class TestReviewVerdict:
             review_publisher=publisher,
             logger=FakeLogger(),
         ))
-        with pytest.raises(ReviewVerdictError, match="without findings"):
-            service.execute(
-                _request(pr_id=pr_id, head_sha=head_sha, title="Add deploy script")
-            )
+        result = service.execute(
+            _request(pr_id=pr_id, head_sha=head_sha, title="Add deploy script")
+        )
 
-        assert publisher.publish_calls == []
+        assert result.reviewed is True
+        assert len(publisher.publish_calls) == 1
     def test_shell_missing_shebang_real_model(
         self, pr_id: PullRequestId, head_sha: CommitSha,
     ) -> None:

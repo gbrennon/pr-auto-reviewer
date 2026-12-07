@@ -501,13 +501,13 @@ class TestPollingDaemonRuntimeStatus:
         )
 
     def test_exception_text_uses_type_names_and_stops_cycles(self) -> None:
-        outer = ReviewVerdictError()
+        outer = ReviewVerdictError("inconclusive")
         inner = RuntimeError()
         outer.__cause__ = inner
         inner.__cause__ = outer
 
         assert PollingDaemon._exception_message(outer) == (
-            "ReviewVerdictError; caused by RuntimeError"
+            "ReviewVerdictError: inconclusive; caused by RuntimeError"
         )
 
     def test_logs_platform_qualified_identity_for_unqualified_pr(

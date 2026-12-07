@@ -18,6 +18,7 @@ from pr_auto_reviewer.domain.value_objects.pull_request_diff import PullRequestD
 from pr_auto_reviewer.domain.value_objects.review_execution_result import (
     ReviewExecutionResult,
 )
+from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
 
 from ...domain.services.blocking_review_policy import BlockingReviewPolicy
 from ...domain.services.review_history_policy import ReviewHistoryPolicy
@@ -69,15 +70,21 @@ class ReviewExecution:
             pr, review = state.apply(
                 prepared.pull_request, review, prepared.audit_result, command
             )
-            if not review.items:
+            if not review.items and review.verdict is not ReviewVerdict.APPROVED:
                 raise ReviewVerdictError(
                     "Review completed without findings; no publishable review exists."
                 )
         except ReviewBudgetExhaustedError as exc:
             raise ReviewVerdictError(
-                "Review budget exhausted without a publishable verdict."
+                "Review budget exhausted without a publishable verdict.",
+                duration_seconds=time.perf_counter() - prepared.started_at,
             ) from exc
-        except ReviewVerdictError:
+        except ReviewVerdictError as exc:
+            if exc.duration_seconds is None:
+                raise ReviewVerdictError(
+                    str(exc),
+                    duration_seconds=time.perf_counter() - prepared.started_at,
+                ) from exc
             raise
         pr = self._publication.publish_and_record(command, review, diff, pr)
         self._dependencies.pr_repository.save(pr)

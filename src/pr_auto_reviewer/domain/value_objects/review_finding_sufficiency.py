@@ -41,4 +41,6 @@ class ReviewFindingSufficiency:
     @property
     def requires_feedback(self) -> bool:
         """Return whether evidence requires bounded re-examination."""
-        return self.refuted_count > 0 or self.coverage_gap_count > 0
+        return self.coverage_gap_count > 0 or (
+            self.refuted_count > 0 and self.accepted_count > 0
+        )

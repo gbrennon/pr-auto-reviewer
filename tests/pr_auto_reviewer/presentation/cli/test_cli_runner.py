@@ -13,6 +13,9 @@ from pr_auto_reviewer.application.dtos.responses.list_allowed_repositories_respo
 from pr_auto_reviewer.application.dtos.responses.review_pull_request_response import (
     ReviewPullRequestResponse,
 )
+from pr_auto_reviewer.domain.exceptions.advisor_blocked_error import (
+    AdvisorBlockedError,
+)
 from pr_auto_reviewer.domain.value_objects.commit_sha import CommitSha
 from pr_auto_reviewer.domain.value_objects.pull_request_id import PullRequestId
 from pr_auto_reviewer.presentation.cli.cli_runner import CliRunner
@@ -366,6 +369,38 @@ class TestCliRunner:
         result = runner._run_review(["--repo", "owner/repo", "--pr", "1"])
 
         assert result == 1
+
+    def test_run_review_reports_advisor_block_without_llm_message(
+        self,
+        mock_review_service: MagicMock,
+        mock_process_commands_service: MagicMock,
+        mock_review_reader: MagicMock,
+        mock_review_finding_parser: MagicMock,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        open_pr = OpenPullRequest(
+            pr_id=PullRequestId(repository="owner/repo", number=1),
+            head_sha=CommitSha("abc123"),
+            title="Fix bug",
+            is_draft=False,
+        )
+        mock_review_service.execute.side_effect = AdvisorBlockedError(
+            "Advisor blocked phase Engineer after 2 grades"
+        )
+        runner = CliRunner(
+            review_service=mock_review_service,
+            process_commands_service=mock_process_commands_service,
+            review_reader=mock_review_reader,
+            pr_lister=MockPrLister([open_pr]),
+            review_finding_parser=mock_review_finding_parser,
+        )
+
+        result = runner._run_review(["--repo", "owner/repo", "--pr", "1"])
+
+        assert result == 1
+        output = capsys.readouterr().out
+        assert "advisor blocked the review phase" in output
+        assert "LLM host unreachable" not in output
 
     def test_run_process_commands_pr_not_found(
         self,

@@ -985,6 +985,38 @@ class TestPollingDaemon:
         ]
         assert handled_numbers == [1, 2]
 
+    def test_notifies_inconclusive_review_with_duration(
+        self, config: PollingDaemonConfig, mock_review_service: MagicMock
+    ) -> None:
+        from pr_auto_reviewer.domain.exceptions.review_verdict_error import (
+            ReviewVerdictError,
+        )
+
+        open_pr = OpenPullRequest(
+            pr_id=PullRequestId(repository="owner/repo1", number=1),
+            head_sha=CommitSha("abc123"),
+            title="Fix bug",
+            is_draft=False,
+        )
+        notifier = FakeNotifier()
+        mock_review_service.execute.side_effect = ReviewVerdictError(
+            "Review remained inconclusive.", duration_seconds=134.0
+        )
+        daemon = PollingDaemon(
+            config=config,
+            repo_lister=MockRepoLister([RepoInfo("owner/repo1")]),
+            pr_lister=MockPrLister([open_pr]),
+            review_service=mock_review_service,
+            notifier=notifier,
+        )
+
+        daemon.start()
+
+        assert len(notifier.errors) == 1
+        context, error = notifier.errors[0]
+        assert context == "Review inconclusive for PR #1 in owner/repo1 (2m 14s)"
+        assert str(error) == "Review remained inconclusive."
+
     def test_handles_review_verdict_error_gracefully(
         self, config: PollingDaemonConfig, mock_review_service: MagicMock
     ) -> None:
@@ -1015,9 +1047,10 @@ class TestPollingDaemon:
             daemon.start()
             inconclusive_warnings = [
                 c for c in mock_logger.warning.call_args_list
-                if "Review inconclusive for PR #%d" in str(c)
+                if "Review inconclusive for PR #1 in owner/repo1" in str(c)
             ]
             assert len(inconclusive_warnings) == 1
+            assert "duration unavailable" in str(inconclusive_warnings[0])
             assert (
                 "same SHA is suppressed until a new review trigger "
                 "(new head, review request, platform review change, or "

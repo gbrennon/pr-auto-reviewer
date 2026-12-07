@@ -74,6 +74,9 @@ class VerificationConversation:
         tool_service = self._tool_factory(
             request.repo_path, request.changed_files, request.base_sha
         )
+        last_tool_signature = None
+        repeated_tool_calls = 0
+        invalid_tool_calls = 0
         while guardrails.has_turns_remaining():
             guardrails = guardrails.advance_turn()
             self._logger.debug(
@@ -91,9 +94,15 @@ class VerificationConversation:
                     guardrails=guardrails,
                     tool_service=tool_service,
                     audit=request.audit,
+                    last_tool_signature=last_tool_signature,
+                    repeated_tool_calls=repeated_tool_calls,
+                    invalid_tool_calls=invalid_tool_calls,
                 )
             )
             guardrails = outcome.guardrails
+            last_tool_signature = outcome.last_tool_signature
+            repeated_tool_calls = outcome.repeated_tool_calls
+            invalid_tool_calls = outcome.invalid_tool_calls
             if outcome.completed:
                 return outcome.results, messages
         self._logger.warning(f"Verification exceeded max turns ({self._max_turns})")

@@ -1,0 +1,131 @@
+from pathlib import Path
+
+from pr_auto_reviewer.application.services.multi_phase_review_dependencies import (
+    MultiPhaseReviewDependencies,
+)
+from pr_auto_reviewer.application.services.phase_adjudication_request import (
+    PhaseAdjudicationRequest,
+)
+from pr_auto_reviewer.application.services.phase_adjudicator import PhaseAdjudicator
+from pr_auto_reviewer.domain.entities.engineer_agent import EngineerAgent
+from pr_auto_reviewer.domain.value_objects.advisor_directive import AdvisorDirective
+from pr_auto_reviewer.domain.value_objects.phase_result import PhaseResult
+from pr_auto_reviewer.domain.value_objects.review_execution_context import (
+    ReviewExecutionContext,
+)
+from pr_auto_reviewer.domain.value_objects.review_phase import ReviewPhase
+from pr_auto_reviewer.domain.value_objects.sub_agent_grade import SubAgentGrade
+from tests.pr_auto_reviewer.application.services.fake_logger import FakeLoggerPort
+
+
+class SequencedAdvisor:
+    def __init__(self, directives: list[AdvisorDirective]) -> None:
+        self._directives = iter(directives)
+
+    def assess(self, **_: object) -> AdvisorDirective:
+        return next(self._directives)
+
+
+class RecordingManager:
+    def __init__(self) -> None:
+        self.calls: list[str] = []
+
+    def brief(self, *, findings_summary: str, **_: object) -> str:
+        self.calls.append(findings_summary)
+        return "simplified assignment"
+
+
+class TestPhaseAdjudicator:
+    def _request(
+        self,
+        advisor: SequencedAdvisor,
+        manager: RecordingManager,
+        results: list[PhaseResult],
+        max_retries: int = 3,
+    ) -> tuple[PhaseAdjudicator, PhaseAdjudicationRequest]:
+        dependencies = MultiPhaseReviewDependencies(
+            command_bus=object(),
+            tool_factory=lambda *_: object(),
+            logger=FakeLoggerPort(),
+            advisor=advisor,
+            manager=manager,
+            max_retries=max_retries,
+        )
+        context = ReviewExecutionContext(
+            repo_path=Path("."),
+            changed_files=("src/example.py",),
+            model="test-model",
+        )
+        rerun_results = iter(results)
+
+        def rerun(_: str, __: frozenset[str]) -> PhaseResult:
+            return next(rerun_results)
+
+        request = PhaseAdjudicationRequest(
+            phase_result=PhaseResult(),
+            context=context,
+            prompt="original prompt",
+            assignment="original assignment",
+            rerun=rerun,
+        )
+        return PhaseAdjudicator(dependencies), request
+
+    def test_replans_d_grade_until_subagent_is_acceptable(self) -> None:
+        manager = RecordingManager()
+        adjudicator, request = self._request(
+            SequencedAdvisor(
+                [
+                    AdvisorDirective(
+                        grade=SubAgentGrade.WHATEVER,
+                        feedback="narrow the task",
+                    ),
+                    AdvisorDirective(grade=SubAgentGrade.ACCEPTABLE),
+                ]
+            ),
+            manager,
+            [PhaseResult(items=["corrected finding"])],
+        )
+
+        result = adjudicator.adjudicate(
+            ReviewPhase(
+                phase_id="engineer",
+                phase_name="Engineer Review",
+                system_prompt="review",
+                role=EngineerAgent(),
+            ),
+            request,
+        )
+
+        assert result.items == ["corrected finding"]
+        assert len(manager.calls) == 1
+        assert "Advisor grade: whatever" in manager.calls[0]
+        assert "narrow the task" in manager.calls[0]
+        assert "original prompt" in manager.calls[0]
+        assert "Analyze the failed response" in manager.calls[0]
+
+    def test_continues_after_bounded_bad_grades(self) -> None:
+        manager = RecordingManager()
+        adjudicator, request = self._request(
+            SequencedAdvisor(
+                [
+                    AdvisorDirective(grade=SubAgentGrade.DONT_DO_THIS),
+                    AdvisorDirective(grade=SubAgentGrade.WHATEVER),
+                ]
+            ),
+            manager,
+            [PhaseResult(), PhaseResult()],
+            max_retries=2,
+        )
+
+        result = adjudicator.adjudicate(
+            ReviewPhase(
+                phase_id="engineer",
+                phase_name="Engineer Review",
+                system_prompt="review",
+                role=EngineerAgent(),
+            ),
+            request,
+        )
+
+        assert result.items == []
+        assert len(manager.calls) == 2

@@ -27,6 +27,9 @@ from pr_auto_reviewer.domain.value_objects.conversation_message import (
     ConversationMessage,
 )
 from pr_auto_reviewer.domain.value_objects.conversation_prompt import ConversationPrompt
+from pr_auto_reviewer.domain.value_objects.conversation_turn_state import (
+    ConversationTurnState,
+)
 from pr_auto_reviewer.domain.value_objects.tool_call import ToolCall
 
 _MAX_REPEATED_TOOL_CALLS = 3
@@ -70,6 +73,9 @@ class ToolTurnHandler:
                 "Model continued exploring after the tool budget was exhausted"
             )
             return False
+        state.turn_state = state.turn_state.transition(
+            ConversationTurnState.TOOL_REQUESTED
+        )
         return self._execute(state, tool_call, call_key, context)
 
     def replay_allowed(
@@ -141,6 +147,9 @@ class ToolTurnHandler:
             )
         state.seen_tool_calls.add(call_key)
         result = context.command.tool_execution.execute_tool(tool_call)
+        state.turn_state = state.turn_state.transition(
+            ConversationTurnState.TOOL_EXECUTED
+        )
         if tool_call.tool_name == "read_file":
             state.read_file_results[call_key] = result
             state.coverage = self._coverage_tracker.record_read(
@@ -163,6 +172,9 @@ class ToolTurnHandler:
                 content=serialized,
                 tool_result=result,
             )
+        )
+        state.turn_state = state.turn_state.transition(
+            ConversationTurnState.RESULT_DELIVERED
         )
         self._nudge(state)
         return True
