@@ -28,6 +28,9 @@ from pr_auto_reviewer.infrastructure.container.platform_adapters import (
 from pr_auto_reviewer.infrastructure.context.review_context_factory import (
     ReviewContextFactory,
 )
+from pr_auto_reviewer.infrastructure.event_bus.in_memory_event_bus import (
+    InMemoryEventBus,
+)
 from pr_auto_reviewer.infrastructure.fragments.file_system_fragment_repository import (
     FileSystemFragmentRepository,
 )
@@ -47,7 +50,7 @@ from pr_auto_reviewer.infrastructure.persistence.sqlite_persistence import (
 
 CORE_SERVICES_INSTANCE_TYPES = [
     ("pr_repository", SqlitePullRequestRepository),
-    ("command_bus", InMemoryCommandBus),
+    ("event_bus", InMemoryEventBus),
     ("notifier", LinuxNotifier),
     ("fragment_repository", FileSystemFragmentRepository),
     ("fragment_renderer", Jinja2Renderer),

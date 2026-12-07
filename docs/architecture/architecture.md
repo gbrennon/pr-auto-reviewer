@@ -84,9 +84,8 @@ implementations of infrastructure concerns:
 - Git host clients (Forgejo/Codeberg, GitHub) and their publishers/readers.
 - LLM adapters (OpenAI-compatible) and prompt fragments/renderers.
 - Persistence (JSON file repository, rate-limit/token/state stores).
-- Command bus, conversation logger, tool execution, notifiers.
-- Diagnostic logging (`PythonLoggerAdapter`) and event logging
-  (`EventLoggerAdapter`), both using the domain-owned `LoggerPort`.
+- Command bus and event bus, conversation logger, tool execution,
+  notifiers.
 
 An adapter owns platform-specific details (endpoints, headers, quirks)
 behind its port. When a port signature changes, every adapter and every

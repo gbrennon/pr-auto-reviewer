@@ -144,7 +144,7 @@ class CompositionRoot:
         config_reloader = ShaConfigReloader(user_cfg_path, ConfigLoader())
 
         event_handler = DaemonRuntimeStateEventHandler(runtime_state)
-        self.container.command_bus.register(
+        self.container.event_bus.subscribe(
             PhaseCompletedEvent, event_handler.handle_phase_completed
         )
         self.container.command_bus.register(

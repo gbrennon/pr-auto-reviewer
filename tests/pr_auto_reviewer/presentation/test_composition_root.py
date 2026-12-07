@@ -24,6 +24,9 @@ from pr_auto_reviewer.application.services.process_issue_commands_service import
 from pr_auto_reviewer.application.services.review_pull_request_service import (
     ReviewPullRequestService,
 )
+from pr_auto_reviewer.domain.messages.events.phase_completed_event import (
+    PhaseCompletedEvent,
+)
 from pr_auto_reviewer.domain.services.review_finding_parser import ReviewFindingParser
 from pr_auto_reviewer.domain.value_objects.commit_sha import CommitSha
 from pr_auto_reviewer.domain.value_objects.git_credentials import GitCredentials
@@ -152,6 +155,8 @@ class TestCompositionRoot:
             credential_provider=provider,
             notifier=FakeNotifier(),
         )
+        subscribe = MagicMock(wraps=root.container.event_bus.subscribe)
+        monkeypatch.setattr(root.container.event_bus, "subscribe", subscribe)
         with patch("pr_auto_reviewer.presentation.composition_root.composition_root.PollingDaemon.start"):
             root.run_daemon()
 
@@ -160,6 +165,10 @@ class TestCompositionRoot:
         assert creds is not None
         assert creds.username == "alice"
         assert creds.protocol == "https"
+        assert any(
+            call.args[0] is PhaseCompletedEvent
+            for call in subscribe.call_args_list
+        )
 
     def test_run_daemon_prompts_ssh_when_clone_protocol_is_ssh(self, monkeypatch, _fake_config):
         from pr_auto_reviewer.domain.value_objects.clone_protocol import CloneProtocol

@@ -12,6 +12,7 @@ from .comment_reader_port import CommentReaderPort
 from .compose_review_prompt_port import ComposeReviewPromptPort
 from .conversation_prompt_renderer_port import ConversationPromptRendererPort
 from .daemon_runtime_state_port import DaemonRuntimeStatePort
+from .event_bus_port import EventBusPort
 from .fragment_repository_port import FragmentRepositoryPort
 from .issue_content_preparation_port import IssueContentPreparationPort
 from .issue_tracker_port import IssueTrackerPort
@@ -50,6 +51,7 @@ __all__ = [
     "ComposeReviewPromptPort",
     "ConversationPromptRendererPort",
     "DaemonRuntimeStatePort",
+    "EventBusPort",
     "FragmentRepositoryPort",
     "IssueContentPreparationPort",
     "IssueTrackerPort",
