@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import logging
 import sys
+import time
 import traceback
 
 import requests
@@ -43,6 +44,7 @@ from pr_auto_reviewer.application.services.pr_identifier_service import (
 from pr_auto_reviewer.domain.exceptions.advisor_blocked_error import (
     AdvisorBlockedError,
 )
+from pr_auto_reviewer.domain.exceptions.review_verdict_error import ReviewVerdictError
 from pr_auto_reviewer.domain.exceptions.domain_error import DomainError
 from pr_auto_reviewer.domain.exceptions.llm_unavailable_error import LlmUnavailableError
 from pr_auto_reviewer.domain.exceptions.pull_request_not_found_error import (
@@ -193,6 +195,7 @@ class CliRunner:
         )
 
         HttpRequestCounter.instance().reset()
+        started_at = time.perf_counter()
         try:
             result = self._review_service.execute(request)
             if not result.reviewed:
@@ -228,6 +231,17 @@ class CliRunner:
             if self._notifier:
                 self._notifier.notify_error(
                     f"LLM unavailable for PR #{request.pull_request_number}", e)
+            if args.verbose:
+                traceback.print_exc()
+            return 1
+        except ReviewVerdictError as e:
+            duration = self._format_duration(time.perf_counter() - started_at)
+            print(f"Error: {e} ({duration})")
+            if self._notifier:
+                self._notifier.notify_error(
+                    f"Review inconclusive for PR #{request.pull_request_number} ({duration})",
+                    e,
+                )
             if args.verbose:
                 traceback.print_exc()
             return 1
