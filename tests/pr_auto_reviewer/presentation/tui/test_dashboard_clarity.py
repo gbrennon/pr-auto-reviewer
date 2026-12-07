@@ -67,6 +67,8 @@ class TestDashboardClarity:
             poll_interval_seconds=30,
             allowed_repositories=(),
             last_error=(
+                "Review for forgejo:gbrennon/pr-auto-reviewer#310 at head "
+                "a2984cdb8eaca4aa521d0b1823b96d57823f599f failed: "
                 "ReviewVerdictError: Review completed without findings; "
                 "no publishable review exists."
             ),
@@ -77,8 +79,10 @@ class TestDashboardClarity:
             error = str(pilot.app.query_one("#error").render())
 
         assert "Review completed without a publishable result" in error
-        assert "No findings survived verification" in error
-        assert "Next step:" in error
+        assert "PR forgejo:gbrennon/pr-auto-reviewer#310" in error
+        assert "head a2984cdb" in error
+        assert "rejected findings or encountered incomplete file coverage" in error
+        assert "Next step: Open Logs" in error
         assert "ReviewVerdictError" in error
 
     @pytest.mark.asyncio
