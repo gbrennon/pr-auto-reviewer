@@ -14,13 +14,13 @@ from pr_auto_reviewer.application.ports.outbound.changeset_fetcher_port import (
 from pr_auto_reviewer.application.ports.outbound.command_bus_port import (
     CommandBusPort,
 )
-from pr_auto_reviewer.application.ports.outbound.event_bus_port import EventBusPort
 from pr_auto_reviewer.application.ports.outbound.comment_publisher_port import (
     CommentPublisherPort,
 )
 from pr_auto_reviewer.application.ports.outbound.comment_reader_port import (
     CommentReaderPort,
 )
+from pr_auto_reviewer.application.ports.outbound.event_bus_port import EventBusPort
 from pr_auto_reviewer.application.ports.outbound.fragment_repository_port import (
     FragmentRepositoryPort,
 )
