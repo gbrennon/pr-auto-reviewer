@@ -31,7 +31,6 @@ from pr_auto_reviewer.domain.value_objects.conversation_prompt import (
     ConversationPrompt,
 )
 
-
 _MAX_REPEATED_TOOL_CALLS = 3
 _MAX_INVALID_TOOL_CALLS = 3
 
