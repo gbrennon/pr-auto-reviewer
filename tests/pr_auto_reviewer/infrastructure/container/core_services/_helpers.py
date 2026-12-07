@@ -15,6 +15,9 @@ from pr_auto_reviewer.infrastructure.config import Config
 from pr_auto_reviewer.infrastructure.config.advisor_granularity import (
     AdvisorGranularity,
 )
+from pr_auto_reviewer.infrastructure.event_bus.in_memory_event_bus import (
+    InMemoryEventBus,
+)
 from pr_auto_reviewer.infrastructure.container._core_services import (
     CoreServices,
     wire_core_services,
@@ -47,7 +50,7 @@ from pr_auto_reviewer.infrastructure.persistence.sqlite_persistence import (
 
 CORE_SERVICES_INSTANCE_TYPES = [
     ("pr_repository", SqlitePullRequestRepository),
-    ("command_bus", InMemoryCommandBus),
+    ("event_bus", InMemoryEventBus),
     ("notifier", LinuxNotifier),
     ("fragment_repository", FileSystemFragmentRepository),
     ("fragment_renderer", Jinja2Renderer),
