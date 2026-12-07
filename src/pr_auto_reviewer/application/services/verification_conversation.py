@@ -54,6 +54,7 @@ class VerificationConversation:
             dependencies.prompt_renderer
         )
         self._max_turns = dependencies.max_turns
+        self._guardrail_scaling = dependencies.guardrail_scaling
         self._parser = parser
         self._logger: LoggerPort = dependencies.logger
         self._turn_processor = VerificationTurnProcessor(
@@ -65,11 +66,15 @@ class VerificationConversation:
     ) -> tuple[list[dict[str, Any]] | None, list[ConversationMessage]]:
         """Run until verified results, refusal, or bounded exhaustion."""
         messages = self._initial_messages(request)
-        guardrails = ConversationGuardrails(
+        base_guardrails = ConversationGuardrails(
             max_turns=self._max_turns,
             max_empty_responses=_MAX_EMPTY_RESPONSES,
             max_unparseable_responses=_MAX_UNPARSEABLE_RESPONSES,
             exploration_required=True,
+        )
+        guardrails = self._guardrail_scaling.apply(
+            base_guardrails,
+            readable_file_count=len(request.changed_files),
         )
         tool_service = self._tool_factory(
             request.repo_path, request.changed_files, request.base_sha
