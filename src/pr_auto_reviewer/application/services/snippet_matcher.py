@@ -14,13 +14,13 @@ class SnippetMatcher:
             file_text = file_path.read_text()
         except (OSError, UnicodeDecodeError):
             return True
-        snippet_lines = self._normalized_lines(snippet)
+        snippet_lines = self.normalized_lines(snippet)
         if not snippet_lines:
             return True
-        file_lines = self._normalized_lines(file_text)
+        file_lines = self.normalized_lines(file_text)
         return self._ordered_match(snippet_lines, file_lines)
 
-    def _normalized_lines(self, text: str) -> list[str]:
+    def normalized_lines(self, text: str) -> list[str]:
         """Normalize code fences and insignificant whitespace for matching."""
         return [
             " ".join(line.split())
