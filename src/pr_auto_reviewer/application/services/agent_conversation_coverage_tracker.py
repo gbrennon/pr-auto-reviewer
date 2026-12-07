@@ -19,11 +19,11 @@ from pr_auto_reviewer.application.dtos.agent_conversation_loop_state import (
 from pr_auto_reviewer.domain.value_objects.conversation_guardrails import (
     ConversationGuardrails,
 )
-from pr_auto_reviewer.domain.value_objects.conversation_turn_state import (
-    ConversationTurnState,
-)
 from pr_auto_reviewer.domain.value_objects.conversation_message import (
     ConversationMessage,
+)
+from pr_auto_reviewer.domain.value_objects.conversation_turn_state import (
+    ConversationTurnState,
 )
 from pr_auto_reviewer.domain.value_objects.tool_call import ToolCall
 
