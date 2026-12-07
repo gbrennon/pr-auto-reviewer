@@ -7,9 +7,6 @@ from pr_auto_reviewer.domain.value_objects.conversation_prompt import (
     ConversationPrompt,
 )
 from pr_auto_reviewer.domain.value_objects.phase_result import PhaseResult
-from pr_auto_reviewer.domain.value_objects.review_execution_context import (
-    ReviewExecutionContext,
-)
 from pr_auto_reviewer.domain.value_objects.review_interaction_context import (
     ReviewInteractionContext,
 )
