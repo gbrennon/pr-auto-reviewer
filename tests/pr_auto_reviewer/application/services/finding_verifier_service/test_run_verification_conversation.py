@@ -31,6 +31,7 @@ class TestRunVerificationConversation:
         initial_user = mock_chat_port.send.call_args_list[0].args[0][1]
         assert "finding_id" in initial_user.content
         assert "finding_index" not in initial_user.content
+        assert results is not None
         assert results[0]["status"] == "resolved"
 
     def test_tool_call_then_results(
@@ -195,3 +196,40 @@ class TestRunVerificationConversation:
         assert results is None
         assert mock_chat_port.send.call_count == 3
 
+    def test_verifier_scales_turn_budget_from_changed_files(
+        self, mock_chat_port, mock_tool_factory,
+    ) -> None:
+        config = GuardrailScalingConfig(
+            max_turns_base=1,
+            max_turns_per_file=1,
+            max_tool_calls_base=10,
+            max_tool_calls_per_file=0,
+        )
+        mock_chat_port.send.side_effect = [
+            json.dumps({"action": "read_file", "args": "src/a.py"}),
+            json.dumps({"action": "read_file", "args": "src/b.py"}),
+            json.dumps({"action": "read_file", "args": "src/c.py"}),
+        ]
+        mock_tool_factory.return_value.execute.return_value = {
+            "status": "success", "data": {},
+        }
+        dependencies = _dependencies(
+            mock_chat_port,
+            mock_tool_factory,
+            guardrail_scaling=config,
+            max_turns=1,
+        )
+        conversation = VerificationConversation(
+            dependencies, VerificationResponseParser(),
+        )
+
+        results, _ = conversation.run(
+            VerificationConversationRequest(
+                system_prompt="verify",
+                repo_path=Path("."),
+                changed_files=["src/a.py", "src/b.py"],
+            )
+        )
+
+        assert results is None
+        assert mock_chat_port.send.call_count == 3
