@@ -235,7 +235,11 @@ class CliRunner:
                 traceback.print_exc()
             return 1
         except ReviewVerdictError as e:
-            duration = self._format_duration(time.perf_counter() - started_at)
+            duration = self._format_duration(
+                e.duration_seconds
+                if e.duration_seconds is not None
+                else time.perf_counter() - started_at
+            )
             print(f"Error: {e} ({duration})")
             if self._notifier:
                 self._notifier.notify_error(
