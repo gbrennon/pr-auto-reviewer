@@ -15,9 +15,6 @@ from pr_auto_reviewer.infrastructure.config import Config
 from pr_auto_reviewer.infrastructure.config.advisor_granularity import (
     AdvisorGranularity,
 )
-from pr_auto_reviewer.infrastructure.event_bus.in_memory_event_bus import (
-    InMemoryEventBus,
-)
 from pr_auto_reviewer.infrastructure.container._core_services import (
     CoreServices,
     wire_core_services,
@@ -30,6 +27,9 @@ from pr_auto_reviewer.infrastructure.container.platform_adapters import (
 )
 from pr_auto_reviewer.infrastructure.context.review_context_factory import (
     ReviewContextFactory,
+)
+from pr_auto_reviewer.infrastructure.event_bus.in_memory_event_bus import (
+    InMemoryEventBus,
 )
 from pr_auto_reviewer.infrastructure.fragments.file_system_fragment_repository import (
     FileSystemFragmentRepository,
