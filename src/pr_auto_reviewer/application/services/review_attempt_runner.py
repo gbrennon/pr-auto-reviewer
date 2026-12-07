@@ -129,6 +129,12 @@ class ReviewAttemptRunner:
             )
             if completed is not None:
                 return completed
+        if best.has_items:
+            self._dependencies.logger.warning(
+                "Feedback attempts exhausted; publishing the best source-grounded "
+                "review with its existing findings"
+            )
+            return best.review
         raise ReviewVerdictError(
             "Review remained inconclusive after "
             f"{self._dependencies.max_tries} attempts; no genuine verdict is available."
