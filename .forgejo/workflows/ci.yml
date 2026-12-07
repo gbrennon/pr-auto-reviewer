@@ -38,7 +38,7 @@ jobs:
       - name: Run Ruff
         run: |
           export PATH="$HOME/.local/bin:$PATH"
-          uv run ruff check src/ tests/
+          uv run --locked ruff check src/ tests/
       # Type-check policy: no supported type-check dependency is configured.
       - name: Run Semgrep architecture checks
         run: |
