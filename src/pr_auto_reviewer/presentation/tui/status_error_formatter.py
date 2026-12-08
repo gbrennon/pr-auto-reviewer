@@ -17,10 +17,14 @@ class StatusErrorFormatter:
     def _classify(self, error: str) -> tuple[str, str, str]:
         lowered = error.casefold()
         if "reviewverdicterror" in lowered and "no publishable review" in lowered:
+            context = self._review_context(error)
+            headline = "Review completed without a publishable result"
+            if context:
+                headline = f"{headline} for PR {context}"
             return (
-                "Review completed without a publishable result",
-                "No findings survived verification, so no review was published.",
-                "Open Logs to inspect verifier output, then retry after confirming the review produced findings.",
+                headline,
+                "Verification produced no publishable findings; the review may have rejected findings or encountered incomplete file coverage.",
+                "Open Logs to inspect coverage and verification counts, then retry after resolving the reported gap.",
             )
         if "repositoryfetcherror" in lowered or "permission denied (publickey)" in lowered:
             return (
@@ -39,3 +43,11 @@ class StatusErrorFormatter:
             "The daemon reported an error while processing the review.",
             "Open Logs for the full trace and resolve the reported dependency before retrying.",
         )
+
+    @staticmethod
+    def _review_context(error: str) -> str:
+        marker = "Review for "
+        if marker not in error:
+            return ""
+        context, separator, _ = error.split(marker, 1)[1].partition(" failed:")
+        return context if separator else ""

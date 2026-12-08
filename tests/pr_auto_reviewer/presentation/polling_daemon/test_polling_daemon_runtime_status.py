@@ -495,6 +495,7 @@ class TestPollingDaemonRuntimeStatus:
 
         error_status = state_port.record_status.call_args_list[-1].args[0]
         assert error_status.last_error == (
+            "Review for forgejo:owner/repo#42 at head abc1234 failed: "
             "ReviewVerdictError: All full-review attempts exhausted without a "
             "validated review result.; caused by "
             f"{cause_type.__name__}: {cause_message}"
