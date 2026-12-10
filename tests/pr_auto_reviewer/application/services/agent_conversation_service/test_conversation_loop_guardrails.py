@@ -7,6 +7,9 @@ from pr_auto_reviewer.domain.exceptions.review_budget_exhausted_error import (
     ReviewBudgetExhaustedError,
 )
 from pr_auto_reviewer.domain.exceptions.review_verdict_error import ReviewVerdictError
+from pr_auto_reviewer.domain.exceptions.unparseable_review_response_error import (
+    UnparseableReviewResponseError,
+)
 from pr_auto_reviewer.domain.value_objects.conversation_guardrails import (
     ConversationGuardrails,
 )
@@ -480,6 +483,32 @@ class TestConversationLoopGuardrails:
         result = service.run(_command(_StubToolExecution()))
         assert result.llm_verdict == "approved"
         assert mock_chat_port.send.call_count == 4
+
+    def test_run_unparseable_exhaustion_preserves_typed_failure(
+        self, mock_chat_port, mock_command_bus,
+    ) -> None:
+        mock_chat_port.send.side_effect = ["not json"] * 3
+        mock_command_bus.dispatch.side_effect = [
+            TurnParseResult(kind=TurnKind.UNPARSEABLE),
+            None,
+            TurnParseResult(kind=TurnKind.UNPARSEABLE),
+            None,
+            TurnParseResult(kind=TurnKind.UNPARSEABLE),
+            None,
+        ]
+
+        service = _agent_service(
+            chat_port=mock_chat_port,
+            command_bus=mock_command_bus,
+            max_turns=10,
+            max_unparseable_responses=3,
+            prompt_renderer=FakeContextPromptRenderer(),
+        )
+
+        with pytest.raises(
+            UnparseableReviewResponseError, match="unparseable response"
+        ):
+            service.run(_command(_StubToolExecution()))
     def test_run_tool_call_then_verd(
         self, mock_chat_port, mock_command_bus,
     ) -> None:
