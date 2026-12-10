@@ -22,7 +22,7 @@ class TestContainer:
         "comment_publisher",
         "issue_tracker",
         "command_bus",
-        "repo_lister",
+        "event_bus",
         "pr_lister",
     ])
     def test_container_provides_non_null_instance(

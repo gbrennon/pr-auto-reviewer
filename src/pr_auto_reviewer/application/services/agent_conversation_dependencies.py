@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from pr_auto_reviewer.application.ports.outbound.agent_chat_port import AgentChatPort
@@ -23,6 +23,9 @@ from pr_auto_reviewer.domain.ports.logger_port import LoggerPort
 from pr_auto_reviewer.domain.value_objects.conversation_guardrails import (
     ConversationGuardrails,
 )
+from pr_auto_reviewer.domain.value_objects.guardrail_scaling_config import (
+    GuardrailScalingConfig,
+)
 
 
 @dataclass(frozen=True)
@@ -40,6 +43,9 @@ class AgentConversationDependencies:
     max_unparseable_responses: int = 3
     turn_observer: PhaseTurnObserverPort | None = None
     max_advisor_blocks: int = 2
+    guardrail_scaling: GuardrailScalingConfig = field(
+        default_factory=GuardrailScalingConfig,
+    )
 
     def build_guardrails(self) -> ConversationGuardrails:
         """Build immutable base guardrails for one conversation."""

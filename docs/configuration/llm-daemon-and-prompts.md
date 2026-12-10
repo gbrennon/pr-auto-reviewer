@@ -9,6 +9,26 @@
 | `LLM_MAX_RETRIES` | `5` | Max retries on transient LLM errors |
 | `REVIEW_MAX_RETRIES` | `1` | Max complete review attempts after a failed review |
 
+## Guardrail scaling
+
+Reviewer conversations scale their exploration budget from the readable changed
+files. The shared `GuardrailScalingConfig` owns the file-count parameters:
+
+| Parameter | Default | Effect |
+|-----------|---------|--------|
+| `min_turns_base` | `6` | Minimum turn budget floor |
+| `min_turns_per_file` | `1` | Additional minimum turns per readable file |
+| `max_turns_base` | `12` | Maximum turn budget floor |
+| `max_turns_per_file` | `2` | Additional maximum turns per readable file |
+| `max_tool_calls_base` | `8` | Maximum tool-call budget floor |
+| `max_tool_calls_per_file` | `1` | Additional tool calls per readable file |
+
+Existing `max_turns`, `max_empty_responses`, and
+`max_unparseable_responses` dependency parameters remain supported. Supply a
+`GuardrailScalingConfig` through the conversation dependencies when a
+conversation needs a different scaling policy; do not duplicate the arithmetic
+in a conversation implementation.
+
 `MAX_CONTEXT_TOKENS` limits the conversation history sent with each LLM request.
 The default is `24000`, which is a conservative value for local model servers.
 It is separate from the model server's advertised context window: a larger

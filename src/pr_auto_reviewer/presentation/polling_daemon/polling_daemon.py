@@ -320,7 +320,7 @@ class PollingDaemon:
             self._cycle_error = failure_error
             logger.error("Publish failed for PR #%d: %s", pr.pr_id.number, e)
         except ReviewVerdictError as e:
-            failure_error = self._exception_message(e)
+            failure_error = self._review_failure_message(pr, e)
             self._cycle_error = failure_error
             duration = (
                 self._format_duration(e.duration_seconds)
@@ -375,6 +375,15 @@ class PollingDaemon:
             parts.append(detail)
             current = current.__cause__ or current.__context__
         return "; caused by ".join(parts)
+
+    def _review_failure_message(
+        self, pr: OpenPullRequest, error: ReviewVerdictError
+    ) -> str:
+        """Add repository, PR, and head context to a verdict failure."""
+        return (
+            f"Review for {self._qualified_pr_identity(pr)} at head "
+            f"{pr.head_sha} failed: {self._exception_message(error)}"
+        )
 
     def _qualified_pr_identity(self, pr: OpenPullRequest) -> str:
         repository = pr.pr_id.repository

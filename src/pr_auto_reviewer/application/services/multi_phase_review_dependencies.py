@@ -12,6 +12,7 @@ from pr_auto_reviewer.application.ports.outbound.command_bus_port import Command
 from pr_auto_reviewer.application.ports.outbound.conversation_prompt_renderer_port import (
     ConversationPromptRendererPort,
 )
+from pr_auto_reviewer.application.ports.outbound.event_bus_port import EventBusPort
 from pr_auto_reviewer.application.ports.outbound.next_phase_briefing_port import (
     NextPhaseBriefingPort,
 )
@@ -42,6 +43,7 @@ class MultiPhaseReviewDependencies:
     max_tries: int = 2
     max_feedback_rounds: int = 2
     identifier_filter: Any | None = None
+    event_bus: EventBusPort | None = None
 
     def context_for(self, command: Any, identifier: str) -> ReviewExecutionContext:
         """Build an immutable execution context from an inbound command."""

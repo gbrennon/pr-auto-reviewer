@@ -295,10 +295,12 @@ class PhaseSequenceRunner:
         return ConversationPurpose.REVIEWER_PHASE
 
     def _publish_phase(self, phase: ReviewPhase, result: PhaseResult, total: int) -> None:
-        self._dependencies.command_bus.dispatch(
-            PhaseCompletedEvent(
-                phase_name=phase.phase_name,
-                phase_result=result,
-                total_findings=total,
-            )
+        event = PhaseCompletedEvent(
+            phase_name=phase.phase_name,
+            phase_result=result,
+            total_findings=total,
         )
+        if self._dependencies.event_bus is not None:
+            self._dependencies.event_bus.publish(event)
+            return
+        self._dependencies.command_bus.dispatch(event)
