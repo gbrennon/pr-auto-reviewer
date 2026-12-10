@@ -33,6 +33,9 @@ from pr_auto_reviewer.application.services.verdict_turn_handler import (
 )
 from pr_auto_reviewer.domain.exceptions.advisor_blocked_error import AdvisorBlockedError
 from pr_auto_reviewer.domain.exceptions.llm_unavailable_error import LlmUnavailableError
+from pr_auto_reviewer.domain.exceptions.unparseable_review_response_error import (
+    UnparseableReviewResponseError,
+)
 from pr_auto_reviewer.domain.messages.commands.parse_review_turn_command import (
     ParseReviewTurnCommand,
 )
@@ -101,10 +104,10 @@ class ConversationTurnProcessor:
         state.guardrails = state.guardrails.advance_turn()
         if not content:
             return self.empty_response(state)
-        state.guardrails = state.guardrails.mark_consecutive_success()
         parsed = self._dispatch_response(content, state, context)
         if parsed.kind is TurnKind.UNPARSEABLE:
             return self.unparseable_response(state)
+        state.guardrails = state.guardrails.mark_consecutive_success()
         state.messages.append(
             ConversationMessage(
                 role="assistant",
@@ -133,7 +136,7 @@ class ConversationTurnProcessor:
         """Record an unparseable response and append its bounded reprompt."""
         decision, state.guardrails = state.guardrails.record_unparseable_response()
         if decision is ConversationDecision.EXCEEDED_UNPARSEABLE:
-            raise LlmUnavailableError(
+            raise UnparseableReviewResponseError(
                 f"LLM returned unparseable response "
                 f"{state.guardrails.consecutive_unparseable} consecutive "
                 f"times at turn {state.guardrails.turn}"
