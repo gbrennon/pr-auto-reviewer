@@ -34,6 +34,7 @@ class TestBinaryChangedFilesFlow:
         src_dir = tmp_path / "src"
         src_dir.mkdir()
         (src_dir / "a.py").write_text("print('hello')\n")
+        (tmp_path / "uv.lock").write_text("version = 1\n")
         docs_dir = tmp_path / "docs"
         docs_dir.mkdir()
         (docs_dir / "image.gif").write_bytes(
@@ -53,7 +54,7 @@ class TestBinaryChangedFilesFlow:
         command = RunAgentConversationCommand(
             system_prompt="Review changes.",
             repo_path=tmp_path,
-            changed_files=["src/a.py", "docs/image.gif"],
+            changed_files=["src/a.py", "uv.lock", "docs/image.gif"],
             tool_execution=StubToolExecution(),
             phase_name="phase",
             review_session="test-session",
@@ -63,6 +64,7 @@ class TestBinaryChangedFilesFlow:
         result = service.run(command)
 
         assert result.llm_verdict == "approved"
+        assert "uv.lock" not in result.unread_changed_files
         assert "docs/image.gif" not in result.unread_changed_files
 
     def _verdict_parse(self) -> TurnParseResult:
