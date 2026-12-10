@@ -25,11 +25,12 @@ class GuardrailScalingConfig:
         readable_file_count: int,
     ) -> ConversationGuardrails:
         """Scale guardrails from the number of readable files."""
-        scaled_max_turns = min(
-            self.max_turns_cap,
-            max(
-                guardrails.max_turns,
-                self.max_turns_base + readable_file_count * self.max_turns_per_file,
+        scaled_max_turns = max(
+            guardrails.max_turns,
+            min(
+                self.max_turns_cap,
+                self.max_turns_base
+                + readable_file_count * self.max_turns_per_file,
             ),
         )
         scaled_min_turns = min(
