@@ -45,8 +45,7 @@ class TestGuardrailScalingConfig:
 
         scaled = config.apply(base, readable_file_count=41)
 
-        # 12 + 41*2 = 94 uncapped, must be capped at 20
-        assert scaled.max_turns == 20
+        assert scaled.exploration_budget_range() == (20, 20)
 
     def test_does_not_cap_when_scaled_value_is_under_cap(self) -> None:
         base = ConversationGuardrails(max_turns=10)
@@ -60,6 +59,20 @@ class TestGuardrailScalingConfig:
 
         assert scaled.max_turns == 16
 
+    def test_clamps_minimum_to_actual_scaled_maximum(self) -> None:
+        config = GuardrailScalingConfig(
+            min_turns_base=40,
+            max_turns_base=5,
+            max_turns_cap=20,
+        )
+
+        scaled = config.apply(
+            ConversationGuardrails(min_turns=100, max_turns=5),
+            readable_file_count=0,
+        )
+
+        assert scaled.exploration_budget_range() == (5, 5)
+
     def test_default_cap_bounds_extreme_file_counts(self) -> None:
         config = GuardrailScalingConfig()
 
@@ -68,4 +81,4 @@ class TestGuardrailScalingConfig:
             readable_file_count=1000,
         )
 
-        assert scaled.max_turns <= config.max_turns_cap
+        assert scaled.exploration_budget_range() == (20, 20)
