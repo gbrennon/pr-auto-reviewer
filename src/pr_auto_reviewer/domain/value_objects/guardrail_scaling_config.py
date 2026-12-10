@@ -15,6 +15,7 @@ class GuardrailScalingConfig:
     min_turns_per_file: int = 1
     max_turns_base: int = 12
     max_turns_per_file: int = 2
+    max_turns_cap: int = 20
     max_tool_calls_base: int = 8
     max_tool_calls_per_file: int = 1
 
@@ -30,9 +31,12 @@ class GuardrailScalingConfig:
                 guardrails.min_turns,
                 self.min_turns_base + readable_file_count * self.min_turns_per_file,
             ),
-            max_turns=max(
-                guardrails.max_turns,
-                self.max_turns_base + readable_file_count * self.max_turns_per_file,
+            max_turns=min(
+                self.max_turns_cap,
+                max(
+                    guardrails.max_turns,
+                    self.max_turns_base + readable_file_count * self.max_turns_per_file,
+                ),
             ),
             max_tool_calls=max(
                 guardrails.max_tool_calls,
