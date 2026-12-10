@@ -59,6 +59,20 @@ class TestGuardrailScalingConfig:
 
         assert scaled.max_turns == 16
 
+    def test_preserves_incoming_max_turns_above_cap(self) -> None:
+        config = GuardrailScalingConfig(
+            max_turns_base=5,
+            max_turns_per_file=0,
+            max_turns_cap=20,
+        )
+
+        scaled = config.apply(
+            ConversationGuardrails(max_turns=50),
+            readable_file_count=0,
+        )
+
+        assert scaled.exploration_budget_range() == (6, 50)
+
     def test_clamps_minimum_to_actual_scaled_maximum(self) -> None:
         config = GuardrailScalingConfig(
             min_turns_base=40,
