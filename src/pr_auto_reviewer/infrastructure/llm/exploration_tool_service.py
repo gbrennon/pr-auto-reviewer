@@ -72,22 +72,30 @@ class ExplorationToolService:
 
         Returns: ``(path, start_line | None, end_line | None)``.
         """
-        match = re.match(r"^(\S+)\s+(L?)(\d+)(?:-L?(\d+))?$", args.strip())
+        match = re.fullmatch(
+            r"(?P<path>\S+?)(?:\s+|:)(?i:L)?(?P<start>\d+)"
+            r"(?:-(?i:L)?(?P<end>\d+))?",
+            args.strip(),
+        )
         if match:
-            path = match.group(1)
-            start = int(match.group(3))
-            end_str = match.group(4)
-            end = int(end_str) if end_str else None
+            path = match.group("path")
+            start = int(match.group("start"))
+            end_value = match.group("end")
+            end = int(end_value) if end_value else None
             return path, start, end
         return args.strip(), None, None
 
-    def execute(self, operation: str, args: str | dict[str, str]) -> dict[str, Any]:
+    def execute(
+        self,
+        operation: str,
+        args: str | list[str] | dict[str, Any],
+    ) -> dict[str, Any]:
         """Dispatch an operation by name.
 
         Args:
         operations: read_file, search_codebase, list_directory, run_git, run_snippet, get_changed_files
-            args: Operation-specific arguments string, or a dict with a single key
-                mapping to the argument value (normalized here).
+            args: Operation-specific arguments string, list of tokens, or a dict with
+                a single key mapping to the argument value.
 
         Returns:
             A dict with status and result/error fields.
@@ -102,6 +110,18 @@ class ExplorationToolService:
             }
         if isinstance(args, dict):
             args = next(iter(args.values()), "")
+        if isinstance(args, list):
+            if not all(isinstance(value, str) for value in args):
+                return {
+                    "status": "error",
+                    "error": "Tool arguments must be a string or list of strings",
+                }
+            args = " ".join(args)
+        if not isinstance(args, str):
+            return {
+                "status": "error",
+                "error": "Tool arguments must be a string or list of strings",
+            }
         if operation == "read_file":
             return self.read_file(args)
         if operation == "search_codebase":
@@ -115,6 +135,7 @@ class ExplorationToolService:
         if operation == "get_changed_files":
             return self.get_changed_files()
         return {"status": "error", "error": f"Unknown operation: {operation}"}
+
 
     def execute_tool(self, tool_call: ToolCall) -> ToolResult:
         """Execute a ``ToolCall`` and return a ``ToolResult``.
@@ -133,17 +154,23 @@ class ExplorationToolService:
         )
 
     @staticmethod
-    def _extract_arguments(arguments: dict[str, Any]) -> str:
+    def _extract_arguments(
+        arguments: dict[str, Any],
+    ) -> str | list[str]:
         """Return the normalized argument payload from common LLM shapes."""
-        path = next(
+        candidate = next(
             (
-                value.strip()
+                value
                 for key in _ARGUMENT_KEY_ALIASES
-                if isinstance(value := arguments.get(key), str)
-                and value.strip()
+                if (value := arguments.get(key))
+                and isinstance(value, (str, list))
+                and (not isinstance(value, str) or value.strip())
             ),
             "",
         )
+        if isinstance(candidate, list):
+            return candidate
+        path = candidate.strip() if isinstance(candidate, str) else ""
         if not path:
             strings = [
                 value for value in arguments.values()
@@ -187,7 +214,8 @@ class ExplorationToolService:
     def read_file(self, args: str) -> dict[str, Any]:
         """Read a file (or line range) relative to the repo root.
 
-        Args: ``<relative_path> [L1-L50]`` — path is required, optional line range.
+        Args: ``<relative_path> [L1-L50]`` or ``<relative_path>:1-50`` —
+        path is required, optional line range.
         """
         path_str, start_line, end_line = self._parse_read_args(args)
         resolved = self._resolve_safe(path_str)
