@@ -57,6 +57,13 @@ class TestConversationGuardrails:
         assert decision is ConversationDecision.REPROMPT_EMPTY
         assert state.consecutive_empty == 1
 
+    def test_empty_response_resets_unparseable_counter(self) -> None:
+        _, state = ConversationGuardrails(
+            consecutive_unparseable=1
+        ).record_empty_response()
+        assert state.consecutive_empty == 1
+        assert state.consecutive_unparseable == 0
+
     def test_empty_at_threshold_exhausts(self) -> None:
         decision, state = ConversationGuardrails(
             max_empty_responses=2, consecutive_empty=1
@@ -67,6 +74,13 @@ class TestConversationGuardrails:
     def test_unparseable_below_threshold_reprompts(self) -> None:
         decision, state = ConversationGuardrails().record_unparseable_response()
         assert decision is ConversationDecision.REPROMPT_UNPARSEABLE
+        assert state.consecutive_unparseable == 1
+
+    def test_unparseable_response_resets_empty_counter(self) -> None:
+        _, state = ConversationGuardrails(
+            consecutive_empty=1
+        ).record_unparseable_response()
+        assert state.consecutive_empty == 0
         assert state.consecutive_unparseable == 1
 
     def test_unparseable_at_threshold_exhausts(self) -> None:
