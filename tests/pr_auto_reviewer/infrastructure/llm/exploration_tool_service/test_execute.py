@@ -37,6 +37,11 @@ class TestExecute:
     def test_execute_when_dict_args_then_normalized(self, repo) -> None:
         result = _service(repo).execute("read_file", {"path": "src/app.py"})
         assert result["status"] == "ok"
+    def test_execute_when_list_args_then_normalized(self, git_repo) -> None:
+        result = _service(git_repo).execute("run_git", ["status"])
+
+        assert result["status"] == "ok"
+
 
     def test_execute_when_search_dispatch(self, repo) -> None:
         result = _service(repo).execute("search_codebase", "line3")
@@ -125,6 +130,16 @@ class TestExecute:
         assert result.status == "ok"
         assert result.data is not None
         assert result.data["content"] == "line2\nline3"
+    def test_execute_tool_when_list_args_then_normalized(self, git_repo) -> None:
+        tool = ToolCall(
+            tool_name="run_git",
+            arguments={"args": ["status"]},
+        )
+
+        result = _service(git_repo).execute_tool(tool)
+
+        assert result.status == "ok"
+
 
     def test_execute_tool_when_single_unknown_key_then_fallback(
         self, repo,

@@ -19,6 +19,16 @@ class TestReadFile:
         result = _service(repo).read_file("src/app.py L5-L5")
 
         assert result["content"] == "line5"
+    def test_read_when_lowercase_line_range_then_slices(self, repo) -> None:
+        result = _service(repo).read_file("src/app.py l2-l4")
+
+        assert result["content"] == "line2\nline3\nline4"
+
+    def test_read_when_colon_line_range_then_slices(self, repo) -> None:
+        result = _service(repo).read_file("src/app.py:2-4")
+
+        assert result["content"] == "line2\nline3\nline4"
+
 
     def test_read_when_open_range_then_to_end(self, repo) -> None:
         result = _service(repo).read_file("src/app.py L17")
