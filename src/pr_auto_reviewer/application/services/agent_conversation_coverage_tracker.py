@@ -28,6 +28,23 @@ from pr_auto_reviewer.domain.value_objects.conversation_turn_state import (
 from pr_auto_reviewer.domain.value_objects.tool_call import ToolCall
 
 _MAX_COVERAGE_FILES = 15
+_LOCKFILE_NAMES = frozenset(
+    {
+        "Cargo.lock",
+        "Gemfile.lock",
+        "Pipfile.lock",
+        "Podfile.lock",
+        "composer.lock",
+        "go.sum",
+        "package-lock.json",
+        "pnpm-lock.yaml",
+        "pnpm-lock.yml",
+        "poetry.lock",
+        "uv.lock",
+        "yarn.lock",
+    }
+)
+
 
 
 class CoverageTracker:
@@ -172,7 +189,10 @@ class CoverageTracker:
     ) -> tuple[str, ...]:
         """Return readable paths capped at the coverage limit."""
         return tuple(
-            path for path in paths if self._is_readable(repo_path, path)
+            path
+            for path in paths
+            if Path(path).name not in _LOCKFILE_NAMES
+            and self._is_readable(repo_path, path)
         )[:_MAX_COVERAGE_FILES]
 
     def _is_readable(self, repo_path: Path, file_path: str) -> bool:

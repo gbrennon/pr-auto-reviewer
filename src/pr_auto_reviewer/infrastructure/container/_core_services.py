@@ -21,6 +21,7 @@ from pr_auto_reviewer.application.ports.outbound.command_bus_port import (
 from pr_auto_reviewer.application.ports.outbound.compose_review_prompt_port import (
     ComposeReviewPromptPort,
 )
+from pr_auto_reviewer.application.ports.outbound.event_bus_port import EventBusPort
 from pr_auto_reviewer.application.ports.outbound.fragment_repository_port import (
     FragmentRepositoryPort,
 )
@@ -135,6 +136,9 @@ from pr_auto_reviewer.domain.messages.events.review_turn_parsed_event import (
     ReviewTurnParsedEvent,
 )
 from pr_auto_reviewer.domain.ports.logger_port import LoggerPort
+from pr_auto_reviewer.domain.value_objects.guardrail_scaling_config import (
+    GuardrailScalingConfig,
+)
 from pr_auto_reviewer.domain.value_objects.review_phase import ReviewPhase
 from pr_auto_reviewer.domain.value_objects.review_plan import ReviewPlan
 from pr_auto_reviewer.domain.value_objects.sub_agent_role import SubAgentRole
@@ -178,6 +182,9 @@ from pr_auto_reviewer.infrastructure.conversation_logger import (
 from pr_auto_reviewer.infrastructure.dto_mappers import (
     RunAgentConversationDtoMapper,
     RunMultiPhaseReviewDtoMapper,
+)
+from pr_auto_reviewer.infrastructure.event_bus.in_memory_event_bus import (
+    InMemoryEventBus,
 )
 from pr_auto_reviewer.infrastructure.event_logger_adapter import (
     EventLoggerAdapter,
@@ -294,6 +301,7 @@ class CoreServices:
     pr_repository: PullRequestRepositoryPort
     llm_review: LlmReviewPort
     command_bus: CommandBusPort
+    event_bus: EventBusPort
     conversation_logger: MarkdownConversationLogger
     logger_port: LoggerPort
     notifier: NotifierPort
@@ -331,6 +339,8 @@ def wire_core_services(
     )
     chat_client = ChatClientFactory.create(config)
     command_bus = InMemoryCommandBus()
+    event_bus = InMemoryEventBus()
+    guardrail_scaling = GuardrailScalingConfig()
     turn_parser = TurnParserService(ReviewResponseParser())
     conversation_logger = MarkdownConversationLogger(
         base_dir=artifact_root / "conversations"
@@ -362,6 +372,7 @@ def wire_core_services(
         logger=logger_port,
         conversation_logger=conversation_logger,
         max_turns=config.llm_max_turns,
+        guardrail_scaling=guardrail_scaling,
         turn_observer=turn_observer,
         max_advisor_blocks=config.advisor_max_blocks,
         prompt_renderer=renderer,
@@ -389,6 +400,7 @@ def wire_core_services(
         max_turns=config.llm_max_turns,
         prompt_renderer=renderer,
         logger=logger_port,
+        guardrail_scaling=guardrail_scaling,
     )
     verifier_conversation = VerificationConversation(
         verifier_dependencies, VerificationResponseParser()
@@ -410,6 +422,7 @@ def wire_core_services(
     )
     orchestration_dependencies = MultiPhaseReviewDependencies(
         command_bus=command_bus,
+        event_bus=event_bus,
         tool_factory=lambda repo_path, changed_files, base_sha: ExplorationToolService(
             repo_path, changed_files=changed_files, base_sha=base_sha
         ),
@@ -459,7 +472,7 @@ def wire_core_services(
     command_bus.register(
         ConversationCompletedEvent, event_logger.log_conversation_completed
     )
-    command_bus.register(PhaseCompletedEvent, event_logger.log_phase_completed)
+    event_bus.subscribe(PhaseCompletedEvent, event_logger.log_phase_completed)
     command_bus.register(FindingsAggregatedEvent, event_logger.log_findings_aggregated)
     plan = _build_review_plan()
     llm_review: LlmReviewPort = LlmAgentAdapter(
@@ -500,6 +513,7 @@ def wire_core_services(
         llm_review=llm_review,
         command_bus=command_bus,
         conversation_logger=conversation_logger,
+        event_bus=event_bus,
         logger_port=logger_port,
         notifier=notifier,
         fragment_repository=fragment_repository,
