@@ -11,7 +11,6 @@ from pr_auto_reviewer.domain.value_objects.turn_kind import TurnKind
 from pr_auto_reviewer.domain.value_objects.turn_parse_result import (
     TurnParseResult,
 )
-
 from tests.fakes import FakeConversationPromptRenderer
 
 from ._helpers import _agent_service
