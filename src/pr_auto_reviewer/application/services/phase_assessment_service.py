@@ -17,6 +17,9 @@ from pr_auto_reviewer.application.ports.outbound.conversation_prompt_renderer_po
 from pr_auto_reviewer.application.ports.outbound.phase_assessment_port import (
     PhaseAssessmentPort,
 )
+from pr_auto_reviewer.application.services.conversation_budget_session import (
+    ConversationBudgetSession,
+)
 from pr_auto_reviewer.domain.entities.advisor_agent import AdvisorAgent
 from pr_auto_reviewer.domain.exceptions.llm_response_malformed_error import (
     LlmResponseMalformedError,
@@ -79,7 +82,9 @@ class PhaseAssessmentService(PhaseAssessmentPort):
             raw = self._chat_port.send(
                 messages,
                 purpose=ConversationPurpose.ADVISOR_PHASE,
-                session_id=interaction.review_session,
+                session_id=ConversationBudgetSession.for_phase(
+                    interaction.review_session, phase.phase_name,
+                ),
             )
         except LlmUnavailableError:
             raise

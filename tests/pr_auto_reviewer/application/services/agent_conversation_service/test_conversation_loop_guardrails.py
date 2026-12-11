@@ -23,19 +23,23 @@ from ._helpers import *
 class TestConversationLoopGuardrails:
     """Guardrail behaviour of the AgentConversationService loop."""
 
-    def test_reviewer_budget_session_is_scoped_to_phase(self) -> None:
+    @pytest.mark.parametrize(
+        "purpose",
+        (
+            ConversationPurpose.REVIEWER_PHASE,
+            ConversationPurpose.ENGINEER_PHASE,
+            ConversationPurpose.ARCHITECT_PHASE,
+            ConversationPurpose.ADVISOR_TURN,
+            ConversationPurpose.ADVISOR_PHASE,
+            ConversationPurpose.MANAGER_BRIEF,
+        ),
+    )
+    def test_agent_budget_session_is_scoped_to_phase(self, purpose) -> None:
         session_id = AgentConversationCommandRunner._budget_session_id(
-            "review-1", "bug-hunt-diff", ConversationPurpose.REVIEWER_PHASE,
+            "review-1", "bug-hunt-diff", purpose,
         )
 
         assert session_id == "review-1:phase:bug-hunt-diff"
-
-    def test_advisor_budget_session_keeps_review_scope(self) -> None:
-        session_id = AgentConversationCommandRunner._budget_session_id(
-            "review-1", "bug-hunt-diff", ConversationPurpose.ADVISOR_TURN,
-        )
-
-        assert session_id == "review-1"
 
     def test_verdict_without_tools_is_demanded_then_accepted_after_tool_call(
         self, mock_chat_port, mock_command_bus,

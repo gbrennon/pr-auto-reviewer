@@ -10,6 +10,9 @@ from pr_auto_reviewer.application.ports.outbound.conversation_prompt_renderer_po
 from pr_auto_reviewer.application.ports.outbound.next_phase_briefing_port import (
     NextPhaseBriefingPort,
 )
+from pr_auto_reviewer.application.services.conversation_budget_session import (
+    ConversationBudgetSession,
+)
 from pr_auto_reviewer.application.services.identifier_grounding_filter_service import (
     IdentifierGroundingFilterService,
 )
@@ -104,7 +107,9 @@ class NextPhaseBriefingService(NextPhaseBriefingPort):
             return self._chat_port.send(
                 messages,
                 purpose=ConversationPurpose.MANAGER_BRIEF,
-                session_id=review_session,
+                session_id=ConversationBudgetSession.for_phase(
+                    review_session, phase_name,
+                ),
             )
         except LlmUnavailableError:
             raise
