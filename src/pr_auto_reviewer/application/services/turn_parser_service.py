@@ -319,6 +319,7 @@ class TurnParserService(ParseReviewTurnPort):
                     arguments={"args": match.group("args").strip()},
                 ),
             )
+
         def _parse_items(
             self, content: str,
         ) -> list[dict[str, Any]] | None:
