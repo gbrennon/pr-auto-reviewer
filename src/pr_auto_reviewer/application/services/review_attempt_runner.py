@@ -15,6 +15,9 @@ from pr_auto_reviewer.domain.exceptions.max_turns_exceeded_error import (
     MaxTurnsExceededError,
 )
 from pr_auto_reviewer.domain.exceptions.review_verdict_error import ReviewVerdictError
+from pr_auto_reviewer.domain.exceptions.unparseable_review_response_error import (
+    UnparseableReviewResponseError,
+)
 from pr_auto_reviewer.domain.messages.commands.run_multi_phase_review_command import (
     RunMultiPhaseReviewCommand,
 )
@@ -99,12 +102,20 @@ class ReviewAttemptRunner:
         try:
             return callback(command.plan, context, ""), None
         except LlmUnavailableError as exc:
-            if not isinstance(exc, MaxTurnsExceededError):
+            if not isinstance(
+                exc, (MaxTurnsExceededError, UnparseableReviewResponseError)
+            ):
                 raise
-            self._dependencies.logger.warning(
-                f"Full-review attempt {attempt + 1}/{self._dependencies.max_retries} "
-                "exceeded max turns"
-            )
+            if isinstance(exc, UnparseableReviewResponseError):
+                self._dependencies.logger.warning(
+                    f"Full-review attempt {attempt + 1}/"
+                    f"{self._dependencies.max_retries} returned an unparseable response"
+                )
+            else:
+                self._dependencies.logger.warning(
+                    f"Full-review attempt {attempt + 1}/{self._dependencies.max_retries} "
+                    "exceeded max turns"
+                )
             return None, exc
 
 
@@ -167,11 +178,18 @@ class ReviewAttemptRunner:
         try:
             return callback(command.plan, self._context(command), feedback), None
         except LlmUnavailableError as exc:
-            if not isinstance(exc, MaxTurnsExceededError):
+            if not isinstance(
+                exc, (MaxTurnsExceededError, UnparseableReviewResponseError)
+            ):
                 raise
-            self._dependencies.logger.warning(
-                "Feedback review attempt exceeded max turns"
-            )
+            if isinstance(exc, UnparseableReviewResponseError):
+                self._dependencies.logger.warning(
+                    "Feedback review attempt returned an unparseable response"
+                )
+            else:
+                self._dependencies.logger.warning(
+                    "Feedback review attempt exceeded max turns"
+                )
             return None, exc
 
     def _context(self, command: RunMultiPhaseReviewCommand) -> ReviewExecutionContext:

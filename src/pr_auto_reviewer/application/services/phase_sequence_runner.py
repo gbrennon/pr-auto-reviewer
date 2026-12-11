@@ -12,6 +12,9 @@ from pr_auto_reviewer.domain.exceptions.max_turns_exceeded_error import (
 from pr_auto_reviewer.domain.exceptions.review_budget_exhausted_error import (
     ReviewBudgetExhaustedError,
 )
+from pr_auto_reviewer.domain.exceptions.unparseable_review_response_error import (
+    UnparseableReviewResponseError,
+)
 from pr_auto_reviewer.domain.messages.commands.run_agent_conversation_command import (
     RunAgentConversationCommand,
 )
@@ -140,7 +143,11 @@ class PhaseSequenceRunner:
             request.state.started[0] += 1
             try:
                 return self._dispatch_phase(request, tool)
-            except (MaxTurnsExceededError, AdvisorBlockedError):
+            except (
+                MaxTurnsExceededError,
+                UnparseableReviewResponseError,
+                AdvisorBlockedError,
+            ):
                 if attempt == self._dependencies.max_retries - 1:
                     raise
                 tool = self._tool_for(request.state)
