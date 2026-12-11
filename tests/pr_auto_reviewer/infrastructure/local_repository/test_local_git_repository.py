@@ -7,9 +7,11 @@ installed so they do not break CI/CD runners that lack git.
 from __future__ import annotations
 
 import shutil
+import socket
 import subprocess
 from pathlib import Path
 from unittest.mock import patch
+from uuid import uuid4
 
 import pytest
 import requests
@@ -246,6 +248,35 @@ class TestLocalGitRepository:
         env = sut._auth_env()
 
         assert "-l deploy" in env["GIT_SSH_COMMAND"]
+
+    def test_auth_env_uses_systemd_agent_when_process_socket_missing(
+        self, tmp_path: Path, monkeypatch,
+    ) -> None:
+        agent_socket = Path("/tmp") / f"prar-{uuid4().hex[:8]}.sock"
+        with socket.socket(socket.AF_UNIX) as server:
+            server.bind(str(agent_socket))
+            monkeypatch.delenv("SSH_AUTH_SOCK", raising=False)
+            with patch(
+                "pr_auto_reviewer.infrastructure.local_repository."
+                "local_git_repository.subprocess.run",
+                return_value=subprocess.CompletedProcess(
+                    ["systemctl", "--user", "show-environment"],
+                    0,
+                    stdout=f"SSH_AUTH_SOCK={agent_socket}\n",
+                    stderr="",
+                ),
+            ) as run:
+                sut = LocalGitRepository(tmp_path / "clones")
+                env = sut._auth_env()
+            run.assert_called_once_with(
+                ["systemctl", "--user", "show-environment"],
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=2,
+            )
+        agent_socket.unlink(missing_ok=True)
+        assert env["SSH_AUTH_SOCK"] == str(agent_socket)
 
     def test_no_credentials_yields_plain_env_without_auth_vars(self, tmp_path: Path) -> None:
         sut = LocalGitRepository(tmp_path / "clones")
