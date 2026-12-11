@@ -262,6 +262,22 @@ class TestTurnParserService:
         assert result.metadata is not None
         assert result.metadata["verdict"] == "approved"
 
+    def test_verdict_after_xml_tool_call_is_not_discarded(self) -> None:
+        content = (
+            "<tool_call><function=read_file><parameter=args>src/app.py"
+            "</parameter></function></tool_call>\n"
+            '{"verdict": "approved", "reason": "clean", "summary": "No issues", '
+            '"items": [], "suggestions": [], "praise": []}'
+        )
+
+        result = TurnParserService(ReviewResponseParser()).execute(
+            ParseReviewTurnRequest(content=content)
+        )
+
+        assert result.kind == TurnKind.VERDICT.value
+        assert result.metadata is not None
+        assert result.metadata["verdict"] == "approved"
+
     def test_read_file_tool_call_preserves_line_range(self) -> None:
         content = (
             '```json\n{"action": "read_file", "args": "src/app.py", '
