@@ -16,6 +16,9 @@ from pr_auto_reviewer.application.ports.outbound.conversation_prompt_renderer_po
 from pr_auto_reviewer.application.ports.outbound.phase_turn_observer_port import (
     PhaseTurnObserverPort,
 )
+from pr_auto_reviewer.application.services.conversation_budget_session import (
+    ConversationBudgetSession,
+)
 from pr_auto_reviewer.domain.entities.advisor_agent import AdvisorAgent
 from pr_auto_reviewer.domain.exceptions.llm_response_malformed_error import (
     LlmResponseMalformedError,
@@ -80,11 +83,14 @@ class PhaseTurnObserverService(PhaseTurnObserverPort):
             changed_files,
         )
         messages = self._build_turn_messages(evidence)
+        budget_session = ConversationBudgetSession.for_phase(
+            session, evidence.phase_name,
+        )
         try:
             raw = self._chat_port.send(
                 messages,
                 purpose=ConversationPurpose.ADVISOR_TURN,
-                session_id=session,
+                session_id=budget_session,
             )
         except LlmUnavailableError:
             raise
