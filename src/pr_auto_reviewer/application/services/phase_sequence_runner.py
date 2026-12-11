@@ -115,7 +115,7 @@ class PhaseSequenceRunner:
                 request,
                 prompt=corrected,
                 existing_ids=request.existing_ids | ids,
-                continuation_messages=result.conversation_messages,
+                continuation_messages=(),
             )
         )
         return self._adjudicator.adjudicate(
