@@ -26,6 +26,9 @@ from pr_auto_reviewer.application.services.agent_conversation_evidence_builder i
 from pr_auto_reviewer.application.services.agent_conversation_transcript_recorder import (
     ConversationTranscriptRecorder,
 )
+from pr_auto_reviewer.application.services.conversation_budget_session import (
+    ConversationBudgetSession,
+)
 from pr_auto_reviewer.application.services.phase_result_builder import (
     PhaseResultBuilder,
 )
@@ -48,9 +51,6 @@ from pr_auto_reviewer.domain.value_objects.conversation_message import (
     ConversationMessage,
 )
 from pr_auto_reviewer.domain.value_objects.conversation_prompt import ConversationPrompt
-from pr_auto_reviewer.domain.value_objects.conversation_purpose import (
-    ConversationPurpose,
-)
 from pr_auto_reviewer.domain.value_objects.conversation_turn_state import (
     ConversationTurnState,
 )
@@ -305,10 +305,8 @@ class VerdictTurnHandler:
         command: Any,
     ) -> tuple[str | None, TurnParseResult | None]:
         """Send one verdict-only request and parse its response."""
-        session_id = (
-            f"{command.review_session}:phase:{command.phase_name}"
-            if command.purpose is ConversationPurpose.REVIEWER_PHASE
-            else command.review_session
+        session_id = ConversationBudgetSession.for_phase(
+            command.review_session, command.phase_name,
         )
         try:
             content = self._dependencies.chat_port.send(
@@ -336,10 +334,8 @@ class VerdictTurnHandler:
     ) -> TurnParseResult | None:
         """Send and parse the optional metadata request."""
         command = context.command
-        session_id = (
-            f"{command.review_session}:phase:{command.phase_name}"
-            if command.purpose is ConversationPurpose.REVIEWER_PHASE
-            else command.review_session
+        session_id = ConversationBudgetSession.for_phase(
+            command.review_session, command.phase_name,
         )
         try:
             content = self._dependencies.chat_port.send(
