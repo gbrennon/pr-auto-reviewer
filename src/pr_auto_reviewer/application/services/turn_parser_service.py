@@ -290,11 +290,9 @@ class TurnParserService(ParseReviewTurnPort):
         def parse(self, content: str) -> TurnParseResult:
             """Parse one response into a tool, verdict, or failure result."""
             xml_tool = self._xml_tool(content)
-            if xml_tool is not None:
-                return xml_tool
             extracted_items = self._parse_items(content)
             if extracted_items is None:
-                return TurnParseResult(kind=TurnKind.UNPARSEABLE)
+                return xml_tool or TurnParseResult(kind=TurnKind.UNPARSEABLE)
             parsed = self._json_parser.parse(content)
             target = self._target(parsed)
             tool_result = self._tool_result(target)
@@ -303,7 +301,10 @@ class TurnParserService(ParseReviewTurnPort):
             verdict_result = self._structured_verdict(target)
             if verdict_result is not None:
                 return verdict_result
-            return self._fallback(content, parsed, extracted_items)
+            fallback = self._fallback(content, parsed, extracted_items)
+            if fallback.kind != TurnKind.UNPARSEABLE:
+                return fallback
+            return xml_tool or fallback
 
 
         def _xml_tool(self, content: str) -> TurnParseResult | None:
