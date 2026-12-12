@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from dataclasses import FrozenInstanceError
 
 import pytest
@@ -103,12 +104,18 @@ class TestForgejoPrLister:
 
     def test_list_recent_when_api_throws_then_logs_exception_detail(self, caplog):
         adapter = _adapter({"/repos/o/r/pulls": ConnectionError("down")})
+        caplog.set_level(
+            logging.WARNING,
+            logger="pr_auto_reviewer.infrastructure.forgejo.pr_lister",
+        )
 
-        with caplog.at_level("WARNING"):
-            result = adapter.list_recent("o/r", "2026-12-12T00:00:00Z")
+        result = adapter.list_recent("o/r", "2026-12-12T00:00:00Z")
 
         assert result == []
-        assert "Failed to list recent PRs for o/r: down" in caplog.text
+        assert any(
+            record.message == "Failed to list recent PRs for o/r: down"
+            for record in caplog.records
+        )
 
     def test_get_pr_when_missing_number_then_returns_none(self):
         adapter = _adapter({"/repos/o/r/pulls/1": {"head": {"sha": "a" * 40}}})
