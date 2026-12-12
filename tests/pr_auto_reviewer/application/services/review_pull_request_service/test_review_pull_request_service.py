@@ -186,6 +186,44 @@ class TestReviewPullRequestService:
 
         mock_pr_repository.save.assert_not_called()
 
+    def test_publication_failure_does_not_persist_review_state(
+        self,
+        mock_pr_repository,
+        mock_changeset_fetcher,
+        mock_review_context_factory,
+        mock_llm_review,
+        mock_review_publisher,
+    ):
+        cmd = _cmd()
+        diff = _diff_fixture(cmd.pr_id, cmd.head_sha)
+        mock_pr_repository.find.return_value = None
+        mock_changeset_fetcher.fetch.return_value = diff
+        mock_llm_review.review_prompt.return_value = _review(
+            ReviewVerdict.APPROVED,
+            items=[ReviewFinding(
+                id="publish-failure-finding",
+                severity=ItemSeverity.MINOR,
+                category=IssueCategory.QUALITY,
+                file_path="src/main.py",
+                description="Grounded publish failure finding",
+            )],
+        )
+        mock_review_publisher.publish.side_effect = RuntimeError("publish failed")
+
+        service = ReviewPullRequestService(ReviewPullRequestDependencies(
+            mock_pr_repository,
+            mock_changeset_fetcher,
+            mock_review_context_factory,
+            mock_llm_review,
+            mock_review_publisher,
+            logger=FakeLogger(),
+        ))
+
+        with pytest.raises(RuntimeError, match="publish failed"):
+            service.execute(_request(cmd))
+
+        mock_pr_repository.save.assert_not_called()
+
     def test_force_bypasses_idempotency_guard(
         self, mock_pr_repository, mock_changeset_fetcher,
         mock_review_context_factory, mock_llm_review, mock_review_publisher,
