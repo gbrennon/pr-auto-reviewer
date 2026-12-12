@@ -53,7 +53,9 @@ class ConversationGuardrails:
     ) -> tuple[ConversationDecision, ConversationGuardrails]:
         """Count an empty response and decide whether to reprompt or give up."""
         next_state = replace(
-            self, consecutive_empty=self.consecutive_empty + 1
+            self,
+            consecutive_empty=self.consecutive_empty + 1,
+            consecutive_unparseable=0,
         )
         if next_state.consecutive_empty >= self.max_empty_responses:
             return ConversationDecision.EXCEEDED_EMPTY, next_state
@@ -65,6 +67,7 @@ class ConversationGuardrails:
         """Count an unparseable response and decide to reprompt or give up."""
         next_state = replace(
             self,
+            consecutive_empty=0,
             consecutive_unparseable=self.consecutive_unparseable + 1,
         )
         if (

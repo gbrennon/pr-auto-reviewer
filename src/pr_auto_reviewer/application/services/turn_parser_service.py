@@ -248,6 +248,13 @@ class TurnParserService(ParseReviewTurnPort):
     class _ContentParser:
         """Parse tool calls and strict verdict envelopes."""
 
+        _XML_TOOL_CALL: ClassVar[re.Pattern[str]] = re.compile(
+            r"<tool_call>\s*<function=(?P<action>[^>\s]+)>\s*"
+            r"<parameter\s*=\s*args>\s*(?P<args>.*?)\s*</parameter>\s*"
+            r"</function>\s*</tool_call>",
+            re.IGNORECASE | re.DOTALL,
+        )
+
         _DICT_ARG_KEYS: ClassVar[dict[str, list[str]]] = {
             "read_file": ["file", "file_path"],
             "list_directory": ["path", "directory_path"],
@@ -282,9 +289,10 @@ class TurnParserService(ParseReviewTurnPort):
 
         def parse(self, content: str) -> TurnParseResult:
             """Parse one response into a tool, verdict, or failure result."""
+            xml_tool = self._xml_tool(content)
             extracted_items = self._parse_items(content)
             if extracted_items is None:
-                return TurnParseResult(kind=TurnKind.UNPARSEABLE)
+                return xml_tool or TurnParseResult(kind=TurnKind.UNPARSEABLE)
             parsed = self._json_parser.parse(content)
             target = self._target(parsed)
             tool_result = self._tool_result(target)
@@ -293,7 +301,24 @@ class TurnParserService(ParseReviewTurnPort):
             verdict_result = self._structured_verdict(target)
             if verdict_result is not None:
                 return verdict_result
-            return self._fallback(content, parsed, extracted_items)
+            fallback = self._fallback(content, parsed, extracted_items)
+            if fallback.kind != TurnKind.UNPARSEABLE:
+                return fallback
+            return xml_tool or fallback
+
+
+        def _xml_tool(self, content: str) -> TurnParseResult | None:
+            """Parse the XML-like tool-call format emitted by some models."""
+            match = self._XML_TOOL_CALL.search(content)
+            if match is None:
+                return None
+            return TurnParseResult(
+                kind=TurnKind.TOOL_CALL,
+                tool_call=ToolCall(
+                    tool_name=match.group("action"),
+                    arguments={"args": match.group("args").strip()},
+                ),
+            )
 
         def _parse_items(
             self, content: str,

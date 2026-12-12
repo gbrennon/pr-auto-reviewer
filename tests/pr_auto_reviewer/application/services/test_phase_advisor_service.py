@@ -119,6 +119,7 @@ class TestPhaseAdvisor:
         messages = chat.send.call_args.args[0]
         assert any("impressive" in m.content for m in messages)
         assert chat.send.call_args.kwargs["purpose"] is ConversationPurpose.ADVISOR_PHASE
+        assert chat.send.call_args.kwargs["session_id"] == "test-session:phase:Bug Hunt"
 
     def test_assess_publishes_exchange_with_grade_metadata(self) -> None:
         chat = MagicMock()
@@ -156,6 +157,34 @@ class TestPhaseAdvisor:
         assert event.role == "advisor"
         assert event.metadata["grade"] == "whatever"
         assert event.metadata["feedback"] == "drifted"
+        assert chat.send.call_args.kwargs["session_id"] == (
+            "test-session:phase:Bug Hunt — Diff"
+        )
+
+    def test_observe_uses_distinct_budget_session_for_each_phase(self) -> None:
+        chat = MagicMock()
+        chat.send.return_value = '{"grade": "okok", "feedback": ""}'
+        advisor = PhaseTurnObserverService(
+            chat_port=chat,
+            prompt_renderer=FakeContextPromptRenderer(),
+            logger=FakeLoggerPort(),
+        )
+
+        for phase_name in ("Bug Hunt — Diff", "Architecture Review"):
+            advisor.observe(
+                AdvisorTurnEvidence(
+                    phase_name=phase_name,
+                    turn_kind=TurnKind.TOOL_CALL,
+                ),
+                review_session="test-session",
+            )
+
+        assert [
+            call.kwargs["session_id"] for call in chat.send.call_args_list
+        ] == [
+            "test-session:phase:Bug Hunt — Diff",
+            "test-session:phase:Architecture Review",
+        ]
 
     def test_observe_passes_changed_files_in_user_prompt(self) -> None:
         chat = MagicMock()

@@ -22,6 +22,9 @@ from pr_auto_reviewer.application.services.agent_conversation_tool_turn_handler 
 from pr_auto_reviewer.application.services.agent_conversation_transcript_recorder import (
     ConversationTranscriptRecorder,
 )
+from pr_auto_reviewer.application.services.conversation_budget_session import (
+    ConversationBudgetSession,
+)
 from pr_auto_reviewer.application.services.pr_identifier_service import (
     PRIdentifierService,
 )
@@ -33,6 +36,9 @@ from pr_auto_reviewer.application.services.verdict_turn_handler import (
 )
 from pr_auto_reviewer.domain.exceptions.advisor_blocked_error import AdvisorBlockedError
 from pr_auto_reviewer.domain.exceptions.llm_unavailable_error import LlmUnavailableError
+from pr_auto_reviewer.domain.exceptions.unparseable_review_response_error import (
+    UnparseableReviewResponseError,
+)
 from pr_auto_reviewer.domain.messages.commands.parse_review_turn_command import (
     ParseReviewTurnCommand,
 )
@@ -101,10 +107,10 @@ class ConversationTurnProcessor:
         state.guardrails = state.guardrails.advance_turn()
         if not content:
             return self.empty_response(state)
-        state.guardrails = state.guardrails.mark_consecutive_success()
         parsed = self._dispatch_response(content, state, context)
         if parsed.kind is TurnKind.UNPARSEABLE:
             return self.unparseable_response(state)
+        state.guardrails = state.guardrails.mark_consecutive_success()
         state.messages.append(
             ConversationMessage(
                 role="assistant",
@@ -133,7 +139,7 @@ class ConversationTurnProcessor:
         """Record an unparseable response and append its bounded reprompt."""
         decision, state.guardrails = state.guardrails.record_unparseable_response()
         if decision is ConversationDecision.EXCEEDED_UNPARSEABLE:
-            raise LlmUnavailableError(
+            raise UnparseableReviewResponseError(
                 f"LLM returned unparseable response "
                 f"{state.guardrails.consecutive_unparseable} consecutive "
                 f"times at turn {state.guardrails.turn}"
@@ -149,10 +155,9 @@ class ConversationTurnProcessor:
         phase_name: str,
         purpose: ConversationPurpose,
     ) -> str:
-        """Scope reviewer budgets to a phase without changing transcript IDs."""
-        if purpose is not ConversationPurpose.REVIEWER_PHASE:
-            return review_session
-        return f"{review_session}:phase:{phase_name}"
+        """Scope each model agent budget to its phase."""
+        del self, purpose
+        return ConversationBudgetSession.for_phase(review_session, phase_name)
 
     def route_parsed(
         self,
