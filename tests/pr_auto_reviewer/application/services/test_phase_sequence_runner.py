@@ -37,7 +37,7 @@ from tests.pr_auto_reviewer.application.services.fake_logger import FakeLoggerPo
 
 
 class TestPhaseSequenceRunner:
-    def test_advisor_retry_starts_without_rejected_conversation_history(self) -> None:
+    def test_advisor_retry_continues_rejected_conversation_history(self) -> None:
         advisor = MagicMock()
         advisor.assess.side_effect = [
             AdvisorDirective(
@@ -64,6 +64,9 @@ class TestPhaseSequenceRunner:
                         ConversationMessage(
                             role="assistant", content="rejected response"
                         ),
+                        ConversationMessage(
+                            role="tool", content="rejected tool result"
+                        ),
                     ),
                 ),
                 PhaseResult(llm_verdict="approved"),
@@ -85,8 +88,66 @@ class TestPhaseSequenceRunner:
 
         runner._run_iteration(state, 0, phase, ReviewLoopBudget(2))
 
-        assert run_phase.call_args_list[0].args[0].continuation_messages == ()
-        assert run_phase.call_args_list[1].args[0].continuation_messages == ()
+        initial_messages = run_phase.call_args_list[0].args[0].continuation_messages
+        assert initial_messages == ()
+        assert run_phase.call_args_list[1].args[0].continuation_messages == (
+            ConversationMessage(role="assistant", content="rejected response"),
+            ConversationMessage(role="tool", content="rejected tool result"),
+        )
+
+    def test_rerun_command_carries_and_returns_continuation_messages(self) -> None:
+        initial_messages = (
+            ConversationMessage(role="assistant", content="rejected response"),
+            ConversationMessage(role="tool", content="rejected tool result"),
+        )
+        advisor = MagicMock()
+        advisor.assess.side_effect = [
+            AdvisorDirective(
+                grade=SubAgentGrade.DONT_DO_THIS,
+                feedback="redo the assigned review",
+            ),
+            AdvisorDirective(grade=SubAgentGrade.ACCEPTABLE),
+        ]
+        manager = MagicMock()
+        manager.brief.return_value = "simplified assignment"
+        command_bus = MagicMock()
+        dispatches: list[RunAgentConversationCommand] = []
+
+        def dispatch(command: object) -> PhaseResult:
+            assert isinstance(command, RunAgentConversationCommand)
+            dispatches.append(command)
+            if len(dispatches) == 1:
+                return PhaseResult(conversation_messages=initial_messages)
+            return PhaseResult(conversation_messages=command.continuation_messages)
+
+        command_bus.dispatch.side_effect = dispatch
+        dependencies = MultiPhaseReviewDependencies(
+            command_bus=command_bus,
+            tool_factory=lambda *_: object(),
+            logger=FakeLoggerPort(),
+            advisor=advisor,
+            manager=manager,
+            max_conversations=2,
+            max_advisor_corrections=1,
+        )
+        runner = PhaseSequenceRunner(dependencies)
+        phase = ReviewPhase(
+            phase_id="engineer",
+            phase_name="Engineer Review",
+            system_prompt="review",
+        )
+        plan = ReviewPlan(phases=(phase,), methodology="inspect and verify")
+        context = ReviewExecutionContext(
+            repo_path=Path("."),
+            changed_files=("src/example.py",),
+            model="test-model",
+        )
+        state = PhaseSequenceState(plan, context)
+
+        result = runner._run_iteration(state, 0, phase, ReviewLoopBudget(2))
+
+        assert dispatches[1].continuation_messages is initial_messages
+        assert result.conversation_messages is initial_messages
 
     def test_budget_exhaustion_stops_before_second_phase_dispatch(self) -> None:
         command_bus = MagicMock()
