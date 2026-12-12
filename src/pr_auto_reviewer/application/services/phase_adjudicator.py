@@ -80,7 +80,11 @@ class PhaseAdjudicator:
             item.id for item in request.phase_result.items if item.id
         )
         return PhaseAdjudicationRequest(
-            phase_result=request.rerun(corrected_prompt, existing_ids),
+            phase_result=request.rerun(
+                corrected_prompt,
+                existing_ids,
+                request.phase_result.conversation_messages,
+            ),
             context=request.context,
             prompt=corrected_prompt,
             assignment=manager_replan or request.assignment,
