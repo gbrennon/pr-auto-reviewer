@@ -26,6 +26,9 @@ from pr_auto_reviewer.application.ports.outbound.pull_request_repository_port im
     PullRequestRepositoryPort,
 )
 from pr_auto_reviewer.domain.entities.pull_request import PullRequest
+from pr_auto_reviewer.domain.exceptions.preflight_verification_error import (
+    PreflightVerificationError,
+)
 from pr_auto_reviewer.domain.exceptions.repository_fetch_error import (
     RepositoryFetchError,
 )
@@ -1278,3 +1281,49 @@ class TestPollingDaemon:
             for request in review_service.executed_requests
         ]
         assert reviewed_repositories == ["github:owner/app"]
+    def test_handles_preflight_verification_error_without_unexpected_traceback(
+        self, config: PollingDaemonConfig, mock_review_service: MagicMock
+    ) -> None:
+        open_pr = OpenPullRequest(
+            pr_id=PullRequestId(repository="github:forging-blocks-org/forging-blocks", number=356),
+            head_sha=CommitSha("c4ba128"),
+            title="Fix bug",
+            is_draft=False,
+        )
+        repo_lister = MockRepoLister(
+            [RepoInfo("github:forging-blocks-org/forging-blocks")]
+        )
+        pr_lister = MockPrLister([open_pr])
+        mock_review_service.execute.side_effect = PreflightVerificationError(
+            platform="github",
+            org="forging-blocks-org",
+            role="manager",
+            http_status=403,
+            step="write_access",
+            token_source="GITHUB_MANAGER_TOKEN",
+        )
+        daemon = PollingDaemon(
+            config=config,
+            repo_lister=repo_lister,
+            pr_lister=pr_lister,
+            review_service=mock_review_service,
+        )
+
+        with patch(
+            "pr_auto_reviewer.presentation.polling_daemon.polling_daemon.logger"
+        ) as mock_logger:
+            daemon.start()
+
+        preflight_warnings = [
+            call
+            for call in mock_logger.warning.call_args_list
+            if "Preflight verification failed for PR #%d" in str(call)
+            and "HTTP 403 during write_access" in str(call)
+        ]
+        assert len(preflight_warnings) == 1
+        unexpected_calls = [
+            call
+            for call in mock_logger.exception.call_args_list
+            if "Unexpected error processing PR #356" in str(call)
+        ]
+        assert len(unexpected_calls) == 0
