@@ -84,7 +84,9 @@ class PhaseTurnObserverService(PhaseTurnObserverPort):
         )
         messages = self._build_turn_messages(evidence)
         budget_session = ConversationBudgetSession.for_phase(
-            session, evidence.phase_name,
+            session,
+            evidence.phase_name,
+            SubAgentRole.ADVISOR.value,
         )
         try:
             raw = self._chat_port.send(

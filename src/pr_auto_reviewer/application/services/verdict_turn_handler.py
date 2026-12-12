@@ -306,7 +306,7 @@ class VerdictTurnHandler:
     ) -> tuple[str | None, TurnParseResult | None]:
         """Send one verdict-only request and parse its response."""
         session_id = ConversationBudgetSession.for_phase(
-            command.review_session, command.phase_name,
+            command.review_session, command.phase_name, command.subagent_role,
         )
         try:
             content = self._dependencies.chat_port.send(
@@ -335,7 +335,7 @@ class VerdictTurnHandler:
         """Send and parse the optional metadata request."""
         command = context.command
         session_id = ConversationBudgetSession.for_phase(
-            command.review_session, command.phase_name,
+            command.review_session, command.phase_name, command.subagent_role,
         )
         try:
             content = self._dependencies.chat_port.send(

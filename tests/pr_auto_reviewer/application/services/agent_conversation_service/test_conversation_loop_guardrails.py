@@ -41,6 +41,25 @@ class TestConversationLoopGuardrails:
 
         assert session_id == "review-1:phase:bug-hunt-diff"
 
+    def test_agent_budget_session_is_independent_per_subagent_role(self) -> None:
+        """Distinct subagent roles receive isolated budget session identifiers."""
+        engineer = AgentConversationCommandRunner._budget_session_id(
+            "review-1",
+            "bug-hunt-diff",
+            ConversationPurpose.REVIEWER_PHASE,
+            "engineer",
+        )
+        architect = AgentConversationCommandRunner._budget_session_id(
+            "review-1",
+            "bug-hunt-diff",
+            ConversationPurpose.REVIEWER_PHASE,
+            "architect",
+        )
+
+        assert engineer == "review-1:phase:bug-hunt-diff:role:engineer"
+        assert architect == "review-1:phase:bug-hunt-diff:role:architect"
+        assert engineer != architect
+
     def test_verdict_without_tools_is_demanded_then_accepted_after_tool_call(
         self, mock_chat_port, mock_command_bus,
     ) -> None:

@@ -108,7 +108,7 @@ class NextPhaseBriefingService(NextPhaseBriefingPort):
                 messages,
                 purpose=ConversationPurpose.MANAGER_BRIEF,
                 session_id=ConversationBudgetSession.for_phase(
-                    review_session, phase_name,
+                    review_session, phase_name, SubAgentRole.MANAGER.value,
                 ),
             )
         except LlmUnavailableError:

@@ -102,6 +102,7 @@ class ConversationTurnProcessor:
                 command.review_session,
                 command.phase_name,
                 command.purpose,
+                command.subagent_role,
             ),
         )
         state.guardrails = state.guardrails.advance_turn()
@@ -154,10 +155,13 @@ class ConversationTurnProcessor:
         review_session: str,
         phase_name: str,
         purpose: ConversationPurpose,
+        subagent_role: str = "",
     ) -> str:
-        """Scope each model agent budget to its phase."""
+        """Scope each model agent budget to its phase and role."""
         del self, purpose
-        return ConversationBudgetSession.for_phase(review_session, phase_name)
+        return ConversationBudgetSession.for_phase(
+            review_session, phase_name, subagent_role,
+        )
 
     def route_parsed(
         self,

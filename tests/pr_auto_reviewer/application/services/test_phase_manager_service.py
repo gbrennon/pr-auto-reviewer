@@ -74,7 +74,7 @@ class TestPhaseManager:
         assert any("architect" in m.content for m in messages)
         assert any("src/a.py" in m.content for m in messages)
         assert chat.send.call_args.kwargs["session_id"] == (
-            "test-session:phase:Architecture Review"
+            "test-session:phase:Architecture Review:role:manager"
         )
 
     def test_brief_empty_reply_raises_malformed_error(self) -> None:
