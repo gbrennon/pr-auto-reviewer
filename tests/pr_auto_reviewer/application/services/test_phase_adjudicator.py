@@ -50,6 +50,7 @@ class TestPhaseAdjudicator:
         manager: RecordingManager,
         results: list[PhaseResult],
         max_advisor_corrections: int = 3,
+        initial_result: PhaseResult | None = None,
     ) -> tuple[PhaseAdjudicator, PhaseAdjudicationRequest]:
         dependencies = MultiPhaseReviewDependencies(
             command_bus=object(),
@@ -74,7 +75,7 @@ class TestPhaseAdjudicator:
             return next(rerun_results)
 
         request = PhaseAdjudicationRequest(
-            phase_result=PhaseResult(),
+            phase_result=initial_result or PhaseResult(),
             context=context,
             prompt="original prompt",
             assignment="original assignment",
@@ -256,3 +257,117 @@ class TestPhaseAdjudicator:
 
         assert received_messages is initial_messages
         assert result.conversation_messages is initial_messages
+    def test_manager_receives_failed_response_and_advisor_guidance(self) -> None:
+        manager = RecordingManager()
+        failed_result = PhaseResult(
+            llm_reason="peer reason explaining the failed response",
+            llm_summary="peer summary of the observed evidence",
+        )
+        adjudicator, request = self._request(
+            SequencedAdvisor(
+                [
+                    AdvisorDirective(
+                        grade=SubAgentGrade.DONT_DO_THIS,
+                        feedback="the peer ignored the assigned review boundary",
+                        improved_prompt=(
+                            "expected response: inspect the complete changeset "
+                            "before concluding"
+                        ),
+                    ),
+                    AdvisorDirective(grade=SubAgentGrade.ACCEPTABLE),
+                ]
+            ),
+            manager,
+            [PhaseResult(items=["corrected finding"])],
+            initial_result=failed_result,
+        )
+
+        adjudicator.adjudicate(
+            ReviewPhase(
+                phase_id="engineer",
+                phase_name="Engineer Review",
+                system_prompt="review",
+                role=EngineerAgent(),
+            ),
+            request,
+        )
+
+        manager_input = manager.calls[0]
+        assert "original assignment" in manager_input
+        assert "peer reason explaining the failed response" in manager_input
+        assert "peer summary of the observed evidence" in manager_input
+        assert "don't do this!" in manager_input
+        assert "the peer ignored the assigned review boundary" in manager_input
+        assert "expected response: inspect the complete changeset" in manager_input
+
+    def test_continuation_prompt_appends_guidance_and_preserves_peer_messages(
+        self,
+    ) -> None:
+        initial_messages = (
+            ConversationMessage(role="assistant", content="original peer response"),
+            ConversationMessage(role="tool", content="original tool evidence"),
+        )
+        received_prompt: str | None = None
+        received_messages: tuple[ConversationMessage, ...] | None = None
+
+        def rerun(
+            prompt: str,
+            _: frozenset[str],
+            continuation_messages: tuple[ConversationMessage, ...],
+        ) -> PhaseResult:
+            nonlocal received_prompt, received_messages
+            received_prompt = prompt
+            received_messages = continuation_messages
+            return PhaseResult(conversation_messages=continuation_messages)
+
+        advisor = SequencedAdvisor(
+            [
+                AdvisorDirective(
+                    grade=SubAgentGrade.DONT_DO_THIS,
+                    feedback="advisor rationale for restarting the phase",
+                    improved_prompt="expected response for the restarted phase",
+                ),
+                AdvisorDirective(grade=SubAgentGrade.ACCEPTABLE),
+            ]
+        )
+        manager = RecordingManager()
+        dependencies = MultiPhaseReviewDependencies(
+            command_bus=object(),
+            tool_factory=lambda *_: object(),
+            logger=FakeLoggerPort(),
+            advisor=advisor,
+            manager=manager,
+            max_advisor_corrections=1,
+        )
+        context = ReviewExecutionContext(
+            repo_path=Path("."),
+            changed_files=("src/example.py",),
+            model="test-model",
+        )
+        request = PhaseAdjudicationRequest(
+            phase_result=PhaseResult(conversation_messages=initial_messages),
+            context=context,
+            prompt="original prompt",
+            assignment="original assignment",
+            rerun=rerun,
+        )
+
+        adjudicator = PhaseAdjudicator(dependencies)
+        adjudicator.adjudicate(
+            ReviewPhase(
+                phase_id="engineer",
+                phase_name="Engineer Review",
+                system_prompt="review",
+                role=EngineerAgent(),
+            ),
+            request,
+        )
+
+        assert received_prompt is not None
+        assert "original prompt" in received_prompt
+        assert "advisor rationale for restarting the phase" in received_prompt
+        assert "expected response for the restarted phase" in received_prompt
+        assert "simplified assignment" in received_prompt
+        assert received_messages == initial_messages
+        assert received_messages[0].content == "original peer response"
+        assert received_messages[1].content == "original tool evidence"
