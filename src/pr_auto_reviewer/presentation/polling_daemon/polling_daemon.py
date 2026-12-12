@@ -34,6 +34,9 @@ from pr_auto_reviewer.application.services.pr_identifier_service import (
 from pr_auto_reviewer.domain.entities.pull_request import PullRequest
 from pr_auto_reviewer.domain.exceptions.empty_diff_error import EmptyDiffError
 from pr_auto_reviewer.domain.exceptions.llm_unavailable_error import LlmUnavailableError
+from pr_auto_reviewer.domain.exceptions.preflight_verification_error import (
+    PreflightVerificationError,
+)
 from pr_auto_reviewer.domain.exceptions.remote_operation_quarantined_error import (
     RemoteOperationQuarantinedError,
 )
@@ -295,6 +298,16 @@ class PollingDaemon:
                 )
         except EmptyDiffError:
             logger.warning("Empty diff, skipping PR #%d", pr.pr_id.number)
+        except PreflightVerificationError as e:
+            failure_error = self._exception_message(e)
+            self._cycle_error = failure_error
+            logger.warning(
+                "Preflight verification failed for PR #%d in %s: %s; "
+                "will retry next cycle",
+                pr.pr_id.number,
+                pr.pr_id.repository,
+                e,
+            )
         except RepositoryFetchError as e:
             failure_error = self._exception_message(e)
             self._cycle_error = failure_error
