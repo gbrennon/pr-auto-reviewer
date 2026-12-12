@@ -402,8 +402,20 @@ class TestLocalGitRepository:
         )
 
         def fake_clone(args, **kwargs):
+            if args[:3] == ["systemctl", "--user", "show-environment"]:
+                return subprocess.CompletedProcess(
+                    args,
+                    returncode=1,
+                    stdout="",
+                    stderr="",
+                )
             Path(args[-1]).mkdir(parents=True)
-
+            return subprocess.CompletedProcess(
+                args,
+                returncode=0,
+                stdout="",
+                stderr="",
+            )
         def timeout_fetch(*args, **kwargs):
             raise subprocess.TimeoutExpired(["git", "fetch"], timeout=120)
 
