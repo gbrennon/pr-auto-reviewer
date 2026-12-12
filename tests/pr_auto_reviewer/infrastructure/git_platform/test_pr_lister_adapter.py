@@ -90,6 +90,26 @@ class TestForgejoPrLister:
         adapter = _adapter({"/repos/o/r/pulls/1": ConnectionError("down")})
         assert adapter.get_pr("o/r", 1) is None
 
+    def test_list_recent_when_empty_payload_then_returns_empty_without_warning(
+        self, caplog
+    ):
+        adapter = _adapter({"/repos/o/r/pulls": []})
+
+        with caplog.at_level("WARNING"):
+            result = adapter.list_recent("o/r", "2026-12-12T00:00:00Z")
+
+        assert result == []
+        assert "Failed to list recent PRs" not in caplog.text
+
+    def test_list_recent_when_api_throws_then_logs_exception_detail(self, caplog):
+        adapter = _adapter({"/repos/o/r/pulls": ConnectionError("down")})
+
+        with caplog.at_level("WARNING"):
+            result = adapter.list_recent("o/r", "2026-12-12T00:00:00Z")
+
+        assert result == []
+        assert "Failed to list recent PRs for o/r: down" in caplog.text
+
     def test_get_pr_when_missing_number_then_returns_none(self):
         adapter = _adapter({"/repos/o/r/pulls/1": {"head": {"sha": "a" * 40}}})
         assert adapter.get_pr("o/r", 1) is None

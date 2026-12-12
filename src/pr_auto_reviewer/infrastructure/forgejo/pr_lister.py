@@ -70,8 +70,18 @@ class ForgejoPrLister(PrListerPort):
                     repository, pr, include_review_event=False
                 )) is not None
             ]
-        except (requests.RequestException, OSError, ValueError, TypeError, KeyError):
-            logger.warning("Failed to list recent PRs for %s", repository)
+        except (
+            requests.RequestException,
+            OSError,
+            ValueError,
+            TypeError,
+            KeyError,
+        ) as exc:
+            logger.warning(
+                "Failed to list recent PRs for %s: %s",
+                repository,
+                exc,
+            )
             return []
 
     def get_pr(self, repository: str, pr_number: int) -> OpenPullRequest | None:
