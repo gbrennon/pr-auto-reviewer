@@ -5,6 +5,9 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from pr_auto_reviewer.domain.value_objects.conversation_message import (
+    ConversationMessage,
+)
 from pr_auto_reviewer.domain.value_objects.phase_result import PhaseResult
 from pr_auto_reviewer.domain.value_objects.review_execution_context import (
     ReviewExecutionContext,
@@ -19,4 +22,6 @@ class PhaseAdjudicationRequest:
     context: ReviewExecutionContext
     prompt: str
     assignment: str
-    rerun: Callable[[str, frozenset[str]], PhaseResult]
+    rerun: Callable[
+        [str, frozenset[str], tuple[ConversationMessage, ...]], PhaseResult
+    ]
