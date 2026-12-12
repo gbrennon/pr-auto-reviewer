@@ -21,6 +21,8 @@ from pr_auto_reviewer.infrastructure.client.remote_host_backoff import (
     RemoteHostBackoff,
 )
 
+_SYSTEMD_ENVIRONMENT_TIMEOUT_SECONDS = 2
+
 logger = logging.getLogger(__name__)
 
 
@@ -57,11 +59,39 @@ class LocalGitRepository(LocalRepositoryPort):
 
     def _ssh_env(self) -> dict[str, str]:
         env = os.environ.copy()
+        if not env.get("SSH_AUTH_SOCK") or not Path(
+            env["SSH_AUTH_SOCK"]
+        ).is_socket():
+            systemd_socket = self._systemd_ssh_auth_sock()
+            if systemd_socket is not None:
+                env["SSH_AUTH_SOCK"] = systemd_socket
         ssh_opts = "-o BatchMode=yes -o StrictHostKeyChecking=accept-new"
         if self._credentials and self._credentials.protocol == CloneProtocol.SSH:
             ssh_opts = f"{ssh_opts} -l {self._credentials.username}"
         env["GIT_SSH_COMMAND"] = f"ssh {ssh_opts}"
         return env
+
+    @staticmethod
+    def _systemd_ssh_auth_sock() -> str | None:
+        try:
+            result = subprocess.run(
+                ["systemctl", "--user", "show-environment"],
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=_SYSTEMD_ENVIRONMENT_TIMEOUT_SECONDS,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        if result.returncode != 0:
+            return None
+        for line in result.stdout.splitlines():
+            if line.startswith("SSH_AUTH_SOCK="):
+                value = line.partition("=")[2].strip()
+                if value and Path(value).is_socket():
+                    return value
+                return None
+        return None
 
     def _askpass_script(self) -> Path | None:
         if not (self._credentials and self._credentials.protocol == CloneProtocol.HTTPS):
