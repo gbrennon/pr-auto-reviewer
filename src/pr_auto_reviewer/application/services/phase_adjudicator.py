@@ -96,15 +96,13 @@ class PhaseAdjudicator:
         request: PhaseAdjudicationRequest,
         directive: AdvisorDirective,
     ) -> str:
+        correction = self._advisor_guidance(directive)
         if self._identifier_filter is None:
-            return directive.improved_prompt or directive.feedback
+            return correction
         evidence = self._evidence(
             request.prompt, request.assignment, request.phase_result
         )
-        return self._identifier_filter.strip_unobserved(
-            directive.improved_prompt or directive.feedback,
-            evidence,
-        )
+        return self._identifier_filter.strip_unobserved(correction, evidence)
 
     def _corrected_prompt(
         self,
@@ -154,12 +152,25 @@ class PhaseAdjudicator:
             request.prompt, request.assignment, request.phase_result
         )
         feedback = directive.feedback or "phase drifted off its task"
+        expected_response = directive.improved_prompt or "(not provided)"
         return (
             f"Advisor grade: {directive.grade}.\n"
             f"Advisor feedback: {feedback}\n"
+            f"Advisor improved/expected response:\n{expected_response}\n"
             "Analyze the failed response and simplify the assignment for the "
             "same sub-agent. Preserve only the original task's essential goal.\n"
             f"Failed response evidence:\n{evidence}"
+        )
+
+    @staticmethod
+    def _advisor_guidance(directive: AdvisorDirective) -> str:
+        feedback = directive.feedback or "phase drifted off its task"
+        if not directive.improved_prompt:
+            return feedback
+        return (
+            f"{feedback}\n"
+            "Advisor improved/expected response:\n"
+            f"{directive.improved_prompt}"
         )
 
     @staticmethod
