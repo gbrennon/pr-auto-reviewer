@@ -14,6 +14,9 @@ from pr_auto_reviewer.domain.exceptions.review_budget_exhausted_error import (
     ReviewBudgetExhaustedError,
 )
 from pr_auto_reviewer.domain.value_objects.advisor_directive import AdvisorDirective
+from pr_auto_reviewer.domain.value_objects.conversation_message import (
+    ConversationMessage,
+)
 from pr_auto_reviewer.domain.value_objects.phase_result import PhaseResult
 from pr_auto_reviewer.domain.value_objects.review_execution_context import (
     ReviewExecutionContext,
@@ -63,7 +66,11 @@ class TestPhaseAdjudicator:
         )
         rerun_results = iter(results)
 
-        def rerun(_: str, __: frozenset[str]) -> PhaseResult:
+        def rerun(
+            _: str,
+            __: frozenset[str],
+            ___: tuple[ConversationMessage, ...] = (),
+        ) -> PhaseResult:
             return next(rerun_results)
 
         request = PhaseAdjudicationRequest(
@@ -159,7 +166,11 @@ class TestPhaseAdjudicator:
         )
         rerun_calls = 0
 
-        def rerun(_: str, __: frozenset[str]) -> PhaseResult:
+        def rerun(
+            _: str,
+            __: frozenset[str],
+            ___: tuple[ConversationMessage, ...] = (),
+        ) -> PhaseResult:
             nonlocal rerun_calls
             rerun_calls += 1
             return PhaseResult()
@@ -185,3 +196,63 @@ class TestPhaseAdjudicator:
 
         assert rerun_calls == 1
         assert len(manager.calls) == 1
+
+    def test_passes_all_phase_messages_to_rerun_callback(self) -> None:
+        initial_messages = (
+            ConversationMessage(role="assistant", content="first response"),
+            ConversationMessage(role="tool", content="first tool result"),
+        )
+        advisor = SequencedAdvisor(
+            [
+                AdvisorDirective(
+                    grade=SubAgentGrade.DONT_DO_THIS,
+                    feedback="redo the assigned review",
+                ),
+                AdvisorDirective(grade=SubAgentGrade.ACCEPTABLE),
+            ]
+        )
+        manager = RecordingManager()
+        dependencies = MultiPhaseReviewDependencies(
+            command_bus=object(),
+            tool_factory=lambda *_: object(),
+            logger=FakeLoggerPort(),
+            advisor=advisor,
+            manager=manager,
+            max_advisor_corrections=1,
+        )
+        context = ReviewExecutionContext(
+            repo_path=Path("."),
+            changed_files=("src/example.py",),
+            model="test-model",
+        )
+        received_messages: tuple[ConversationMessage, ...] | None = None
+
+        def rerun(
+            _: str,
+            __: frozenset[str],
+            continuation_messages: tuple[ConversationMessage, ...],
+        ) -> PhaseResult:
+            nonlocal received_messages
+            received_messages = continuation_messages
+            return PhaseResult(conversation_messages=continuation_messages)
+
+        request = PhaseAdjudicationRequest(
+            phase_result=PhaseResult(conversation_messages=initial_messages),
+            context=context,
+            prompt="original prompt",
+            assignment="original assignment",
+            rerun=rerun,
+        )
+
+        result = PhaseAdjudicator(dependencies).adjudicate(
+            ReviewPhase(
+                phase_id="engineer",
+                phase_name="Engineer Review",
+                system_prompt="review",
+                role=EngineerAgent(),
+            ),
+            request,
+        )
+
+        assert received_messages is initial_messages
+        assert result.conversation_messages is initial_messages
