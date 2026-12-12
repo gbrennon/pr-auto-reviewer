@@ -78,6 +78,28 @@ class TestChatClientBudgetScope:
         with pytest.raises(ReviewBudgetExhaustedError):
             client.send(self._messages())
 
+    def test_call_budget_is_independent_per_subagent_role(self) -> None:
+        """Each subagent role receives an independent budget in one phase."""
+        client = self._client(max_llm_calls=1)
+
+        client.send(
+            self._messages(),
+            purpose=ConversationPurpose.REVIEWER_PHASE,
+            session_id="reviewer:phase:bug-hunt:role:engineer",
+        )
+        client.send(
+            self._messages(),
+            purpose=ConversationPurpose.REVIEWER_PHASE,
+            session_id="reviewer:phase:bug-hunt:role:architect",
+        )
+
+        with pytest.raises(ReviewBudgetExhaustedError):
+            client.send(
+                self._messages(),
+                purpose=ConversationPurpose.REVIEWER_PHASE,
+                session_id="reviewer:phase:bug-hunt:role:engineer",
+            )
+
     def test_zero_call_budget_rejects_the_first_call(self) -> None:
         """A zero budget prevents any request from being sent."""
         client = self._client(max_llm_calls=0)
