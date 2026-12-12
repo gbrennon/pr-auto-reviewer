@@ -110,12 +110,12 @@ class PhaseSequenceRunner:
         coverage = state.context.changed_files if index == 0 else ()
         request = PhaseRunRequest(phase, prompt, state, coverage, existing_ids)
         result = self._run_phase(request, budget)
-        rerun = lambda corrected, ids: self._run_phase(
+        rerun = lambda corrected, ids, continuation_messages: self._run_phase(
             replace(
                 request,
                 prompt=corrected,
                 existing_ids=request.existing_ids | ids,
-                continuation_messages=(),
+                continuation_messages=continuation_messages,
             ),
             budget,
         )
