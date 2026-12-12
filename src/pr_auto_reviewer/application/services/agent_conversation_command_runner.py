@@ -24,6 +24,9 @@ from pr_auto_reviewer.application.services.agent_conversation_tool_turn_handler 
 from pr_auto_reviewer.application.services.agent_conversation_transcript_recorder import (
     ConversationTranscriptRecorder,
 )
+from pr_auto_reviewer.application.services.conversation_budget_session import (
+    ConversationBudgetSession,
+)
 from pr_auto_reviewer.application.services.conversation_runner import (
     ConversationRunner,
 )
@@ -108,11 +111,9 @@ class AgentConversationCommandRunner(AgentConversationCommandRunnerPort):
         phase_name: str,
         purpose: ConversationPurpose,
     ) -> str:
-        """Scope reviewer budgets to a phase without changing transcript IDs."""
-        del cls
-        if purpose is not ConversationPurpose.REVIEWER_PHASE:
-            return review_session
-        return f"{review_session}:phase:{phase_name}"
+        """Scope each model agent budget to its phase."""
+        del cls, purpose
+        return ConversationBudgetSession.for_phase(review_session, phase_name)
 
     def _legacy_dependencies(
         self,
