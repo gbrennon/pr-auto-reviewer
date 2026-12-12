@@ -20,8 +20,250 @@ from pr_auto_reviewer.domain.value_objects.conversation_purpose import (
 from ._helpers import *
 
 
+class _ScriptedChatPort:
+    """Owned chat fake with bounded, inspectable responses."""
+
+    def __init__(self, responses: list[str]) -> None:
+        self.responses = list(responses)
+        self.calls: list[tuple[list[ConversationMessage], Any, str]] = []
+
+    def send(self, messages, *, purpose, session_id):
+        self.calls.append((messages, purpose, session_id))
+        if self.responses:
+            return self.responses.pop(0)
+        return "overflow-tool"
+
+    def reset_budget(self) -> None:
+        """Satisfy the chat port contract without retaining budget state."""
+
+
+class _ScriptedCommandBus:
+    """Owned parser fake returning responses keyed by model content."""
+
+    def __init__(self, parsed_by_content: dict[str, TurnParseResult]) -> None:
+        self.parsed_by_content = parsed_by_content
+        self.calls: list[Any] = []
+
+    def register(self, command_type, handler) -> None:
+        del command_type, handler
+
+    def dispatch(self, command):
+        self.calls.append(command)
+        if isinstance(command, ParseReviewTurnCommand):
+            return self.parsed_by_content.get(
+                command.content,
+                TurnParseResult(
+                    kind=TurnKind.TOOL_CALL,
+                    tool_call=ToolCall(
+                        tool_name="search_codebase",
+                        arguments={"query": "overflow"},
+                    ),
+                ),
+            )
+        return None
+
+
+class _RecordingToolExecution:
+    """Owned tool fake recording every execution."""
+
+    def __init__(self) -> None:
+        self.calls: list[ToolCall] = []
+
+    def execute_tool(self, tool_call: ToolCall) -> ToolResult:
+        self.calls.append(tool_call)
+        return ToolResult(
+            status="ok",
+            data={"path": tool_call.arguments.get("file", "search-result")},
+        )
+
+
 class TestConversationLoopGuardrails:
     """Guardrail behaviour of the AgentConversationService loop."""
+
+    def test_tool_budget_nudge_stops_normal_turns_and_bounds_final_recovery(
+        self, monkeypatch,
+    ) -> None:
+        tool_execution = _RecordingToolExecution()
+        chat_port = _ScriptedChatPort(
+            ["normal-tool", "final-tool-1", "final-tool-2"]
+        )
+        tool_parse = _tool_parse()
+        command_bus = _ScriptedCommandBus({
+            "normal-tool": tool_parse,
+            "final-tool-1": tool_parse,
+            "final-tool-2": tool_parse,
+        })
+        logger = FakeLogger()
+        runner = _agent_service(
+            chat_port=chat_port,
+            command_bus=command_bus,
+            logger=logger,
+            max_turns=10,
+            prompt_renderer=FakeContextPromptRenderer(),
+        )
+        monkeypatch.setattr(
+            runner,
+            "_guardrails_for_files",
+            lambda *_: ConversationGuardrails(
+                min_turns=0,
+                max_turns=10,
+                max_tool_calls=1,
+            ),
+        )
+
+        with pytest.raises(MaxTurnsExceededError):
+            runner.run(_command(tool_execution))
+
+        assert len(tool_execution.calls) == 1
+        assert len(chat_port.calls) == 3
+        assert not any(
+            severity == "warning"
+            and "Model continued exploring after the tool budget was exhausted"
+            in message
+            for severity, message in logger.calls
+        )
+
+    def test_final_tool_only_or_unparseable_responses_do_not_reuse_rejected_verdict(
+        self, tmp_path, monkeypatch,
+    ) -> None:
+        tool_execution = _RecordingToolExecution()
+        chat_port = _ScriptedChatPort(
+            ["initial-tool", "rejected-verdict", "final-tool", "final-unparseable"]
+        )
+        command_bus = _ScriptedCommandBus({
+            "initial-tool": TurnParseResult(
+                kind=TurnKind.TOOL_CALL,
+                tool_call=ToolCall(
+                    tool_name="search_codebase",
+                    arguments={"query": "first"},
+                ),
+            ),
+            "rejected-verdict": _verdict_parse(),
+            "final-tool": _tool_parse(),
+            "final-unparseable": TurnParseResult(kind=TurnKind.UNPARSEABLE),
+        })
+        runner = _agent_service(
+            chat_port=chat_port,
+            command_bus=command_bus,
+            max_turns=2,
+            prompt_renderer=FakeContextPromptRenderer(),
+        )
+        monkeypatch.setattr(
+            runner,
+            "_guardrails_for_files",
+            lambda *_: ConversationGuardrails(
+                min_turns=6,
+                max_turns=2,
+                max_tool_calls=1,
+            ),
+        )
+        first_file = tmp_path / "first.py"
+        first_file.write_text("first = True\n")
+        command = RunAgentConversationCommand(
+            system_prompt="Review the changes.",
+            repo_path=tmp_path,
+            changed_files=["first.py"],
+            tool_execution=tool_execution,
+            phase_name="phase",
+            review_session="test-session",
+            model="test-model",
+        )
+
+        with pytest.raises(MaxTurnsExceededError):
+            runner.run(command)
+
+        assert len(chat_port.calls) == 4
+        assert len(tool_execution.calls) == 1
+
+    def test_valid_tool_free_final_recovery_returns_phase_result(
+        self, monkeypatch,
+    ) -> None:
+        tool_execution = _RecordingToolExecution()
+        chat_port = _ScriptedChatPort(
+            ["normal-tool", "normal-unparseable", "final-verdict"]
+        )
+        command_bus = _ScriptedCommandBus({
+            "normal-tool": _tool_parse(),
+            "normal-unparseable": TurnParseResult(kind=TurnKind.UNPARSEABLE),
+            "final-verdict": _verdict_parse(),
+        })
+        runner = _agent_service(
+            chat_port=chat_port,
+            command_bus=command_bus,
+            max_turns=1,
+            prompt_renderer=FakeContextPromptRenderer(),
+        )
+        monkeypatch.setattr(
+            runner,
+            "_guardrails_for_files",
+            lambda *_: ConversationGuardrails(
+                min_turns=6,
+                max_turns=2,
+                max_tool_calls=8,
+            ),
+        )
+
+        result = runner.run(_command(tool_execution))
+        assert result.llm_verdict == "approved"
+        assert len(chat_port.calls) == 3
+        assert len(tool_execution.calls) == 1
+
+    def test_turn_exhaustion_does_not_autofill_coverage(
+        self, tmp_path, monkeypatch,
+    ) -> None:
+        first_file = tmp_path / "first.py"
+        second_file = tmp_path / "second.py"
+        first_file.write_text("first = True\n")
+        second_file.write_text("second = True\n")
+        tool_execution = _RecordingToolExecution()
+        chat_port = _ScriptedChatPort(
+            ["normal-search", "normal-unparseable", "final-verdict"]
+        )
+        search_parse = TurnParseResult(
+            kind=TurnKind.TOOL_CALL,
+            tool_call=ToolCall(
+                tool_name="search_codebase",
+                arguments={"query": "first"},
+            ),
+        )
+        command_bus = _ScriptedCommandBus({
+            "normal-search": search_parse,
+            "normal-unparseable": TurnParseResult(kind=TurnKind.UNPARSEABLE),
+            "final-verdict": _verdict_parse(),
+        })
+        runner = _agent_service(
+            chat_port=chat_port,
+            command_bus=command_bus,
+            max_turns=1,
+            prompt_renderer=FakeContextPromptRenderer(),
+        )
+        monkeypatch.setattr(
+            runner,
+            "_guardrails_for_files",
+            lambda *_: ConversationGuardrails(
+                min_turns=6,
+                max_turns=2,
+                max_tool_calls=8,
+            ),
+        )
+        command = RunAgentConversationCommand(
+            system_prompt="Review the changes.",
+            repo_path=tmp_path,
+            changed_files=["first.py", "second.py"],
+            coverage_files=("first.py", "second.py"),
+            tool_execution=tool_execution,
+            phase_name="phase",
+            review_session="test-session",
+            model="test-model",
+        )
+
+        result = runner.run(command)
+
+        assert result.llm_verdict == "changes_requested"
+        assert result.unread_changed_files == ("first.py", "second.py")
+        assert len(chat_port.calls) == 3
+        assert len(tool_execution.calls) == 1
+        assert tool_execution.calls[0].tool_name == "search_codebase"
 
     @pytest.mark.parametrize(
         "purpose",
@@ -846,76 +1088,6 @@ class TestConversationLoopGuardrails:
         ).run(command)
         assert result.llm_verdict == "approved"
 
-    def test_exhaustion_autofills_coverage_before_final_verdict(
-        self, mock_chat_port, mock_command_bus, tmp_path, monkeypatch,
-    ) -> None:
-        first_file = tmp_path / "first.py"
-        second_file = tmp_path / "second.py"
-        first_file.write_text("first = True\n")
-        second_file.write_text("second = True\n")
-        tool_execution = MagicMock()
-        tool_execution.execute_tool.side_effect = (
-            lambda tool_call: ToolResult(
-                status="ok",
-                data={
-                    "path": (
-                        tool_call.arguments.get("file", "")
-                        or "search-result"
-                    ),
-                },
-            )
-        )
-        initial_tool = TurnParseResult(
-            kind=TurnKind.TOOL_CALL,
-            tool_call=ToolCall(
-                tool_name="search_codebase",
-                arguments={"query": "first"},
-            ),
-        )
-
-        def dispatch(command):
-            if not isinstance(command, ParseReviewTurnCommand):
-                return None
-            if command.content == "initial-tool":
-                return initial_tool
-            if command.content == "final-verdict":
-                return _verdict_parse()
-            return None
-
-        mock_command_bus.dispatch.side_effect = dispatch
-        mock_chat_port.send.side_effect = ["initial-tool", "final-verdict"]
-        service = _agent_service(
-            chat_port=mock_chat_port,
-            command_bus=mock_command_bus,
-            max_turns=1,
-            prompt_renderer=FakeContextPromptRenderer(),
-        )
-        monkeypatch.setattr(
-            service,
-            "_guardrails_for_files",
-            lambda repo_path, changed_files: ConversationGuardrails(
-                max_turns=1,
-                max_tool_calls=3,
-            ),
-        )
-        command = RunAgentConversationCommand(
-            system_prompt="Review the changes.",
-            repo_path=tmp_path,
-            changed_files=["first.py", "second.py"],
-            tool_execution=tool_execution,
-            phase_name="phase",
-            review_session="test-session",
-            model="test-model",
-        )
-
-        result = service.run(command)
-
-        assert result.llm_verdict == "approved"
-        assert result.read_file_paths == ("first.py", "second.py")
-        assert tool_execution.execute_tool.call_count == 3
-
-
-
     def test_exhaustion_without_full_coverage_rejects_final_verdict(
         self, mock_chat_port, mock_command_bus,
     ) -> None:
@@ -976,7 +1148,7 @@ class TestConversationLoopGuardrails:
 
         assert not final_requests
 
-    def test_verdict_nudged_once_after_tool_budget(
+    def test_tool_budget_nudge_stops_before_next_normal_turn(
         self, mock_chat_port, mock_command_bus,
     ) -> None:
         """At the tool budget the model is nudged to conclude, once."""
@@ -1010,12 +1182,7 @@ class TestConversationLoopGuardrails:
 
         assert result.llm_verdict == "approved"
         assert tool_execution.execute_tool.call_count == 6
-        final_messages = mock_chat_port.send.call_args_list[-1][0][0]
-        nudge_count = sum(
-            "You have explored enough. Conclude now" in message.content
-            for message in final_messages
-        )
-        assert nudge_count == 1
+        assert mock_chat_port.send.call_count == 7
     def test_tool_calls_after_budget_nudge_abort_without_execution(
         self, mock_chat_port, mock_command_bus,
     ) -> None:

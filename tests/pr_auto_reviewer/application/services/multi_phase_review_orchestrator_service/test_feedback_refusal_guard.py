@@ -116,7 +116,7 @@ class TestFeedbackRefusalGuard:
         runner = _build_runner(
             command_bus=bus,
             tool_factory=lambda *args: object(),
-            max_tries=2,
+            max_feedback_attempts=2,
         )
 
         result = runner.run(RunMultiPhaseReviewCommand(
@@ -199,7 +199,7 @@ class TestFeedbackRefusalGuard:
         runner = _build_runner(
             command_bus=bus,
             tool_factory=lambda *args: object(),
-            max_tries=2,
+            max_feedback_attempts=2,
         )
 
         result = runner.run(RunMultiPhaseReviewCommand(

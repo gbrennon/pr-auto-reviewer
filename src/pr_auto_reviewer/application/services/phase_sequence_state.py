@@ -20,7 +20,6 @@ class PhaseSequenceState:
         plan: ReviewPlan,
         context: ReviewExecutionContext,
         initial_feedback: str = "",
-        started: list[int] | None = None,
     ) -> None:
         self.plan = plan
         self.context = context
@@ -37,4 +36,3 @@ class PhaseSequenceState:
             indent=2,
         )
         self.next_brief = ""
-        self.started = started if started is not None else [0]

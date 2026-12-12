@@ -59,6 +59,8 @@ class ToolTurnHandler:
         context: ConversationContext,
     ) -> bool:
         """Process one tool call and return whether the loop should continue."""
+        if state.verdict_nudged:
+            return False
         call_key = (
             tool_call.tool_name,
             json.dumps(tool_call.arguments, sort_keys=True, default=str),
@@ -68,11 +70,6 @@ class ToolTurnHandler:
             state, call_key, tool_call, changed_count,
         ):
             return self._handle_repeated(state, call_key, tool_call, changed_count)
-        if state.verdict_nudged:
-            self._logger.warning(
-                "Model continued exploring after the tool budget was exhausted"
-            )
-            return False
         state.turn_state = state.turn_state.transition(
             ConversationTurnState.TOOL_REQUESTED
         )
@@ -176,13 +173,12 @@ class ToolTurnHandler:
         state.turn_state = state.turn_state.transition(
             ConversationTurnState.RESULT_DELIVERED
         )
-        self._nudge(state)
-        return True
+        return self._nudge(state)
 
-    def _nudge(self, state: ConversationLoopState) -> None:
+    def _nudge(self, state: ConversationLoopState) -> bool:
         """Nudge the model once exploration may force a verdict."""
         if not state.guardrails.should_force_verdict() or state.verdict_nudged:
-            return
+            return True
         if (
             state.guardrails.turn < state.guardrails.min_turns
             and not self._coverage_tracker.complete(
@@ -190,9 +186,10 @@ class ToolTurnHandler:
                 state.coverage,
             )
         ):
-            return
+            return True
         state.verdict_nudged = True
         self._logger.debug("Tool budget reached; nudging verdict")
         state.messages.append(
             self._prompt_renderer.render(ConversationPrompt.FORCE_VERDICT, {})
         )
+        return False

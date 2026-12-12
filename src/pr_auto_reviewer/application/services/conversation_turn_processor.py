@@ -171,8 +171,12 @@ class ConversationTurnProcessor:
         state.repeated_tool_call_streak = 0
         if parsed.kind is not TurnKind.VERDICT:
             return True, None
-        state.last_verdict = parsed
-        return self._verdict_handler.process(state, parsed, context)
+        should_continue, result = self._verdict_handler.process(
+            state, parsed, context,
+        )
+        if result is not None:
+            state.last_verdict = parsed
+        return should_continue, result
 
     def _dispatch_response(
         self,

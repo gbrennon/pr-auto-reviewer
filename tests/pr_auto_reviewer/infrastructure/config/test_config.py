@@ -222,6 +222,44 @@ class TestLoadConfig:
         cfg = load_config()
         assert cfg.review_max_tries == 2
 
+    def test_review_max_phase_attempts_defaults_to_one(
+        self, monkeypatch, tmp_path: Path
+    ):
+        from pr_auto_reviewer.infrastructure.config.config import load_config
+
+        self._enter_dev_mode(tmp_path)
+        cfg = load_config()
+        assert cfg.review_max_phase_attempts == 1
+
+    def test_review_max_phase_attempts_from_env(
+        self, monkeypatch, tmp_path: Path
+    ):
+        from pr_auto_reviewer.infrastructure.config.config import load_config
+
+        self._enter_dev_mode(tmp_path)
+        monkeypatch.setenv("REVIEW_MAX_PHASE_ATTEMPTS", "4")
+        cfg = load_config()
+        assert cfg.review_max_phase_attempts == 4
+
+    def test_advisor_max_corrections_defaults_to_two(
+        self, monkeypatch, tmp_path: Path
+    ):
+        from pr_auto_reviewer.infrastructure.config.config import load_config
+
+        self._enter_dev_mode(tmp_path)
+        cfg = load_config()
+        assert cfg.advisor_max_corrections == 2
+
+    def test_advisor_max_corrections_from_env(
+        self, monkeypatch, tmp_path: Path
+    ):
+        from pr_auto_reviewer.infrastructure.config.config import load_config
+
+        self._enter_dev_mode(tmp_path)
+        monkeypatch.setenv("ADVISOR_MAX_CORRECTIONS", "6")
+        cfg = load_config()
+        assert cfg.advisor_max_corrections == 6
+
 
     def test_github_settings(self, monkeypatch, tmp_path: Path):
         from pr_auto_reviewer.infrastructure.config.config import load_config
@@ -446,6 +484,8 @@ class TestLoadConfig:
             "CLONE_PROTOCOL",
             "REVIEW_MAX_RETRIES",
             "REVIEW_MAX_TRIES",
+            "REVIEW_MAX_PHASE_ATTEMPTS",
+            "ADVISOR_MAX_CORRECTIONS",
             "ENV",
             "PLATFORM_MODE",
             "FORGEJO_MODE",

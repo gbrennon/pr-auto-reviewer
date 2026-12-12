@@ -39,6 +39,20 @@ class TestConfigTomlIntegration:
         assert config.poll_interval == 19
         assert config.platform_mode.value == "github"
 
+    def test_grouped_review_attempt_limits_reach_config(
+        self, monkeypatch, tmp_path: Path
+    ) -> None:
+        monkeypatch.setenv("ENV", "production")
+        monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+        store = TomlSettingsStore(tmp_path / "config" / "pr-auto-reviewer" / "settings.toml")
+        store.set("review.max_phase_attempts", 4)
+        store.set("advisor.max_corrections", 6)
+
+        config = load_config()
+
+        assert config.review_max_phase_attempts == 4
+        assert config.advisor_max_corrections == 6
+
     def test_grouped_repository_settings_coexist_with_auth_tables(
         self, monkeypatch, tmp_path: Path
     ) -> None:

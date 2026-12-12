@@ -150,10 +150,6 @@ class ConversationRunner:
         state: ConversationLoopState,
         context: ConversationContext,
     ) -> PhaseResult:
-        if not state.coverage_autofill_attempted:
-            self._coverage_tracker.autofill(
-                state, context, reserve_coverage=True,
-            )
         forced_result = self._verdict_handler.attempt_final(state, context)
         if forced_result is not None:
             return replace(

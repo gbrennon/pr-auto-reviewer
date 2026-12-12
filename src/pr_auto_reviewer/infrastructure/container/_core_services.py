@@ -432,8 +432,10 @@ def wire_core_services(
         chat_client=chat_client,
         prompt_renderer=renderer,
         max_conversations=config.review_max_conversations,
-        max_retries=config.review_max_retries,
-        max_tries=config.review_max_tries,
+        max_phase_attempts=config.review_max_phase_attempts,
+        max_review_attempts=config.review_max_retries,
+        max_feedback_attempts=config.review_max_tries,
+        max_advisor_corrections=config.advisor_max_corrections,
         identifier_filter=IdentifierGroundingFilterService(logger=logger_port),
     )
     runner = MultiPhaseReviewRunner(orchestration_dependencies)

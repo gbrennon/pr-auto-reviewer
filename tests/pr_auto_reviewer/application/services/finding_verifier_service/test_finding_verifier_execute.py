@@ -1,4 +1,8 @@
 
+from pr_auto_reviewer.domain.exceptions.review_budget_exhausted_error import (
+    ReviewBudgetExhaustedError,
+)
+
 from ._helpers import *
 
 
@@ -68,6 +72,38 @@ class TestFindingVerifierExecute:
         )
 
         assert result == [minor]
+
+    def test_drops_blocking_when_verification_budget_is_exhausted(
+        self, mock_chat_port, mock_tool_factory,
+    ) -> None:
+        minor = _item(item_id="minor", severity=ItemSeverity.MINOR)
+        blocking = _item(item_id="major")
+        dependencies = _dependencies(mock_chat_port, mock_tool_factory)
+        mock_chat_port.send.side_effect = ReviewBudgetExhaustedError(
+            "verifier budget exhausted"
+        )
+        verifier = FindingVerifierService(
+            dependencies,
+            VerificationConversation(dependencies, VerificationResponseParser()),
+        )
+
+        result = _execute(
+            verifier,
+            VerifyFindingsCommand(
+                items=[minor, blocking],
+                repo_path=Path("."),
+                changed_files=[],
+                review_session="test-session",
+            ),
+        )
+
+        assert result == [minor]
+        assert blocking not in result
+        mock_chat_port.send.assert_called_once()
+        mock_tool_factory.return_value.execute.assert_not_called()
+        assert ("warning", "Verification aborted; dropping blocking findings") in (
+            dependencies.logger.calls
+        )
 
     def test_drops_refuted_and_keeps_verified_items(
         self, mock_chat_port, mock_tool_factory,

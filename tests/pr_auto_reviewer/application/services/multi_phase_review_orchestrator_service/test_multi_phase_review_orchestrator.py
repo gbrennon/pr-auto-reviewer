@@ -3,6 +3,9 @@ from pathlib import Path
 
 import pytest
 
+from pr_auto_reviewer.domain.exceptions.review_budget_exhausted_error import (
+    ReviewBudgetExhaustedError,
+)
 from pr_auto_reviewer.domain.messages.events.findings_aggregated_event import (
     FindingsAggregatedEvent,
 )
@@ -68,7 +71,11 @@ class TestMultiPhaseReviewOrchestrator:
         bus.register(AggregateReviewFindingsCommand, aggregate)
         bus.register(VerifyFindingsCommand, lambda command: list(command.items))
 
-    def test_execute_returns_complete_actionable_review(self) -> None:
+    def test_execute_returns_complete_actionable_review(
+        self, tmp_path: Path,
+    ) -> None:
+        (tmp_path / "src").mkdir()
+        (tmp_path / "src/main.py").write_text("def main():\n    return 1\n")
         bus = InMemoryCommandBus()
         bus.register(
             RunAgentConversationCommand,
@@ -76,13 +83,18 @@ class TestMultiPhaseReviewOrchestrator:
                 verdict="changes_requested",
                 reason="A verified issue remains.",
                 summary="The change needs correction.",
-                items=[_make_review_finding("src/main.py", "fix this")],
+                items=[
+                    _make_review_finding("src/main.py", "fix this", severity="major")
+                ],
+                read_file_paths=("src/main.py",),
             ),
         )
         self._register_review_handlers(bus)
         runner = self._wired_runner(bus)
 
-        result = runner.run(self._command(self._single_plan()))
+        result = runner.run(
+            self._command(self._single_plan(), repo_path=tmp_path)
+        )
 
         assert result.verdict is ReviewVerdict.CHANGES_REQUESTED
         assert [item.description for item in result.items] == ["fix this"]
@@ -153,7 +165,7 @@ class TestMultiPhaseReviewOrchestrator:
             raise LlmUnavailableError("host unreachable")
 
         bus.register(RunAgentConversationCommand, unavailable)
-        runner = self._wired_runner(bus, max_retries=1)
+        runner = self._wired_runner(bus, max_review_attempts=1)
 
         with _pytest.raises(LlmUnavailableError, match="host unreachable"):
             runner.run(self._command(self._single_plan()))
@@ -197,7 +209,7 @@ class TestMultiPhaseReviewOrchestrator:
 
         bus.register(RunAgentConversationCommand, phase)
         self._register_review_handlers(bus)
-        runner = self._wired_runner(bus, max_tries=2)
+        runner = self._wired_runner(bus, max_feedback_attempts=2)
 
         result = runner.run(self._command(self._single_plan()))
 
@@ -217,7 +229,7 @@ class TestMultiPhaseReviewOrchestrator:
                 rejected_count=2,
             ),
         )
-        runner = self._wired_runner(bus, max_tries=2)
+        runner = self._wired_runner(bus, max_feedback_attempts=2)
 
         result = runner.run(self._command(self._single_plan()))
 
@@ -309,7 +321,7 @@ class TestMultiPhaseReviewOrchestrator:
 
         bus.register(RunAgentConversationCommand, phase)
         self._register_review_handlers(bus)
-        runner = self._wired_runner(bus, max_tries=2)
+        runner = self._wired_runner(bus, max_feedback_attempts=2)
 
         result = runner.run(self._command(plan))
 
@@ -376,23 +388,35 @@ class TestMultiPhaseReviewOrchestrator:
         assert prompts[0].startswith("MANAGER BRIEF TEXT")
         assert "Your role: engineer" in prompts[0]
 
-    def test_conversation_budget_salvages_completed_phase(self, tmp_path: Path) -> None:
+    def test_conversation_budget_fails_closed_before_partial_phase_result(
+        self, tmp_path: Path
+    ) -> None:
         source_file = tmp_path / "src" / "main.py"
         source_file.parent.mkdir()
         source_file.write_text("print('ok')\n")
         plan = ReviewPlan(
             phases=(
-                ReviewPhase(phase_id="engineer", phase_name="Engineer", system_prompt=""),
-                ReviewPhase(phase_id="architect", phase_name="Architect", system_prompt=""),
+                ReviewPhase(
+                    phase_id="engineer",
+                    phase_name="Engineer",
+                    system_prompt="",
+                ),
+                ReviewPhase(
+                    phase_id="architect",
+                    phase_name="Architect",
+                    system_prompt="",
+                ),
             ),
             methodology="test",
             suggestions_phase_id="architect",
         )
         item = _make_review_finding("src/main.py", "budget item")
         bus = InMemoryCommandBus()
-        bus.register(
-            RunAgentConversationCommand,
-            lambda command: _phase_result(
+        phase_calls: list[str] = []
+
+        def phase(command):
+            phase_calls.append(command.phase_name)
+            return _phase_result(
                 items=[item],
                 suggestions=[
                     {
@@ -400,14 +424,16 @@ class TestMultiPhaseReviewOrchestrator:
                         "description": "Keep review responsibilities separated.",
                     }
                 ],
-            ),
-        )
+            )
+
+        bus.register(RunAgentConversationCommand, phase)
         self._register_review_handlers(bus)
         runner = self._wired_runner(bus, max_conversations=1)
 
-        result = runner.run(self._command(plan, repo_path=tmp_path))
+        with pytest.raises(ReviewBudgetExhaustedError):
+            runner.run(self._command(plan, repo_path=tmp_path))
 
-        assert [review_finding.description for review_finding in result.items] == ["budget item"]
+        assert phase_calls == ["Engineer"]
 
     def test_suggestions_and_praise_aggregate_all_phases(self) -> None:
         plan = ReviewPlan(
@@ -517,7 +543,9 @@ class TestMultiPhaseReviewOrchestrator:
             _make_review_finding("src/main.py", "Role comparison is incorrect"),
             status="resolved",
         )
-        regenerated = _make_review_finding("src/main.py", "Role comparison is incorrect")
+        regenerated = _make_review_finding(
+            "src/main.py", "Role comparison is incorrect", severity="major"
+        )
         bus = InMemoryCommandBus()
         bus.register(
             RunAgentConversationCommand,
@@ -526,6 +554,7 @@ class TestMultiPhaseReviewOrchestrator:
                 reason="Needs changes",
                 summary="A finding remains.",
                 items=[regenerated],
+                read_file_paths=("src/main.py",),
             ),
         )
         self._register_review_handlers(bus)
@@ -542,7 +571,7 @@ class TestMultiPhaseReviewOrchestrator:
 
         assert result.items == [historical]
 
-    def test_nonblocking_requested_verdict_is_preserved(self) -> None:
+    def test_nonblocking_requested_verdict_fails_closed(self) -> None:
         bus = InMemoryCommandBus()
         bus.register(
             RunAgentConversationCommand,
@@ -556,6 +585,5 @@ class TestMultiPhaseReviewOrchestrator:
         self._register_review_handlers(bus)
         runner = self._wired_runner(bus)
 
-        result = runner.run(self._command(self._single_plan()))
-
-        assert result.verdict is ReviewVerdict.CHANGES_REQUESTED
+        with pytest.raises(ReviewVerdictError, match="inconclusive"):
+            runner.run(self._command(self._single_plan()))

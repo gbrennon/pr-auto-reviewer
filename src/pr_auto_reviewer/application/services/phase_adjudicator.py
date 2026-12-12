@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from pr_auto_reviewer.domain.exceptions.review_budget_exhausted_error import (
+    ReviewBudgetExhaustedError,
+)
 from pr_auto_reviewer.domain.value_objects.advisor_directive import AdvisorDirective
 from pr_auto_reviewer.domain.value_objects.conversation_prompt import (
     ConversationPrompt,
@@ -32,19 +35,18 @@ class PhaseAdjudicator:
         if self._dependencies.advisor is None:
             return request.phase_result
         current = request
-        retry_limit = 2
-        for attempt in range(retry_limit):
+        correction_limit = max(0, self._dependencies.max_advisor_corrections)
+        for correction_count in range(correction_limit + 1):
             directive = self._assess(phase, current)
             if not directive.blocks_output:
                 return current.phase_result
-            current = self._restart(phase, current, directive)
-            if attempt == retry_limit - 1:
-                self._dependencies.logger.warning(
-                    f"Advisor exhausted correction attempts for {phase.phase_name}; "
-                    "continuing with the manager-corrected phase result"
+            if correction_count == correction_limit:
+                raise ReviewBudgetExhaustedError(
+                    "Advisor correction budget exhausted for phase "
+                    f"{phase.phase_name}"
                 )
-                return current.phase_result
-        raise RuntimeError("Unreachable: max_retries must be positive")
+            current = self._restart(phase, current, directive)
+        raise RuntimeError("Unreachable: advisor correction loop exhausted")
 
     def _assess(
         self,

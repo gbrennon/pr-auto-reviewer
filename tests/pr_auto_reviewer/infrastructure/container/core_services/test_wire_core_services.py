@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 from ._helpers import *
 
 
@@ -22,6 +24,27 @@ class TestWireCoreServices:
     ) -> None:
         result = wire_core_services(forgejo_config, repo_context)
         assert isinstance(result, CoreServices)
+
+    def test_orchestration_retry_limits_follow_config(
+        self,
+        forgejo_config: Config,
+        repo_context,
+    ) -> None:
+        config = replace(
+            forgejo_config,
+            review_max_phase_attempts=7,
+            review_max_retries=3,
+            review_max_tries=5,
+            advisor_max_corrections=4,
+        )
+
+        result = wire_core_services(config, repo_context)
+        dependencies = result.llm_review._orchestrator._runner._dependencies
+
+        assert dependencies.max_phase_attempts == 7
+        assert dependencies.max_review_attempts == 3
+        assert dependencies.max_feedback_attempts == 5
+        assert dependencies.max_advisor_corrections == 4
 
     def test_all_fields_non_null(
         self,

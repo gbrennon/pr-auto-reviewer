@@ -46,7 +46,9 @@ class ConfigBuilder:
         llm_max_retries: int = 5,
         llm_max_turns: int = 10,
         advisor_max_blocks: int = 2,
+        advisor_max_corrections: int = 2,
         review_max_conversations: int = 48,
+        review_max_phase_attempts: int = 1,
         review_max_tries: int = 2,
         llm_call_budget: int = 300,
         advisor_granularity: AdvisorGranularity = AdvisorGranularity.PHASE,
@@ -67,6 +69,8 @@ class ConfigBuilder:
             review_max_conversations,
             review_max_tries,
             AdvisorGranularity.parse(advisor_granularity),
+            advisor_max_corrections=advisor_max_corrections,
+            review_max_phase_attempts=review_max_phase_attempts,
         )
         repository = self._repository_parser.parse(source)
         tokens = self._token_parser.parse(source)
@@ -93,7 +97,9 @@ class ConfigBuilder:
             llm_max_retries=llm.max_retries,
             llm_max_turns=llm.max_turns,
             advisor_max_blocks=review.advisor_max_blocks,
+            advisor_max_corrections=review.advisor_max_corrections,
             review_max_conversations=review.review_max_conversations,
+            review_max_phase_attempts=review.review_max_phase_attempts,
             review_max_retries=review.review_max_retries,
             review_max_tries=review.review_max_tries,
             llm_call_budget=llm.call_budget,

@@ -1,3 +1,9 @@
+import pytest
+
+from pr_auto_reviewer.domain.exceptions.review_budget_exhausted_error import (
+    ReviewBudgetExhaustedError,
+)
+
 from ._helpers import *
 
 
@@ -122,6 +128,51 @@ class TestRunVerificationConversation:
 
         assert results is None
         assert mock_chat_port.send.call_count == 3
+
+    def test_budget_exhaustion_returns_none_without_tool_execution(
+        self, mock_chat_port, mock_tool_factory,
+    ) -> None:
+        dependencies = _dependencies(mock_chat_port, mock_tool_factory)
+        mock_chat_port.send.side_effect = ReviewBudgetExhaustedError(
+            "verifier budget exhausted"
+        )
+        conversation = VerificationConversation(
+            dependencies, VerificationResponseParser(),
+        )
+
+        results, messages = conversation.run(
+            VerificationConversationRequest(
+                system_prompt="prompt",
+                repo_path=Path("."),
+                changed_files=[],
+            )
+        )
+
+        assert results is None
+        assert len(messages) == 2
+        mock_tool_factory.return_value.execute.assert_not_called()
+        assert any(
+            severity == "warning" and "budget" in message.lower()
+            for severity, message in dependencies.logger.calls
+        )
+
+    def test_generic_chat_error_is_not_swallowed(
+        self, mock_chat_port, mock_tool_factory,
+    ) -> None:
+        dependencies = _dependencies(mock_chat_port, mock_tool_factory)
+        mock_chat_port.send.side_effect = RuntimeError("connection failed")
+        conversation = VerificationConversation(
+            dependencies, VerificationResponseParser(),
+        )
+
+        with pytest.raises(RuntimeError, match="connection failed"):
+            conversation.run(
+                VerificationConversationRequest(
+                    system_prompt="prompt",
+                    repo_path=Path("."),
+                    changed_files=[],
+                )
+            )
 
     def test_aborts_after_repeated_invalid_tool_results(
         self, mock_chat_port, mock_tool_factory,

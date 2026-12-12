@@ -58,6 +58,7 @@ _COMMAND_LINE_KEYS = {
     "PR_AUTO_REVIEWER_ENCRYPTION_KEY",
     "RUN_ONCE", "REPOS_FILTER", "REPOS_ALLOW_LIST", "FORCE_PR",
     "CLONE_PROTOCOL", "REVIEW_MAX_RETRIES", "REVIEW_MAX_TRIES",
+    "REVIEW_MAX_PHASE_ATTEMPTS", "ADVISOR_MAX_CORRECTIONS",
     "REMOTE_FAILURE_THRESHOLD", "REMOTE_FAILURE_INTERVAL_SECONDS",
     "REMOTE_FAILURE_INTERVAL_INCREMENT_SECONDS",
     "REMOTE_FAILURE_QUARANTINE_SECONDS",
@@ -211,8 +212,14 @@ class ConfigLoader:
         llm_max_turns = int(values.pop("LLM_MAX_TURNS", 10))
 
         advisor_max_blocks = int(values.pop("ADVISOR_MAX_BLOCKS", 2))
+        advisor_max_corrections = int(
+            values.pop("ADVISOR_MAX_CORRECTIONS", 2)
+        )
         review_max_conversations = int(
             values.pop("REVIEW_MAX_CONVERSATIONS", 48)
+        )
+        review_max_phase_attempts = int(
+            values.pop("REVIEW_MAX_PHASE_ATTEMPTS", 1)
         )
         review_max_tries = int(values.pop("REVIEW_MAX_TRIES", 2))
         llm_call_budget = int(values.pop("LLM_CALL_BUDGET", 300))
@@ -231,7 +238,9 @@ class ConfigLoader:
             llm_max_retries=llm_max_retries,
             llm_max_turns=llm_max_turns,
             advisor_max_blocks=advisor_max_blocks,
+            advisor_max_corrections=advisor_max_corrections,
             review_max_conversations=review_max_conversations,
+            review_max_phase_attempts=review_max_phase_attempts,
             review_max_tries=review_max_tries,
             llm_call_budget=llm_call_budget,
             advisor_granularity=advisor_granularity,
@@ -270,8 +279,14 @@ class ConfigLoader:
         llm_max_retries = int(values.pop("LLM_MAX_RETRIES", 5))
         llm_max_turns = int(values.pop("LLM_MAX_TURNS", 10))
         advisor_max_blocks = int(values.pop("ADVISOR_MAX_BLOCKS", 2))
+        advisor_max_corrections = int(
+            values.pop("ADVISOR_MAX_CORRECTIONS", 2)
+        )
         review_max_conversations = int(
             values.pop("REVIEW_MAX_CONVERSATIONS", 48)
+        )
+        review_max_phase_attempts = int(
+            values.pop("REVIEW_MAX_PHASE_ATTEMPTS", 1)
         )
         review_max_tries = int(values.pop("REVIEW_MAX_TRIES", 2))
         llm_call_budget = int(values.pop("LLM_CALL_BUDGET", 300))
@@ -290,7 +305,9 @@ class ConfigLoader:
             llm_max_retries=llm_max_retries,
             llm_max_turns=llm_max_turns,
             advisor_max_blocks=advisor_max_blocks,
+            advisor_max_corrections=advisor_max_corrections,
             review_max_conversations=review_max_conversations,
+            review_max_phase_attempts=review_max_phase_attempts,
             review_max_tries=review_max_tries,
             llm_call_budget=llm_call_budget,
             advisor_granularity=advisor_granularity,

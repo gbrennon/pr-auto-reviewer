@@ -39,9 +39,10 @@ class MultiPhaseReviewDependencies:
     chat_client: AgentChatPort | None = None
     prompt_renderer: ConversationPromptRendererPort | None = None
     max_conversations: int = 48
-    max_retries: int = 5
-    max_tries: int = 2
-    max_feedback_rounds: int = 2
+    max_phase_attempts: int = 1
+    max_review_attempts: int = 1
+    max_feedback_attempts: int = 2
+    max_advisor_corrections: int = 2
     identifier_filter: Any | None = None
     event_bus: EventBusPort | None = None
 

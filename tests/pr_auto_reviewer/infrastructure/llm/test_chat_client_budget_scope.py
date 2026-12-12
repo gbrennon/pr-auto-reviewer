@@ -69,6 +69,25 @@ class TestChatClientBudgetScope:
                 session_id="reviewer-a",
             )
 
+    def test_call_budget_is_independent_per_purpose_in_same_session(self) -> None:
+        """Each distinct purpose receives its own slot in one session."""
+        client = self._client(max_llm_calls=1)
+        session_id = "review-session"
+
+        for purpose in ConversationPurpose:
+            client.send(
+                self._messages(),
+                purpose=purpose,
+                session_id=session_id,
+            )
+
+        with pytest.raises(ReviewBudgetExhaustedError):
+            client.send(
+                self._messages(),
+                purpose=ConversationPurpose.REVIEWER_PHASE,
+                session_id=session_id,
+            )
+
     def test_call_budget_rejects_second_call_in_same_context(self) -> None:
         """A finite budget rejects a second call without sending it."""
         client = self._client(max_llm_calls=1)

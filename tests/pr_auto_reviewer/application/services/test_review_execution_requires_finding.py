@@ -15,6 +15,10 @@ from pr_auto_reviewer.application.services.review_result_enricher import (
 )
 from pr_auto_reviewer.application.services.review_runner import ReviewRunner
 from pr_auto_reviewer.domain.entities.pull_request import PullRequest
+from pr_auto_reviewer.domain.exceptions.review_budget_exhausted_error import (
+    ReviewBudgetExhaustedError,
+)
+from pr_auto_reviewer.domain.exceptions.review_verdict_error import ReviewVerdictError
 from pr_auto_reviewer.domain.fragments.entities.composed_prompt import ComposedPrompt
 from pr_auto_reviewer.domain.messages.commands.review_pull_request_command import (
     ReviewPullRequestCommand,
@@ -83,3 +87,54 @@ class TestReviewExecutionRequiresFinding:
 
         assert result.reviewed is True
         assert saved[-1].reviews == (review,)
+
+    def test_budget_exhaustion_fails_closed_without_publish_or_save(self) -> None:
+        pr_id = PullRequestId(repository="owner/repo", number=8)
+        sha = CommitSha(value="b" * 40)
+        pull_request = PullRequest(id=pr_id, title="Title", head_sha=sha)
+        prepared = PreparedReview(
+            pull_request=pull_request,
+            eligible=True,
+            started_at=0.0,
+            diff=PullRequestDiff(pr_id=pr_id, head_sha=sha, diff_content="diff"),
+            composed=ComposedPrompt(
+                content="prompt", fragments_used=[], total_tokens=0
+            ),
+        )
+        saved: list[PullRequest] = []
+        dependencies = SimpleNamespace(
+            pr_repository=SimpleNamespace(
+                find=lambda _: pull_request,
+                save=saved.append,
+            ),
+            logger=SimpleNamespace(debug=lambda _: None),
+            review_publisher=SimpleNamespace(),
+            command_bus=SimpleNamespace(dispatch=lambda *_: None),
+        )
+        execution = ReviewExecution(cast(ReviewPullRequestDependencies, dependencies))
+        execution._preparation = cast(
+            ReviewPreparation, SimpleNamespace(prepare=lambda *_: prepared),
+        )
+        execution._runner = cast(
+            ReviewRunner,
+            SimpleNamespace(
+                run=lambda *_args: (_ for _ in ()).throw(
+                    ReviewBudgetExhaustedError("phase budget exhausted")
+                )
+            ),
+        )
+        published: list[tuple[object, ...]] = []
+        execution._publication = cast(
+            ReviewPublication,
+            SimpleNamespace(
+                publish_and_record=lambda *args: published.append(args)
+            ),
+        )
+        command = ReviewPullRequestCommand(pr_id=pr_id, head_sha=sha, title="Title")
+
+        with pytest.raises(ReviewVerdictError) as error:
+            execution.run(command)
+
+        assert error.value.duration_seconds is not None
+        assert published == []
+        assert saved == []

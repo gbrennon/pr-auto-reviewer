@@ -14,7 +14,9 @@ class ReviewSettings:
     """Configuration controlling review execution and output."""
 
     advisor_max_blocks: int
+    advisor_max_corrections: int
     review_max_conversations: int
+    review_max_phase_attempts: int
     review_max_retries: int
     review_max_tries: int
     advisor_granularity: AdvisorGranularity

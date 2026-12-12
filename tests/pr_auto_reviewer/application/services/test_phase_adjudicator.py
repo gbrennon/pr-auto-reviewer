@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 from pr_auto_reviewer.application.services.multi_phase_review_dependencies import (
     MultiPhaseReviewDependencies,
 )
@@ -8,6 +10,9 @@ from pr_auto_reviewer.application.services.phase_adjudication_request import (
 )
 from pr_auto_reviewer.application.services.phase_adjudicator import PhaseAdjudicator
 from pr_auto_reviewer.domain.entities.engineer_agent import EngineerAgent
+from pr_auto_reviewer.domain.exceptions.review_budget_exhausted_error import (
+    ReviewBudgetExhaustedError,
+)
 from pr_auto_reviewer.domain.value_objects.advisor_directive import AdvisorDirective
 from pr_auto_reviewer.domain.value_objects.phase_result import PhaseResult
 from pr_auto_reviewer.domain.value_objects.review_execution_context import (
@@ -41,7 +46,7 @@ class TestPhaseAdjudicator:
         advisor: SequencedAdvisor,
         manager: RecordingManager,
         results: list[PhaseResult],
-        max_retries: int = 3,
+        max_advisor_corrections: int = 3,
     ) -> tuple[PhaseAdjudicator, PhaseAdjudicationRequest]:
         dependencies = MultiPhaseReviewDependencies(
             command_bus=object(),
@@ -49,7 +54,7 @@ class TestPhaseAdjudicator:
             logger=FakeLoggerPort(),
             advisor=advisor,
             manager=manager,
-            max_retries=max_retries,
+            max_advisor_corrections=max_advisor_corrections,
         )
         context = ReviewExecutionContext(
             repo_path=Path("."),
@@ -103,29 +108,80 @@ class TestPhaseAdjudicator:
         assert "original prompt" in manager.calls[0]
         assert "Analyze the failed response" in manager.calls[0]
 
-    def test_continues_after_bounded_bad_grades(self) -> None:
+    def test_raises_after_bounded_bad_grades(self) -> None:
         manager = RecordingManager()
         adjudicator, request = self._request(
             SequencedAdvisor(
                 [
                     AdvisorDirective(grade=SubAgentGrade.DONT_DO_THIS),
                     AdvisorDirective(grade=SubAgentGrade.WHATEVER),
+                    AdvisorDirective(grade=SubAgentGrade.DONT_DO_THIS),
                 ]
             ),
             manager,
             [PhaseResult(), PhaseResult()],
-            max_retries=2,
+            max_advisor_corrections=2,
         )
 
-        result = adjudicator.adjudicate(
-            ReviewPhase(
-                phase_id="engineer",
-                phase_name="Engineer Review",
-                system_prompt="review",
-                role=EngineerAgent(),
-            ),
-            request,
-        )
+        with pytest.raises(ReviewBudgetExhaustedError, match="Engineer Review"):
+            adjudicator.adjudicate(
+                ReviewPhase(
+                    phase_id="engineer",
+                    phase_name="Engineer Review",
+                    system_prompt="review",
+                    role=EngineerAgent(),
+                ),
+                request,
+            )
 
-        assert result.items == []
         assert len(manager.calls) == 2
+
+    def test_advisor_correction_limit_raises_after_one_rerun(self) -> None:
+        advisor = SequencedAdvisor(
+            [
+                AdvisorDirective(grade=SubAgentGrade.DONT_DO_THIS),
+                AdvisorDirective(grade=SubAgentGrade.WHATEVER),
+            ]
+        )
+        manager = RecordingManager()
+        dependencies = MultiPhaseReviewDependencies(
+            command_bus=object(),
+            tool_factory=lambda *_: object(),
+            logger=FakeLoggerPort(),
+            advisor=advisor,
+            manager=manager,
+            max_advisor_corrections=1,
+        )
+        context = ReviewExecutionContext(
+            repo_path=Path("."),
+            changed_files=("src/example.py",),
+            model="test-model",
+        )
+        rerun_calls = 0
+
+        def rerun(_: str, __: frozenset[str]) -> PhaseResult:
+            nonlocal rerun_calls
+            rerun_calls += 1
+            return PhaseResult()
+
+        request = PhaseAdjudicationRequest(
+            phase_result=PhaseResult(),
+            context=context,
+            prompt="original prompt",
+            assignment="original assignment",
+            rerun=rerun,
+        )
+
+        with pytest.raises(ReviewBudgetExhaustedError, match="Engineer Review"):
+            PhaseAdjudicator(dependencies).adjudicate(
+                ReviewPhase(
+                    phase_id="engineer",
+                    phase_name="Engineer Review",
+                    system_prompt="review",
+                    role=EngineerAgent(),
+                ),
+                request,
+            )
+
+        assert rerun_calls == 1
+        assert len(manager.calls) == 1

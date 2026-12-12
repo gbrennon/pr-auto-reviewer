@@ -146,6 +146,7 @@ def _phase_result(
     items=None,
     suggestions=None,
     praise=None,
+    read_file_paths=(),
     rejected_count=0,
 ) -> PhaseResult:
     """Build a PhaseResult."""
@@ -156,6 +157,7 @@ def _phase_result(
         llm_summary=summary,
         llm_suggestions=suggestions or [],
         llm_praise=praise or [],
+        read_file_paths=tuple(read_file_paths),
         rejections=tuple(
             ReviewFindingRejection(
                 raw_item_id=str(index),

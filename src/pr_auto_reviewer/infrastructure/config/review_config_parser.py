@@ -18,6 +18,9 @@ class ReviewConfigParser:
         review_max_conversations: int,
         review_max_tries: int,
         granularity: AdvisorGranularity,
+        *,
+        advisor_max_corrections: int = 2,
+        review_max_phase_attempts: int = 1,
     ) -> ReviewSettings:
         """Parse review limits, output settings, and runtime flags."""
         output_mode = source.get("REVIEW_OUTPUT", "").strip()
@@ -29,7 +32,9 @@ class ReviewConfigParser:
             output_mode = "forgejo"
         return ReviewSettings(
             advisor_max_blocks=advisor_max_blocks,
+            advisor_max_corrections=advisor_max_corrections,
             review_max_conversations=review_max_conversations,
+            review_max_phase_attempts=review_max_phase_attempts,
             review_max_retries=int(source.get("REVIEW_MAX_RETRIES", "1")),
             review_max_tries=review_max_tries,
             advisor_granularity=granularity,

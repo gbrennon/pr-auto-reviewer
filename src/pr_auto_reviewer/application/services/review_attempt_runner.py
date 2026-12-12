@@ -32,10 +32,12 @@ from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
 
 from .multi_phase_review_dependencies import MultiPhaseReviewDependencies
 from .phase_run_outcome import _PhaseRunOutcome
+from .review_loop_budget import ReviewLoopBudget
 
 PhaseCallback = Callable[
-    [Any, ReviewExecutionContext, str], _PhaseRunOutcome
+    [Any, ReviewExecutionContext, str, ReviewLoopBudget], _PhaseRunOutcome
 ]
+
 
 class ReviewAttemptRunner:
     """Run full attempts and bounded source-grounded re-examinations."""
@@ -49,22 +51,26 @@ class ReviewAttemptRunner:
         phase_callback: PhaseCallback,
     ) -> CodeReview:
         """Execute a review, retrying only when evidence was discarded."""
-        return self._run_full_attempts(command, phase_callback)
+        budget = ReviewLoopBudget(self._dependencies.max_conversations)
+        return self._run_full_attempts(command, phase_callback, budget)
 
     def _run_full_attempts(
         self,
         command: RunMultiPhaseReviewCommand,
         callback: PhaseCallback,
+        budget: ReviewLoopBudget,
     ) -> CodeReview:
         """Run bounded complete sequences, preserving LLM failure semantics."""
         context = self._context(command)
         last_failure: Exception | None = None
-        for attempt in range(max(1, self._dependencies.max_retries)):
-            outcome, failure = self._full_attempt(command, context, callback, attempt)
+        for attempt in range(max(1, self._dependencies.max_review_attempts)):
+            outcome, failure = self._full_attempt(
+                command, context, callback, attempt, budget
+            )
             if failure is not None:
                 last_failure = failure
                 continue
-            result = self._full_result(command, outcome, callback)
+            result = self._full_result(command, outcome, callback, budget)
             if result is not None:
                 return result
         raise ReviewVerdictError(
@@ -77,12 +83,13 @@ class ReviewAttemptRunner:
         command: RunMultiPhaseReviewCommand,
         outcome: _PhaseRunOutcome | None,
         callback: PhaseCallback,
+        budget: ReviewLoopBudget,
     ) -> CodeReview | None:
         if outcome is None:
             return None
         if not outcome.has_items:
             if outcome.requires_feedback:
-                return self._run_feedback(command, outcome, callback)
+                return self._run_feedback(command, outcome, callback, budget)
             if outcome.review.verdict is not ReviewVerdict.APPROVED:
                 raise ReviewVerdictError(
                     "Review completed without findings; no publishable review exists."
@@ -90,7 +97,7 @@ class ReviewAttemptRunner:
             return outcome.review
         if not outcome.requires_feedback:
             return outcome.review
-        return self._run_feedback(command, outcome, callback)
+        return self._run_feedback(command, outcome, callback, budget)
 
     def _full_attempt(
         self,
@@ -98,9 +105,10 @@ class ReviewAttemptRunner:
         context: ReviewExecutionContext,
         callback: PhaseCallback,
         attempt: int,
+        budget: ReviewLoopBudget,
     ) -> tuple[_PhaseRunOutcome | None, Exception | None]:
         try:
-            return callback(command.plan, context, ""), None
+            return callback(command.plan, context, "", budget), None
         except LlmUnavailableError as exc:
             if not isinstance(
                 exc, (MaxTurnsExceededError, UnparseableReviewResponseError)
@@ -109,11 +117,11 @@ class ReviewAttemptRunner:
             if isinstance(exc, UnparseableReviewResponseError):
                 self._dependencies.logger.warning(
                     f"Full-review attempt {attempt + 1}/"
-                    f"{self._dependencies.max_retries} returned an unparseable response"
+                    f"{self._dependencies.max_review_attempts} returned an unparseable response"
                 )
             else:
                 self._dependencies.logger.warning(
-                    f"Full-review attempt {attempt + 1}/{self._dependencies.max_retries} "
+                    f"Full-review attempt {attempt + 1}/{self._dependencies.max_review_attempts} "
                     "exceeded max turns"
                 )
             return None, exc
@@ -124,14 +132,17 @@ class ReviewAttemptRunner:
         command: RunMultiPhaseReviewCommand,
         initial: _PhaseRunOutcome,
         callback: PhaseCallback,
+        budget: ReviewLoopBudget,
     ) -> CodeReview:
         """Re-examine every rejected candidate without inventing findings."""
         best = initial
         evidence: list[dict[str, Any]] = []
         last_failure: Exception | None = None
-        for attempt in range(max(1, self._dependencies.max_tries)):
+        for attempt in range(max(1, self._dependencies.max_feedback_attempts)):
             feedback = self._feedback_context(best, attempt + 1, evidence)
-            outcome, failure = self._feedback_attempt(command, callback, feedback)
+            outcome, failure = self._feedback_attempt(
+                command, callback, feedback, budget
+            )
             if failure is not None:
                 last_failure = failure
                 continue
@@ -140,15 +151,9 @@ class ReviewAttemptRunner:
             )
             if completed is not None:
                 return completed
-        if best.has_items:
-            self._dependencies.logger.warning(
-                "Feedback attempts exhausted; publishing the best source-grounded "
-                "review with its existing findings"
-            )
-            return best.review
         raise ReviewVerdictError(
             "Review remained inconclusive after "
-            f"{self._dependencies.max_tries} attempts; no genuine verdict is available."
+            f"{self._dependencies.max_feedback_attempts} attempts; no genuine verdict is available."
         ) from last_failure
 
     def _process_feedback(
@@ -174,9 +179,13 @@ class ReviewAttemptRunner:
         command: RunMultiPhaseReviewCommand,
         callback: PhaseCallback,
         feedback: str,
+        budget: ReviewLoopBudget,
     ) -> tuple[_PhaseRunOutcome | None, Exception | None]:
         try:
-            return callback(command.plan, self._context(command), feedback), None
+            return (
+                callback(command.plan, self._context(command), feedback, budget),
+                None,
+            )
         except LlmUnavailableError as exc:
             if not isinstance(
                 exc, (MaxTurnsExceededError, UnparseableReviewResponseError)

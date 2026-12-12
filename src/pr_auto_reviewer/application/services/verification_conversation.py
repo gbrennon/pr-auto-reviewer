@@ -22,6 +22,9 @@ from pr_auto_reviewer.application.services.verification_turn_processor import (
 from pr_auto_reviewer.application.services.verification_turn_request import (
     VerificationTurnRequest,
 )
+from pr_auto_reviewer.domain.exceptions.review_budget_exhausted_error import (
+    ReviewBudgetExhaustedError,
+)
 from pr_auto_reviewer.domain.ports.logger_port import LoggerPort
 from pr_auto_reviewer.domain.value_objects.conversation_guardrails import (
     ConversationGuardrails,
@@ -87,11 +90,17 @@ class VerificationConversation:
             self._logger.debug(
                 f"Verify turn {guardrails.turn}/{guardrails.max_turns}"
             )
-            content = self._chat_port.send(
-                messages,
-                purpose=ConversationPurpose.FINDING_VERIFIER,
-                session_id=request.session_id,
-            )
+            try:
+                content = self._chat_port.send(
+                    messages,
+                    purpose=ConversationPurpose.FINDING_VERIFIER,
+                    session_id=request.session_id,
+                )
+            except ReviewBudgetExhaustedError:
+                self._logger.warning(
+                    "Verification chat budget exhausted; aborting"
+                )
+                return None, messages
             outcome = self._turn_processor.process(
                 VerificationTurnRequest(
                     content=content,

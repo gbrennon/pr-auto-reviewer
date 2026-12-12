@@ -9,9 +9,6 @@ from pr_auto_reviewer.domain.exceptions.advisor_blocked_error import AdvisorBloc
 from pr_auto_reviewer.domain.exceptions.max_turns_exceeded_error import (
     MaxTurnsExceededError,
 )
-from pr_auto_reviewer.domain.exceptions.review_budget_exhausted_error import (
-    ReviewBudgetExhaustedError,
-)
 from pr_auto_reviewer.domain.exceptions.unparseable_review_response_error import (
     UnparseableReviewResponseError,
 )
@@ -45,6 +42,7 @@ from .phase_prompt_request import PhasePromptRequest
 from .phase_run_data import PhaseRunData
 from .phase_run_request import PhaseRunRequest
 from .phase_sequence_state import PhaseSequenceState
+from .review_loop_budget import ReviewLoopBudget
 from .review_outcome_assembler import ReviewOutcomeAssembler
 
 
@@ -56,30 +54,28 @@ class PhaseSequenceRunner:
         dependencies: MultiPhaseReviewDependencies,
         adjudicator: PhaseAdjudicator | None = None,
         assembler: ReviewOutcomeAssembler | None = None,
-        started: list[int] | None = None,
     ) -> None:
         self._dependencies = dependencies
         self._adjudicator = adjudicator or PhaseAdjudicator(dependencies)
         self._assembler = assembler or ReviewOutcomeAssembler(dependencies)
-        self._started = started if started is not None else [0]
 
     def run(
         self,
         plan: ReviewPlan,
         context: ReviewExecutionContext,
         initial_feedback: str = "",
+        budget: ReviewLoopBudget | None = None,
     ):
         """Run every phase in order and assemble the resulting review."""
-        state = PhaseSequenceState(plan, context, initial_feedback, self._started)
+        review_budget = (
+            budget
+            if budget is not None
+            else ReviewLoopBudget(self._dependencies.max_conversations)
+        )
+        state = PhaseSequenceState(plan, context, initial_feedback)
         state.next_brief = self._initial_brief(plan, context)
         for index, phase in enumerate(plan.phases):
-            try:
-                result = self._run_iteration(state, index, phase)
-            except ReviewBudgetExhaustedError:
-                self._dependencies.logger.warning(
-                    f"Conversation budget exhausted before phase {phase.phase_name}"
-                )
-                break
+            result = self._run_iteration(state, index, phase, review_budget)
             self._record_phase(state, index, phase, result)
         data = PhaseRunData(
             items=tuple(state.items),
@@ -96,6 +92,7 @@ class PhaseSequenceRunner:
         state: PhaseSequenceState,
         index: int,
         phase: ReviewPhase,
+        budget: ReviewLoopBudget,
     ) -> PhaseResult:
         assignment = getattr(state.plan, "manager_brief", "") or state.next_brief
         prompt = self._prompt(
@@ -112,14 +109,15 @@ class PhaseSequenceRunner:
         )
         coverage = state.context.changed_files if index == 0 else ()
         request = PhaseRunRequest(phase, prompt, state, coverage, existing_ids)
-        result = self._run_phase(request)
+        result = self._run_phase(request, budget)
         rerun = lambda corrected, ids: self._run_phase(
             replace(
                 request,
                 prompt=corrected,
                 existing_ids=request.existing_ids | ids,
                 continuation_messages=(),
-            )
+            ),
+            budget,
         )
         return self._adjudicator.adjudicate(
             phase,
@@ -132,15 +130,14 @@ class PhaseSequenceRunner:
             ),
         )
 
-    def _run_phase(self, request: PhaseRunRequest) -> PhaseResult:
+    def _run_phase(
+        self, request: PhaseRunRequest, budget: ReviewLoopBudget
+    ) -> PhaseResult:
         """Run one conversation with bounded phase retries."""
-        tool = self._tool_for(request.state)
-        for attempt in range(max(1, self._dependencies.max_retries)):
-            if self._budget_exhausted(request.state):
-                raise ReviewBudgetExhaustedError(
-                    "Review conversation budget exhausted"
-                )
-            request.state.started[0] += 1
+        attempts = max(1, self._dependencies.max_phase_attempts)
+        for attempt in range(attempts):
+            budget.reserve_conversation()
+            tool = self._tool_for(request.state)
             try:
                 return self._dispatch_phase(request, tool)
             except (
@@ -148,10 +145,9 @@ class PhaseSequenceRunner:
                 UnparseableReviewResponseError,
                 AdvisorBlockedError,
             ):
-                if attempt == self._dependencies.max_retries - 1:
+                if attempt == attempts - 1:
                     raise
-                tool = self._tool_for(request.state)
-        raise RuntimeError("Unreachable: max_retries must be positive")
+        raise RuntimeError("Unreachable: max_phase_attempts must be positive")
 
     def _dispatch_phase(self, request: PhaseRunRequest, tool: object) -> PhaseResult:
         context = request.state.context
@@ -178,10 +174,6 @@ class PhaseSequenceRunner:
             list(state.context.changed_files),
             state.context.base_sha,
         )
-
-    def _budget_exhausted(self, state: PhaseSequenceState) -> bool:
-        limit = self._dependencies.max_conversations
-        return limit is not None and state.started[0] >= limit
 
     def _record_phase(
         self,

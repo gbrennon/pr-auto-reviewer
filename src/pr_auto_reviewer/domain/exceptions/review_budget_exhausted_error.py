@@ -2,10 +2,8 @@
 
 
 class ReviewBudgetExhaustedError(Exception):
-    """Raised when a review would start a conversation beyond its budget.
+    """Raised when a review reaches one of its finite execution budgets.
 
-    The budget caps the total number of peer conversations across all
-    phases, feedback rounds, and retries of one review, so a
-    non-converging model degrades to the best partial result instead of
-    running for hours.
+    Exhaustion stops the owning phase, advisor correction loop, or top-level
+    conversation sequence before an unassessed or partial result can escape.
     """
