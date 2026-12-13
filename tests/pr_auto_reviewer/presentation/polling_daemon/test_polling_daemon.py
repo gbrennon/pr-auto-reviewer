@@ -1136,6 +1136,89 @@ class TestPollingDaemon:
             request.repository
             for request in review_service.executed_requests
         ] == ["owner/allowed"]
+    def test_explicit_repository_filter_limits_allow_list_candidates(self) -> None:
+        config = PollingDaemonConfig(
+            poll_interval_seconds=1,
+            repos_filter="gbrennon/fwalk",
+            run_once=True,
+            repos_allow_list=(
+                "forgejo:gbrennon/fwalk",
+                "forgejo:gbrennon/other",
+            ),
+            platforms=("forgejo",),
+        )
+        repo_lister = MockRepoLister([])
+        review_service = RecordingReviewService()
+        daemon = PollingDaemon(
+            config=config,
+            repo_lister=repo_lister,
+            pr_lister=PerRepoPrLister(),
+            review_service=review_service,
+        )
+
+        daemon.start()
+
+        assert repo_lister.list_calls == 0
+        assert [
+            request.repository
+            for request in review_service.executed_requests
+        ] == ["forgejo:gbrennon/fwalk"]
+
+    def test_bare_repository_filter_expands_to_both_configured_platforms(
+        self,
+    ) -> None:
+        config = PollingDaemonConfig(
+            poll_interval_seconds=1,
+            repos_filter="gbrennon/fwalk",
+            run_once=True,
+            repos_allow_list=("gbrennon/fwalk",),
+            platforms=("github", "forgejo"),
+        )
+        daemon = PollingDaemon(
+            config=config,
+            repo_lister=MockRepoLister([]),
+            pr_lister=PerRepoPrLister(),
+            review_service=RecordingReviewService(),
+        )
+
+        assert sorted(
+            repository.full_name
+            for repository in daemon._repositories_to_poll()
+        ) == [
+            "forgejo:gbrennon/fwalk",
+            "github:gbrennon/fwalk",
+        ]
+
+    @pytest.mark.parametrize(
+        ("repository", "expected"),
+        (
+            ("github:gbrennon/fwalk", "github:gbrennon/fwalk"),
+            ("forgejo:gbrennon/fwalk", "forgejo:gbrennon/fwalk"),
+            ("codeberg:gbrennon/fwalk", "forgejo:gbrennon/fwalk"),
+            ("GITHUB:gbrennon/fwalk", "github:gbrennon/fwalk"),
+        ),
+    )
+    def test_explicit_repository_filter_normalizes_platform_prefix(
+        self, repository: str, expected: str
+    ) -> None:
+        config = PollingDaemonConfig(
+            poll_interval_seconds=1,
+            repos_filter=repository,
+            run_once=True,
+            repos_allow_list=("gbrennon/fwalk",),
+            platforms=("github", "forgejo"),
+        )
+        daemon = PollingDaemon(
+            config=config,
+            repo_lister=MockRepoLister([]),
+            pr_lister=PerRepoPrLister(),
+            review_service=RecordingReviewService(),
+        )
+
+        assert [
+            candidate.full_name
+            for candidate in daemon._repositories_to_poll()
+        ] == [expected]
 
     def test_reviews_only_allowed_repositories(self) -> None:
         config = PollingDaemonConfig(
