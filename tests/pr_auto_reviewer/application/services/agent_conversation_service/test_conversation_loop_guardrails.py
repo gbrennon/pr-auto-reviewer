@@ -169,9 +169,11 @@ class TestConversationLoopGuardrails:
             model="test-model",
         )
 
-        with pytest.raises(MaxTurnsExceededError):
+        with pytest.raises(MaxTurnsExceededError) as error:
             runner.run(command)
 
+        assert error.value.checkpoint is not None
+        assert error.value.checkpoint.conversation_messages
         assert len(chat_port.calls) == 4
         assert len(tool_execution.calls) == 1
 
@@ -488,6 +490,8 @@ class TestConversationLoopGuardrails:
             assert False, "Expected MaxTurnsExceededError"
         except MaxTurnsExceededError as e:
             assert "refused exploration" in str(e).lower()
+            assert e.checkpoint is not None
+            assert e.checkpoint.conversation_messages
     def test_verdict_after_tool_call_is_accepted_without_demand(
         self, mock_chat_port, mock_command_bus,
     ) -> None:
