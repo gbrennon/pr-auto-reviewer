@@ -41,6 +41,7 @@ from pr_auto_reviewer.domain.messages.events.review_turn_parsed_event import (
 from pr_auto_reviewer.domain.services.repository_allow_list import (
     RepositoryAllowList,
 )
+from pr_auto_reviewer.domain.value_objects.clone_protocol import CloneProtocol
 from pr_auto_reviewer.infrastructure.client.api_access_capability_state import (
     ApiAccessCapabilityState,
 )
@@ -221,10 +222,12 @@ class CompositionRoot:
         return "codeberg.org"
 
     def _authenticate_for_git_host(self, config) -> None:
+        protocol = config.clone_protocol.value
+        if config.clone_protocol == CloneProtocol.SSH:
+            return
         provider = self._credential_provider
         if provider is None:
             provider = InteractiveGitCredentialPrompter()
-        protocol = config.clone_protocol.value
         host = self._git_host(config)
         credentials = provider.prompt(protocol, host)
         if credentials is None:
