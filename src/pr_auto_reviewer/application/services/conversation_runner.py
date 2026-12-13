@@ -164,7 +164,7 @@ class ConversationRunner:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             json.dump(
                 [
-                    {"role": message.role, "content": message.content}
+                    self._serialize_message(message)
                     for message in state.messages
                 ],
                 handle,
@@ -176,6 +176,30 @@ class ConversationRunner:
             f"without a verdict. Full conversation dumped to {dump_path}",
             checkpoint=self._checkpoint(state),
         )
+
+    def _serialize_message(self, message: ConversationMessage) -> dict[str, object]:
+        """Serialize conversation content and tool metadata for exhaustion analysis."""
+        return {
+            "role": message.role,
+            "content": message.content,
+            "tool_call": (
+                None
+                if message.tool_call is None
+                else {
+                    "tool_name": message.tool_call.tool_name,
+                    "arguments": message.tool_call.arguments,
+                }
+            ),
+            "tool_result": (
+                None
+                if message.tool_result is None
+                else {
+                    "status": message.tool_result.status,
+                    "data": message.tool_result.data,
+                    "error": message.tool_result.error,
+                }
+            ),
+        }
 
     def _checkpoint(self, state: ConversationLoopState) -> PhaseResult:
         """Capture resumable conversation evidence at exhaustion."""
