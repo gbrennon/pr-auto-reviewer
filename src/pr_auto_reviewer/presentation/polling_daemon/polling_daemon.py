@@ -462,7 +462,7 @@ class PollingDaemon:
                 normalized_prefix = prefix.casefold()
                 if normalized_prefix == "codeberg":
                     normalized_prefix = "forgejo"
-                if normalized_prefix not in {
+                if platforms and normalized_prefix not in {
                     platform.casefold() for platform in platforms
                 }:
                     return []
