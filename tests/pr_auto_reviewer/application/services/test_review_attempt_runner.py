@@ -258,3 +258,54 @@ class TestReviewAttemptRunner:
             runner.run(command, callback)
 
         assert callback.call_count == 2
+
+    def test_continuation_preserves_attempt_limits_and_shared_budget(self) -> None:
+        review = CodeReview(
+            verdict=ReviewVerdict.CHANGES_REQUESTED,
+            reason="A finding needs correction.",
+            summary="The change contains an unresolved issue.",
+            model_used="test-model",
+            items=[],
+        )
+        initial = _PhaseRunOutcome(
+            review=review,
+            sufficiency=ReviewFindingSufficiency(
+                accepted_count=1,
+                invalid_count=0,
+                refuted_count=1,
+                coverage_gap_count=0,
+            ),
+        )
+        command = RunMultiPhaseReviewCommand(
+            plan=ReviewPlan(phases=(), methodology="test"),
+            repo_path=Path("/tmp/repo"),
+            changed_files=[],
+            model="test-model",
+            review_session="test-session",
+        )
+        runner = ReviewAttemptRunner(
+            MultiPhaseReviewDependencies(
+                command_bus=MagicMock(),
+                tool_factory=lambda _repo, _files, _base: MagicMock(),
+                logger=FakeLoggerPort(),
+                max_conversations=3,
+                max_review_attempts=2,
+                max_feedback_attempts=1,
+            )
+        )
+        observed_started: list[int] = []
+
+        def callback(*args):
+            budget = args[3]
+            observed_started.append(budget.conversations_started)
+            budget.reserve_conversation()
+            if len(observed_started) == 1:
+                raise UnparseableReviewResponseError("full attempt was unparseable")
+            if len(observed_started) == 2:
+                return initial
+            raise UnparseableReviewResponseError("feedback was unparseable")
+
+        with pytest.raises(ReviewVerdictError, match="inconclusive"):
+            runner.run(command, callback)
+
+        assert observed_started == [0, 1, 2]
