@@ -135,16 +135,23 @@ class PhaseSequenceRunner:
     ) -> PhaseResult:
         """Run one conversation with bounded phase retries."""
         attempts = max(1, self._dependencies.max_phase_attempts)
+        continuation_messages = request.continuation_messages
         for attempt in range(attempts):
             budget.reserve_conversation()
             tool = self._tool_for(request.state)
             try:
-                return self._dispatch_phase(request, tool)
+                return self._dispatch_phase(
+                    replace(request, continuation_messages=continuation_messages),
+                    tool,
+                )
             except (
                 MaxTurnsExceededError,
                 UnparseableReviewResponseError,
                 AdvisorBlockedError,
-            ):
+            ) as error:
+                checkpoint = getattr(error, "checkpoint", None)
+                if checkpoint is not None:
+                    continuation_messages = checkpoint.conversation_messages
                 if attempt == attempts - 1:
                     raise
         raise RuntimeError("Unreachable: max_phase_attempts must be positive")
