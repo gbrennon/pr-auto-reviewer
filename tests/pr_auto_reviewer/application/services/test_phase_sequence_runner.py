@@ -386,3 +386,57 @@ class TestPhaseSequenceRunner:
         assert command_bus.dispatch.call_count == 1
         assert len(created_tools) == 1
         assembler.assemble.assert_not_called()
+
+    def test_phase_exhaustion_resumes_from_checkpoint_with_fresh_phase_budget(
+        self,
+    ) -> None:
+        checkpoint_messages = (
+            ConversationMessage(role="assistant", content="inspected files"),
+            ConversationMessage(role="tool", content="evidence"),
+        )
+        checkpoint = PhaseResult(conversation_messages=checkpoint_messages)
+        exhausted = MaxTurnsExceededError(
+            "phase exhausted",
+            checkpoint=checkpoint,
+        )
+        command_bus = MagicMock()
+        dispatches: list[RunAgentConversationCommand] = []
+
+        def dispatch(command: object) -> PhaseResult:
+            assert isinstance(command, RunAgentConversationCommand)
+            dispatches.append(command)
+            if len(dispatches) == 1:
+                raise exhausted
+            return PhaseResult(
+                llm_verdict="approved",
+                conversation_messages=command.continuation_messages,
+            )
+
+        command_bus.dispatch.side_effect = dispatch
+        dependencies = MultiPhaseReviewDependencies(
+            command_bus=command_bus,
+            tool_factory=lambda *_: object(),
+            logger=FakeLoggerPort(),
+            max_phase_attempts=2,
+            max_conversations=2,
+        )
+        runner = PhaseSequenceRunner(dependencies)
+        phase = ReviewPhase(
+            phase_id="engineer",
+            phase_name="Engineer Review",
+            system_prompt="review",
+        )
+        plan = ReviewPlan(phases=(phase,), methodology="inspect")
+        context = ReviewExecutionContext(
+            repo_path=Path("."),
+            changed_files=("src/example.py",),
+            model="test-model",
+        )
+        state = PhaseSequenceState(plan, context)
+        budget = ReviewLoopBudget(2)
+
+        result = runner._run_iteration(state, 0, phase, budget)
+
+        assert result.conversation_messages == checkpoint_messages
+        assert dispatches[1].continuation_messages == checkpoint_messages
+        assert budget.conversations_started == 2
