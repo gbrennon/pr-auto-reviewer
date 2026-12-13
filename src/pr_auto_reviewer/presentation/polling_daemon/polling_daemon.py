@@ -454,6 +454,31 @@ class PollingDaemon:
 
     def _repositories_to_poll(self) -> list[RepoInfo]:
         """Build repository candidates without discovery when an allow list exists."""
+        if self._config.repos_filter:
+            repository = self._config.repos_filter
+            platforms = self._config.platforms
+            if ":" in repository:
+                prefix, separator, repository_name = repository.partition(":")
+                normalized_prefix = prefix.casefold()
+                if normalized_prefix == "codeberg":
+                    normalized_prefix = "forgejo"
+                if normalized_prefix not in {
+                    platform.casefold() for platform in platforms
+                }:
+                    return []
+                candidates = (f"{normalized_prefix}{separator}{repository_name}",)
+            elif platforms:
+                candidates = tuple(
+                    f"{platform}:{repository}" for platform in platforms
+                )
+            else:
+                candidates = (repository,)
+            return [
+                RepoInfo(candidate)
+                for candidate in candidates
+                if self._repository_allow_list.allows(candidate)
+            ]
+
         if not self._repository_allow_list.allows_every_repository:
             return [
                 RepoInfo(name)
