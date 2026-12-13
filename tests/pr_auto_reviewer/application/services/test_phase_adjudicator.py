@@ -34,6 +34,23 @@ class SequencedAdvisor:
         return next(self._directives)
 
 
+class RecordingAdvisor:
+    def __init__(self, directives: list[AdvisorDirective]) -> None:
+        self._directives = iter(directives)
+        self.assessed_messages: list[tuple[ConversationMessage, ...]] = []
+
+    def assess(
+        self,
+        phase: ReviewPhase,
+        assignment: str,
+        phase_result: PhaseResult,
+        interaction: object,
+    ) -> AdvisorDirective:
+        del phase, assignment, interaction
+        self.assessed_messages.append(phase_result.conversation_messages)
+        return next(self._directives)
+
+
 class RecordingManager:
     def __init__(self) -> None:
         self.calls: list[str] = []
@@ -371,3 +388,112 @@ class TestPhaseAdjudicator:
         assert received_messages == initial_messages
         assert received_messages[0].content == "original peer response"
         assert received_messages[1].content == "original tool evidence"
+
+    def test_raises_after_two_blocking_corrections_with_complete_transcript(
+        self,
+    ) -> None:
+        initial_messages = (
+            ConversationMessage(role="assistant", content="initial peer response"),
+            ConversationMessage(role="tool", content="initial tool evidence"),
+        )
+        advisor = RecordingAdvisor(
+            [
+                AdvisorDirective(
+                    grade=SubAgentGrade.DONT_DO_THIS,
+                    feedback="first correction",
+                ),
+                AdvisorDirective(
+                    grade=SubAgentGrade.DONT_DO_THIS,
+                    feedback="second correction",
+                ),
+                AdvisorDirective(
+                    grade=SubAgentGrade.DONT_DO_THIS,
+                    feedback="final blocking assessment",
+                ),
+            ]
+        )
+        manager = RecordingManager()
+        dependencies = MultiPhaseReviewDependencies(
+            command_bus=object(),
+            tool_factory=lambda *_: object(),
+            logger=FakeLoggerPort(),
+            advisor=advisor,
+            manager=manager,
+            max_advisor_corrections=2,
+        )
+        context = ReviewExecutionContext(
+            repo_path=Path("."),
+            changed_files=("src/example.py",),
+            model="test-model",
+        )
+        rerun_messages: list[tuple[ConversationMessage, ...]] = []
+
+        def rerun(
+            _: str,
+            __: frozenset[str],
+            continuation_messages: tuple[ConversationMessage, ...],
+        ) -> PhaseResult:
+            correction_number = len(rerun_messages) + 1
+            rerun_messages.append(continuation_messages)
+            return PhaseResult(
+                conversation_messages=(
+                    *continuation_messages,
+                    ConversationMessage(
+                        role="assistant",
+                        content=f"corrected peer response {correction_number}",
+                    ),
+                    ConversationMessage(
+                        role="tool",
+                        content=f"corrected tool evidence {correction_number}",
+                    ),
+                )
+            )
+
+        request = PhaseAdjudicationRequest(
+            phase_result=PhaseResult(conversation_messages=initial_messages),
+            context=context,
+            prompt="original prompt",
+            assignment="original assignment",
+            rerun=rerun,
+        )
+
+        with pytest.raises(ReviewBudgetExhaustedError, match="Engineer Review"):
+            PhaseAdjudicator(dependencies).adjudicate(
+                ReviewPhase(
+                    phase_id="engineer",
+                    phase_name="Engineer Review",
+                    system_prompt="review",
+                    role=EngineerAgent(),
+                ),
+                request,
+            )
+
+        first_correction = (
+            *initial_messages,
+            ConversationMessage(
+                role="assistant",
+                content="corrected peer response 1",
+            ),
+            ConversationMessage(
+                role="tool",
+                content="corrected tool evidence 1",
+            ),
+        )
+        second_correction = (
+            *first_correction,
+            ConversationMessage(
+                role="assistant",
+                content="corrected peer response 2",
+            ),
+            ConversationMessage(
+                role="tool",
+                content="corrected tool evidence 2",
+            ),
+        )
+        assert rerun_messages == [initial_messages, first_correction]
+        assert advisor.assessed_messages == [
+            initial_messages,
+            first_correction,
+            second_correction,
+        ]
+        assert len(manager.calls) == 2
