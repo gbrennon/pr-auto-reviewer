@@ -110,7 +110,8 @@ class VerdictTurnHandler:
         if decision is ConversationDecision.REFUSED_EXPLORATION:
             raise MaxTurnsExceededError(
                 "Model refused exploration after "
-                f"{state.guardrails.demands_issued} demand(s)"
+                f"{state.guardrails.demands_issued} demand(s)",
+                checkpoint=self._checkpoint(state),
             )
         state.turn_state = state.turn_state.transition(
             ConversationTurnState.REPROMPTING
@@ -221,6 +222,18 @@ class VerdictTurnHandler:
         self._recorder.record(context, state, result)
         self._recorder.publish(ConversationCompletedEvent(phase_result=result))
         return result
+
+    def _checkpoint(self, state: ConversationLoopState) -> PhaseResult:
+        """Capture resumable conversation evidence at exhaustion."""
+        return PhaseResult(
+            llm_suggestions=list(state.accumulated_suggestions),
+            llm_praise=list(state.accumulated_praise),
+            turn_count=state.guardrails.turn,
+            read_file_calls=state.coverage.read_file_count,
+            read_file_paths=tuple(sorted(state.coverage.read_file_paths)),
+            run_snippet_calls=state.run_snippet_count,
+            conversation_messages=tuple(state.messages),
+        )
 
     def _request_coverage(
         self,
