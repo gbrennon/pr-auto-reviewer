@@ -1220,6 +1220,27 @@ class TestPollingDaemon:
             for candidate in daemon._repositories_to_poll()
         ] == [expected]
 
+    def test_explicit_repository_filter_uses_normalized_prefix_without_platforms(
+        self,
+    ) -> None:
+        config = PollingDaemonConfig(
+            poll_interval_seconds=1,
+            repos_filter="GITHUB:gbrennon/fwalk",
+            run_once=True,
+            repos_allow_list=("gbrennon/fwalk",),
+        )
+        daemon = PollingDaemon(
+            config=config,
+            repo_lister=MockRepoLister([]),
+            pr_lister=PerRepoPrLister(),
+            review_service=RecordingReviewService(),
+        )
+
+        assert [
+            candidate.full_name
+            for candidate in daemon._repositories_to_poll()
+        ] == ["github:gbrennon/fwalk"]
+
     def test_reviews_only_allowed_repositories(self) -> None:
         config = PollingDaemonConfig(
             poll_interval_seconds=1,
