@@ -60,6 +60,7 @@ from pr_auto_reviewer.domain.value_objects.conversation_purpose import (
 from pr_auto_reviewer.domain.value_objects.conversation_turn_state import (
     ConversationTurnState,
 )
+from pr_auto_reviewer.domain.value_objects.phase_result import PhaseResult
 from pr_auto_reviewer.domain.value_objects.sub_agent_grade import SubAgentGrade
 from pr_auto_reviewer.domain.value_objects.turn_kind import TurnKind
 from pr_auto_reviewer.domain.value_objects.turn_parse_result import TurnParseResult
@@ -251,5 +252,6 @@ class ConversationTurnProcessor:
         self._recorder.record(context, state, None)
         raise AdvisorBlockedError(
             f"Advisor blocked phase {context.command.phase_name} after "
-            f"{state.consecutive_blocks} blocking grades"
+            f"{state.consecutive_blocks} blocking grades",
+            checkpoint=PhaseResult(conversation_messages=tuple(state.messages)),
         )
