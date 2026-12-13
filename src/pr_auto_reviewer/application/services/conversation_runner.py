@@ -173,7 +173,20 @@ class ConversationRunner:
             )
         raise MaxTurnsExceededError(
             f"Phase exceeded max turns ({state.guardrails.max_turns}) "
-            f"without a verdict. Full conversation dumped to {dump_path}"
+            f"without a verdict. Full conversation dumped to {dump_path}",
+            checkpoint=self._checkpoint(state),
+        )
+
+    def _checkpoint(self, state: ConversationLoopState) -> PhaseResult:
+        """Capture resumable conversation evidence at exhaustion."""
+        return PhaseResult(
+            llm_suggestions=list(state.accumulated_suggestions),
+            llm_praise=list(state.accumulated_praise),
+            turn_count=state.guardrails.turn,
+            read_file_calls=state.coverage.read_file_count,
+            read_file_paths=tuple(sorted(state.coverage.read_file_paths)),
+            run_snippet_calls=state.run_snippet_count,
+            conversation_messages=tuple(state.messages),
         )
 
     def _scaled_guardrails(
