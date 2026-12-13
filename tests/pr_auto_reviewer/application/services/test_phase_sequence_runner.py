@@ -13,6 +13,7 @@ from pr_auto_reviewer.application.services.phase_sequence_state import (
     PhaseSequenceState,
 )
 from pr_auto_reviewer.application.services.review_loop_budget import ReviewLoopBudget
+from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.exceptions.max_turns_exceeded_error import (
     MaxTurnsExceededError,
 )
@@ -265,3 +266,123 @@ class TestPhaseSequenceRunner:
             if isinstance(call.args[0], RunAgentConversationCommand)
         ]
         assert len(phase_dispatches) == 2
+    def test_only_accepted_advisor_result_reaches_assembly_and_publication(
+        self,
+    ) -> None:
+        rejected = ReviewFinding(
+            severity="major",
+            category="style",
+            file_path="src/example.py",
+            description="rejected finding",
+            id="rejected",
+        )
+        accepted = ReviewFinding(
+            severity="major",
+            category="style",
+            file_path="src/example.py",
+            description="accepted finding",
+            id="accepted",
+        )
+        accepted_result = PhaseResult(
+            items=[accepted],
+            llm_verdict="changes_requested",
+        )
+        command_bus = MagicMock()
+        command_bus.dispatch.side_effect = [
+            PhaseResult(items=[rejected]),
+            accepted_result,
+        ]
+        event_bus = MagicMock()
+        assembler = MagicMock()
+        assembler.assemble.return_value = "assembled"
+        advisor = MagicMock()
+        advisor.assess.side_effect = [
+            AdvisorDirective(
+                grade=SubAgentGrade.DONT_DO_THIS,
+                feedback="reject the first result",
+            ),
+            AdvisorDirective(grade=SubAgentGrade.ACCEPTABLE),
+        ]
+        dependencies = MultiPhaseReviewDependencies(
+            command_bus=command_bus,
+            tool_factory=lambda *_: object(),
+            logger=FakeLoggerPort(),
+            advisor=advisor,
+            event_bus=event_bus,
+            max_advisor_corrections=1,
+        )
+        runner = PhaseSequenceRunner(dependencies, assembler=assembler)
+        phase = ReviewPhase(
+            phase_id="engineer",
+            phase_name="Engineer Review",
+            system_prompt="review",
+        )
+        plan = ReviewPlan(phases=(phase,), methodology="inspect")
+        context = ReviewExecutionContext(
+            repo_path=Path("."),
+            changed_files=("src/example.py",),
+            model="test-model",
+        )
+
+        result = runner.run(plan, context)
+
+        assert result == "assembled"
+        assert len(assembler.assemble.call_args_list) == 1
+        assembled_data, assembled_context, assembled_plan = (
+            assembler.assemble.call_args_list[0].args
+        )
+        assert assembled_context is context
+        assert assembled_plan is plan
+        assert assembled_data.items == (accepted,)
+        assert assembled_data.phase_results == (("engineer", accepted_result),)
+        assert rejected not in assembled_data.items
+
+        assert len(event_bus.publish.call_args_list) == 1
+        published_event = event_bus.publish.call_args_list[0].args[0]
+        assert published_event.phase_name == phase.phase_name
+        assert published_event.phase_result is accepted_result
+        assert published_event.total_findings == 1
+
+    def test_advisor_continuation_uses_shared_budget_before_dispatch(self) -> None:
+        command_bus = MagicMock()
+        command_bus.dispatch.return_value = PhaseResult(llm_verdict="approved")
+        assembler = MagicMock()
+        advisor = MagicMock()
+        advisor.assess.return_value = AdvisorDirective(
+            grade=SubAgentGrade.DONT_DO_THIS,
+            feedback="redo the phase",
+        )
+        created_tools: list[object] = []
+
+        def tool_factory(*_: object) -> object:
+            tool = object()
+            created_tools.append(tool)
+            return tool
+
+        dependencies = MultiPhaseReviewDependencies(
+            command_bus=command_bus,
+            tool_factory=tool_factory,
+            logger=FakeLoggerPort(),
+            advisor=advisor,
+            max_conversations=1,
+            max_advisor_corrections=1,
+        )
+        runner = PhaseSequenceRunner(dependencies, assembler=assembler)
+        phase = ReviewPhase(
+            phase_id="engineer",
+            phase_name="Engineer Review",
+            system_prompt="review",
+        )
+        plan = ReviewPlan(phases=(phase,), methodology="inspect")
+        context = ReviewExecutionContext(
+            repo_path=Path("."),
+            changed_files=("src/example.py",),
+            model="test-model",
+        )
+
+        with pytest.raises(ReviewBudgetExhaustedError):
+            runner.run(plan, context)
+
+        assert command_bus.dispatch.call_count == 1
+        assert len(created_tools) == 1
+        assembler.assemble.assert_not_called()
