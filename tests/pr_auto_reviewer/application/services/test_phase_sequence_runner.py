@@ -14,6 +14,9 @@ from pr_auto_reviewer.application.services.phase_sequence_state import (
 )
 from pr_auto_reviewer.application.services.review_loop_budget import ReviewLoopBudget
 from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
+from pr_auto_reviewer.domain.exceptions.advisor_blocked_error import (
+    AdvisorBlockedError,
+)
 from pr_auto_reviewer.domain.exceptions.max_turns_exceeded_error import (
     MaxTurnsExceededError,
 )
@@ -440,3 +443,53 @@ class TestPhaseSequenceRunner:
         assert result.conversation_messages == checkpoint_messages
         assert dispatches[1].continuation_messages == checkpoint_messages
         assert budget.conversations_started == 2
+    def test_blocked_phase_resumes_from_checkpoint(self) -> None:
+        checkpoint_messages = (
+            ConversationMessage(role="assistant", content="inspected files"),
+            ConversationMessage(role="tool", content="evidence"),
+        )
+        checkpoint = PhaseResult(conversation_messages=checkpoint_messages)
+        blocked = AdvisorBlockedError(
+            "advisor blocked",
+            checkpoint=checkpoint,
+        )
+        command_bus = MagicMock()
+        dispatches: list[RunAgentConversationCommand] = []
+
+        def dispatch(command: object) -> PhaseResult:
+            assert isinstance(command, RunAgentConversationCommand)
+            dispatches.append(command)
+            if len(dispatches) == 1:
+                raise blocked
+            return PhaseResult(
+                llm_verdict="approved",
+                conversation_messages=command.continuation_messages,
+            )
+
+        command_bus.dispatch.side_effect = dispatch
+        dependencies = MultiPhaseReviewDependencies(
+            command_bus=command_bus,
+            tool_factory=lambda *_: object(),
+            logger=FakeLoggerPort(),
+            max_phase_attempts=2,
+            max_conversations=2,
+        )
+        runner = PhaseSequenceRunner(dependencies)
+        phase = ReviewPhase(
+            phase_id="engineer",
+            phase_name="Engineer Review",
+            system_prompt="review",
+        )
+        plan = ReviewPlan(phases=(phase,), methodology="inspect")
+        context = ReviewExecutionContext(
+            repo_path=Path("."),
+            changed_files=("src/example.py",),
+            model="test-model",
+        )
+        state = PhaseSequenceState(plan, context)
+        budget = ReviewLoopBudget(2)
+
+        result = runner._run_iteration(state, 0, phase, budget)
+
+        assert result.conversation_messages == checkpoint_messages
+        assert dispatches[1].continuation_messages == checkpoint_messages
