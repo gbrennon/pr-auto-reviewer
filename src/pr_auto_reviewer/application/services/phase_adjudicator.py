@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from pr_auto_reviewer.domain.exceptions.review_budget_exhausted_error import (
     ReviewBudgetExhaustedError,
 )
@@ -79,11 +81,15 @@ class PhaseAdjudicator:
         existing_ids = frozenset(
             item.id for item in request.phase_result.items if item.id
         )
+        rerun_result = request.rerun(
+            corrected_prompt,
+            existing_ids,
+            request.phase_result.conversation_messages,
+        )
         return PhaseAdjudicationRequest(
-            phase_result=request.rerun(
-                corrected_prompt,
-                existing_ids,
-                request.phase_result.conversation_messages,
+            phase_result=self._merge_evidence(
+                request.phase_result,
+                rerun_result,
             ),
             context=request.context,
             prompt=corrected_prompt,
@@ -171,6 +177,46 @@ class PhaseAdjudicator:
             f"{feedback}\n"
             "Advisor improved/expected response:\n"
             f"{directive.improved_prompt}"
+        )
+
+    @staticmethod
+    def _merge_evidence(
+        previous: PhaseResult,
+        current: PhaseResult,
+    ) -> PhaseResult:
+        if not any(
+            (
+                previous.turn_count,
+                previous.read_file_calls,
+                previous.read_file_paths,
+                previous.run_snippet_calls,
+                previous.unread_changed_files,
+                previous.coverage_gaps,
+            )
+        ):
+            return current
+        read_file_paths = tuple(
+            sorted(set(previous.read_file_paths) | set(current.read_file_paths))
+        )
+        unread_changed_files = tuple(
+            sorted(
+                (
+                    set(previous.unread_changed_files)
+                    | set(current.unread_changed_files)
+                )
+                - set(read_file_paths)
+            )
+        )
+        return replace(
+            current,
+            turn_count=previous.turn_count + current.turn_count,
+            read_file_calls=previous.read_file_calls + current.read_file_calls,
+            read_file_paths=read_file_paths,
+            run_snippet_calls=(
+                previous.run_snippet_calls + current.run_snippet_calls
+            ),
+            unread_changed_files=unread_changed_files,
+            coverage_gaps=unread_changed_files,
         )
 
     @staticmethod
