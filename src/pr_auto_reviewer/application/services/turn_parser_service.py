@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import json
 import re
 from typing import Any, ClassVar
@@ -249,9 +250,14 @@ class TurnParserService(ParseReviewTurnPort):
         """Parse tool calls and strict verdict envelopes."""
 
         _XML_TOOL_CALL: ClassVar[re.Pattern[str]] = re.compile(
-            r"<tool_call>\s*<function=(?P<action>[^>\s]+)>\s*"
-            r"<parameter\s*=\s*args>\s*(?P<args>.*?)\s*</parameter>\s*"
-            r"</function>\s*</tool_call>",
+            r"<tool_call>\s*<function=(?P<action>[^>\s]+)>"
+            r"(?P<body>.*?)</function>\s*</tool_call>",
+            re.IGNORECASE | re.DOTALL,
+        )
+
+        _XML_PARAMETER: ClassVar[re.Pattern[str]] = re.compile(
+            r"<parameter\s*=\s*(?P<name>[^>\s]+)>\s*"
+            r"(?P<value>.*?)\s*</parameter>",
             re.IGNORECASE | re.DOTALL,
         )
 
@@ -260,6 +266,7 @@ class TurnParserService(ParseReviewTurnPort):
             "list_directory": ["path", "directory_path"],
             "search_codebase": ["pattern"],
             "run_git": ["command"],
+            "run_snippet": ["snippet", "code"],
         }
         _METADATA_KEYS: ClassVar[tuple[str, ...]] = (
             "verdict",
@@ -312,13 +319,16 @@ class TurnParserService(ParseReviewTurnPort):
             match = self._XML_TOOL_CALL.search(content)
             if match is None:
                 return None
-            return TurnParseResult(
-                kind=TurnKind.TOOL_CALL,
-                tool_call=ToolCall(
-                    tool_name=match.group("action"),
-                    arguments={"args": match.group("args").strip()},
-                ),
-            )
+            action = html.unescape(match.group("action")).strip()
+            parameters = {
+                html.unescape(name).strip(): html.unescape(value).strip()
+                for name, value in self._XML_PARAMETER.findall(match.group("body"))
+            }
+            if "args" in parameters:
+                target = {"action": action, "args": parameters["args"]}
+            else:
+                target = {"action": action, "args": parameters}
+            return self._tool_result(target)
 
         def _parse_items(
             self, content: str,
@@ -374,6 +384,8 @@ class TurnParserService(ParseReviewTurnPort):
                 "file_path",
                 "directory_path",
                 "query",
+                "snippet",
+                "code",
             ):
                 if fallback in raw_args:
                     return str(raw_args[fallback])
