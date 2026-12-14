@@ -30,7 +30,14 @@ class SequencedAdvisor:
     def __init__(self, directives: list[AdvisorDirective]) -> None:
         self._directives = iter(directives)
 
-    def assess(self, **_: object) -> AdvisorDirective:
+    def assess(
+        self,
+        phase: ReviewPhase,
+        assignment: str,
+        phase_result: PhaseResult,
+        interaction: object,
+    ) -> AdvisorDirective:
+        del phase, assignment, phase_result, interaction
         return next(self._directives)
 
 
@@ -38,7 +45,7 @@ class RecordingAdvisor:
     def __init__(self, directives: list[AdvisorDirective]) -> None:
         self._directives = iter(directives)
         self.assessed_messages: list[tuple[ConversationMessage, ...]] = []
-
+        self.assessed_results: list[PhaseResult] = []
     def assess(
         self,
         phase: ReviewPhase,
@@ -48,6 +55,7 @@ class RecordingAdvisor:
     ) -> AdvisorDirective:
         del phase, assignment, interaction
         self.assessed_messages.append(phase_result.conversation_messages)
+        self.assessed_results.append(phase_result)
         return next(self._directives)
 
 
@@ -63,7 +71,7 @@ class RecordingManager:
 class TestPhaseAdjudicator:
     def _request(
         self,
-        advisor: SequencedAdvisor,
+        advisor: SequencedAdvisor | RecordingAdvisor,
         manager: RecordingManager,
         results: list[PhaseResult],
         max_advisor_corrections: int = 3,
@@ -214,6 +222,52 @@ class TestPhaseAdjudicator:
 
         assert rerun_calls == 1
         assert len(manager.calls) == 1
+
+    def test_advisor_rerun_preserves_prior_tool_evidence(self) -> None:
+        advisor = RecordingAdvisor(
+            [
+                AdvisorDirective(grade=SubAgentGrade.DONT_DO_THIS),
+                AdvisorDirective(grade=SubAgentGrade.ACCEPTABLE),
+            ]
+        )
+        manager = RecordingManager()
+        initial_result = PhaseResult(
+            read_file_calls=10,
+            read_file_paths=("first.py",),
+            run_snippet_calls=3,
+            unread_changed_files=("second.py",),
+            coverage_gaps=("second.py",),
+        )
+        rerun_result = PhaseResult(
+            read_file_calls=8,
+            read_file_paths=("second.py",),
+            run_snippet_calls=0,
+            unread_changed_files=("first.py",),
+            coverage_gaps=("first.py",),
+        )
+        adjudicator, request = self._request(
+            advisor,
+            manager,
+            [rerun_result],
+            initial_result=initial_result,
+        )
+
+        result = adjudicator.adjudicate(
+            ReviewPhase(
+                phase_id="engineer",
+                phase_name="Engineer Review",
+                system_prompt="review",
+                role=EngineerAgent(),
+            ),
+            request,
+        )
+
+        assert result.read_file_calls == 18
+        assert result.read_file_paths == ("first.py", "second.py")
+        assert result.run_snippet_calls == 3
+        assert result.unread_changed_files == ()
+        assert result.coverage_gaps == ()
+        assert advisor.assessed_results[1].run_snippet_calls == 3
 
     def test_passes_all_phase_messages_to_rerun_callback(self) -> None:
         initial_messages = (
