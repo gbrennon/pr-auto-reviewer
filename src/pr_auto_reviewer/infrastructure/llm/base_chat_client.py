@@ -45,6 +45,7 @@ class BaseChatClient(AgentChatPort, ABC):
         self._max_retries = settings.max_retries
         self._max_llm_calls = settings.max_llm_calls
         self._max_context_tokens = settings.max_context_tokens
+        self._max_output_tokens = settings.max_output_tokens
         self._calls_started: dict[tuple[str, ConversationPurpose], int] = {}
 
     @property

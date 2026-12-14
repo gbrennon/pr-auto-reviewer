@@ -48,6 +48,7 @@ class Config:
     llm_model: str | None = None
     llm_timeout: int = 120
     llm_context_tokens: int = LlmDefaults.context_tokens
+    llm_output_tokens: int = LlmDefaults.output_tokens
     llm_max_retries: int = 5
     llm_max_turns: int = 10
     advisor_max_blocks: int = 2

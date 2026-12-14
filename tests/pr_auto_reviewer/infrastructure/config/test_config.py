@@ -113,6 +113,25 @@ class TestLoadConfig:
 
         assert cfg.llm_context_tokens == 24_000
 
+    def test_llm_output_tokens_from_env(self, monkeypatch, tmp_path: Path):
+        from pr_auto_reviewer.infrastructure.config.config import load_config
+
+        self._enter_dev_mode(tmp_path)
+        monkeypatch.setenv("MAX_OUTPUT_TOKENS", "8192")
+
+        cfg = load_config()
+
+        assert cfg.llm_output_tokens == 8192
+
+    def test_llm_output_tokens_default(self, tmp_path: Path):
+        from pr_auto_reviewer.infrastructure.config.config import load_config
+
+        self._enter_dev_mode(tmp_path)
+
+        cfg = load_config()
+
+        assert cfg.llm_output_tokens == 8192
+
     def test_blank_llm_model_uses_default(self, monkeypatch, tmp_path: Path):
         from pr_auto_reviewer.infrastructure.config.config import load_config
 

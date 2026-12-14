@@ -21,6 +21,9 @@ class LlmConfigParser:
             context_tokens=int(
                 source.get("MAX_CONTEXT_TOKENS", str(self._defaults.context_tokens))
             ),
+            output_tokens=int(
+                source.get("MAX_OUTPUT_TOKENS", str(self._defaults.output_tokens))
+            ),
             max_retries=max_retries,
             max_turns=max_turns,
             call_budget=call_budget,

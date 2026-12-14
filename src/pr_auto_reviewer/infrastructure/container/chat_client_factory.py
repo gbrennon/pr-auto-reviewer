@@ -25,5 +25,6 @@ class ChatClientFactory:
             max_retries=config.llm_max_retries,
             max_llm_calls=config.llm_call_budget,
             max_context_tokens=config.llm_context_tokens,
+            max_output_tokens=config.llm_output_tokens,
         )
         return OpenAiCompatibleChatClient(settings)

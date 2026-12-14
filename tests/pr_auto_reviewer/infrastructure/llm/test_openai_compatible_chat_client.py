@@ -10,6 +10,9 @@ from unittest.mock import patch
 import pytest
 import requests
 
+from pr_auto_reviewer.domain.exceptions.llm_response_truncated_error import (
+    LlmResponseTruncatedError,
+)
 from pr_auto_reviewer.domain.exceptions.llm_unavailable_error import (
     LlmUnavailableError,
 )
@@ -373,3 +376,62 @@ class TestOpenAiCompatibleChatClient:
             retained_messages[index]["role"] != retained_messages[index + 1]["role"]
             for index in range(len(retained_messages) - 1)
         )
+    def test_send_configures_output_token_budget(self) -> None:
+        payloads: list[dict[str, Any]] = []
+
+        def fake_post(
+            _url: str,
+            *,
+            json: dict[str, Any],
+            **_kwargs: Any,
+        ) -> _FakeStreamingResponse:
+            payloads.append(json)
+            return _FakeStreamingResponse(["data: [DONE]"])
+
+        client = OpenAiCompatibleChatClient(
+            ChatClientSettings(
+                model="default",
+                host="http://localhost:11434",
+                timeout=120,
+                max_retries=5,
+                max_llm_calls=None,
+                max_context_tokens=24_000,
+                max_output_tokens=8192,
+            ),
+            http_post=fake_post,
+        )
+
+        client.send([ConversationMessage(role="user", content="review")])
+
+        assert payloads[0]["max_tokens"] == 8192
+
+    def test_send_rejects_length_terminated_response(self) -> None:
+        def fake_post(
+            _url: str,
+            *,
+            json: dict[str, Any],
+            **_kwargs: Any,
+        ) -> _FakeStreamingResponse:
+            del json
+            return _FakeStreamingResponse(
+                [
+                    'data: {"choices": [{"delta": {"content": "{\\"verdict\\""}}]}',
+                    'data: {"choices": [{"delta": {}, "finish_reason": "length"}]}',
+                ]
+            )
+
+        client = OpenAiCompatibleChatClient(
+            ChatClientSettings(
+                model="default",
+                host="http://localhost:11434",
+                timeout=120,
+                max_retries=5,
+                max_llm_calls=None,
+                max_context_tokens=24_000,
+                max_output_tokens=8192,
+            ),
+            http_post=fake_post,
+        )
+
+        with pytest.raises(LlmResponseTruncatedError):
+            client.send([ConversationMessage(role="user", content="review")])

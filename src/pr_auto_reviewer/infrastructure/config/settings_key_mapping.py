@@ -31,6 +31,7 @@ _SETTING_DEFINITIONS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] =
     ("LLM_MODEL", ("llm", "model"), ()),
     ("LLM_TIMEOUT", ("llm", "timeout"), ()),
     ("MAX_CONTEXT_TOKENS", ("llm", "context_tokens"), ()),
+    ("MAX_OUTPUT_TOKENS", ("llm", "output_tokens"), ()),
     ("LLM_MAX_RETRIES", ("llm", "max_retries"), ()),
     ("LLM_MAX_TURNS", ("llm", "max_turns"), ()),
     ("LLM_CALL_BUDGET", ("llm", "call_budget"), ()),

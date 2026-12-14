@@ -11,9 +11,13 @@ from typing import Any
 
 import requests
 
+from pr_auto_reviewer.domain.exceptions.llm_response_truncated_error import (
+    LlmResponseTruncatedError,
+)
 from pr_auto_reviewer.domain.value_objects.conversation_message import (
     ConversationMessage,
 )
+
 from pr_auto_reviewer.infrastructure.llm.base_chat_client import BaseChatClient
 from pr_auto_reviewer.infrastructure.llm.chat_client_settings import (
     ChatClientSettings,
@@ -60,6 +64,7 @@ class OpenAiCompatibleChatClient(BaseChatClient):
                 for message in messages
             ],
             "stream": True,
+            "max_tokens": self._max_output_tokens,
         }
         if self._model:
             payload["model"] = self._model
@@ -141,14 +146,27 @@ class OpenAiCompatibleChatClient(BaseChatClient):
         attempt: int,
         content_parts: list[str],
         reasoning_parts: list[str],
-    ) -> None:
+    ) -> str | None:
         if not line:
-            return
+            return None
         chunk = self._parse_stream_chunk(line, attempt)
-        if chunk is not None:
-            self._append_text(
-                self._extract_delta(chunk), content_parts, reasoning_parts
-            )
+        if chunk is None:
+            return None
+        self._append_text(
+            self._extract_delta(chunk), content_parts, reasoning_parts
+        )
+        return self._finish_reason(chunk)
+
+    @staticmethod
+    def _finish_reason(chunk: dict[str, Any]) -> str | None:
+        choices = chunk.get("choices")
+        if not isinstance(choices, list):
+            return None
+        first_choice = next(
+            (choice for choice in choices if isinstance(choice, dict)), {}
+        )
+        finish_reason = first_choice.get("finish_reason")
+        return finish_reason if isinstance(finish_reason, str) else None
 
     def _accumulate_stream(
         self, response: requests.Response, attempt: int
@@ -157,13 +175,18 @@ class OpenAiCompatibleChatClient(BaseChatClient):
         content_parts: list[str] = []
         reasoning_parts: list[str] = []
         started_at = time.monotonic()
+        finish_reason: str | None = None
         for line in response.iter_lines(decode_unicode=True):
             if self._stream_timed_out(started_at):
                 raise requests.Timeout(
                     f"Streaming response exceeded {self._timeout}-second deadline"
                 )
-            self._append_stream_line(
+            finish_reason = self._append_stream_line(
                 line, attempt, content_parts, reasoning_parts
+            ) or finish_reason
+        if finish_reason == "length":
+            raise LlmResponseTruncatedError(
+                f"LLM response reached the {self._max_output_tokens}-token output limit"
             )
         return "".join(content_parts) or "".join(reasoning_parts)
 
