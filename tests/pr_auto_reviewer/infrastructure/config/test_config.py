@@ -130,7 +130,7 @@ class TestLoadConfig:
 
         cfg = load_config()
 
-        assert cfg.llm_output_tokens == 8192
+        assert cfg.llm_output_tokens == 32_768
 
     def test_blank_llm_model_uses_default(self, monkeypatch, tmp_path: Path):
         from pr_auto_reviewer.infrastructure.config.config import load_config
