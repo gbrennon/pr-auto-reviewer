@@ -10,4 +10,4 @@ class LlmDefaults:
     model: str = "code-review:latest"
     timeout: int = 120
     context_tokens: int = 24_000
-    output_tokens: int = 8_192
+    output_tokens: int = 32_768
