@@ -18,6 +18,7 @@ class LinuxNotifier(NotifierPort):
         self._run(
             ["notify-send", f"pr-auto-reviewer: {context}", detail],
             capture_output=True,
+            check=True,
             timeout=5,
         )
 
@@ -25,5 +26,6 @@ class LinuxNotifier(NotifierPort):
         self._run(
             ["notify-send", "pr-auto-reviewer: ERROR", f"{context}: {error}"],
             capture_output=True,
+            check=True,
             timeout=5,
         )
