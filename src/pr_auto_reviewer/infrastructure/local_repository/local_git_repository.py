@@ -257,9 +257,7 @@ class LocalGitRepository(LocalRepositoryPort):
         ]
 
     def read_file(self, repo_path: Path, file_path: str, ref: str = "HEAD") -> str:
-        effective_ref = (
-            self._pr_refs.get(repo_path, ref) if ref == "HEAD" else ref
-        )
+        effective_ref = self._resolve_ref(repo_path, ref)
         raw = self._run_git_bytes(
             repo_path, "show", f"{effective_ref}:{file_path}",
         )
@@ -275,12 +273,33 @@ class LocalGitRepository(LocalRepositoryPort):
             ) from exc
 
     def list_tree(self, repo_path: Path, ref: str = "HEAD") -> list[str]:
-        effective_ref = (
-            self._pr_refs.get(repo_path, ref) if ref == "HEAD" else ref
-        )
+        effective_ref = self._resolve_ref(repo_path, ref)
         output = self._run_git(repo_path, "ls-tree", "-r", "--name-only", effective_ref)
         return [line for line in output.splitlines() if line.strip()]
 
+    def _resolve_ref(self, repo_path: Path, ref: str) -> str:
+        effective_ref = self._pr_refs.get(repo_path, ref) if ref == "HEAD" else ref
+        if ref == "HEAD":
+            return effective_ref
+
+        try:
+            self._run_git(repo_path, "rev-parse", "--verify", effective_ref)
+        except RuntimeError as exc:
+            remote_ref = self._remote_tracking_ref(effective_ref)
+            if remote_ref is None:
+                raise
+            try:
+                self._run_git(repo_path, "rev-parse", "--verify", remote_ref)
+            except RuntimeError:
+                raise exc
+            return remote_ref
+        return effective_ref
+
+    @staticmethod
+    def _remote_tracking_ref(ref: str) -> str | None:
+        if ref.startswith(("origin/", "refs/")):
+            return None
+        return f"origin/{ref}"
 
     def resolve_base_sha(self, repo_path: Path, pr_number: int) -> str:
         """Determine the merge-base for a PR using the default branch.

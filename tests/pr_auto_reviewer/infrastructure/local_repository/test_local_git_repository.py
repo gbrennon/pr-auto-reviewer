@@ -494,6 +494,77 @@ class TestLocalGitRepository:
 
         assert "README.md" in files
         assert "src/main.py" in files
+    def test_list_tree_resolves_remote_tracking_branch(
+        self, tmp_path: Path,
+    ) -> None:
+        """list_tree resolves a branch name to its origin tracking ref."""
+        repo_path = self._init_repo(tmp_path, "source")
+        branch = "chore/root-module-settings"
+        subprocess.run(
+            ["git", "-C", str(repo_path), "checkout", "-b", branch],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        self._create_commit(repo_path, "branch-only.py", "print('branch')\n")
+        subprocess.run(
+            ["git", "-C", str(repo_path), "checkout", "main"],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+
+        sut = LocalGitRepository(tmp_path / "clones")
+        clone_path = sut.clone(
+            PullRequestId("owner/repo", 42), str(repo_path),
+        )
+
+        files = sut.list_tree(clone_path, ref=branch)
+
+        assert "README.md" in files
+        assert "branch-only.py" in files
+
+    def test_read_file_resolves_remote_tracking_branch(
+        self, tmp_path: Path,
+    ) -> None:
+        """read_file resolves a branch name to its origin tracking ref."""
+        repo_path = self._init_repo(tmp_path, "source")
+        branch = "chore/root-module-settings"
+        subprocess.run(
+            ["git", "-C", str(repo_path), "checkout", "-b", branch],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        (repo_path / "README.md").write_text("branch content")
+        subprocess.run(
+            ["git", "-C", str(repo_path), "add", "README.md"],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        subprocess.run(
+            ["git", "-C", str(repo_path), "commit", "-m", "Update branch README"],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        subprocess.run(
+            ["git", "-C", str(repo_path), "checkout", "main"],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+
+        sut = LocalGitRepository(tmp_path / "clones")
+        clone_path = sut.clone(
+            PullRequestId("owner/repo", 42), str(repo_path),
+        )
+
+        content = sut.read_file(clone_path, "README.md", ref=branch)
+
+        assert content == "branch content"
+
     def _configure_git(self, repo_path: Path) -> None:
         subprocess.run(
             ["git", "-C", str(repo_path), "config", "user.email", "test@test.com"],
