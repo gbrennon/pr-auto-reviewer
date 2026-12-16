@@ -68,5 +68,8 @@ class TestLinuxNotifier:
         notifier.notify_success("Review complete", "PR #42")
 
         assert fake_logger.calls[0][0] == "err"
-        assert "Desktop notification failed for pr-auto-reviewer: Review complete" in fake_logger.calls[0][1]
+        assert (
+            "Desktop notification failed for pr-auto-reviewer: Review complete"
+            in fake_logger.calls[0][1]
+        )
         assert "returned non-zero exit status 1" in fake_logger.calls[0][1]
