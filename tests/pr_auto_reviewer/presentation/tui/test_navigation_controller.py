@@ -1,8 +1,12 @@
 import pytest
 
-from pr_auto_reviewer.presentation.tui.navigation import NavigationMode
-from pr_auto_reviewer.presentation.tui.navigation_controller import NavigationController
-from pr_auto_reviewer.presentation.tui.navigation_intent import NavigationIntent
+from pr_auto_reviewer.presentation.tui.components.navigation import NavigationMode
+from pr_auto_reviewer.presentation.tui.handlers.navigation_controller import (
+    NavigationController,
+)
+from pr_auto_reviewer.presentation.tui.handlers.navigation_intent import (
+    NavigationIntent,
+)
 
 
 @pytest.mark.parametrize(

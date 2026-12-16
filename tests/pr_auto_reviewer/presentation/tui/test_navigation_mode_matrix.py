@@ -4,24 +4,30 @@ from typing import cast
 
 import pytest
 from textual.app import App, ComposeResult
+from textual.containers import Horizontal
 from textual.events import Key
+from textual.widgets import Button
 
 from pr_auto_reviewer.application.dtos.responses.daemon_status_snapshot import (
     DaemonStatusSnapshot,
 )
-from pr_auto_reviewer.presentation.tui.active_review_screen import ActiveReviewScreen
-from pr_auto_reviewer.presentation.tui.navigation import (
+from pr_auto_reviewer.presentation.tui.components.navigation import (
     NavigationInput,
     NavigationMode,
 )
-from pr_auto_reviewer.presentation.tui.navigation_help_screen import (
+from pr_auto_reviewer.presentation.tui.screens.active_review_screen import (
+    ActiveReviewScreen,
+)
+from pr_auto_reviewer.presentation.tui.screens.navigation_help_screen import (
     NavigationHelpScreen,
 )
-from pr_auto_reviewer.presentation.tui.quit_confirmation_screen import (
+from pr_auto_reviewer.presentation.tui.screens.quit_confirmation_screen import (
     QuitConfirmationScreen,
 )
-from pr_auto_reviewer.presentation.tui.repositories_screen import RepositoriesScreen
-from pr_auto_reviewer.presentation.tui.status_dashboard import StatusDashboard
+from pr_auto_reviewer.presentation.tui.screens.repositories_screen import (
+    RepositoriesScreen,
+)
+from pr_auto_reviewer.presentation.tui.screens.status_dashboard import StatusDashboard
 
 
 class VimInputApp(App[None]):
@@ -141,6 +147,16 @@ async def test_quit_bindings_open_confirmation_in_every_mode(
                 await pilot.press(key)
 
         assert isinstance(pilot.app.screen, QuitConfirmationScreen)
+        await pilot.pause()
+        cancel = pilot.app.screen.query_one("#quit-cancel", Button)
+        assert cancel.parent is not None
+        assert isinstance(cancel.parent, Horizontal)
+        action_row = cancel.parent
+        assert next(iter(action_row.parent.children)) is action_row
+        assert [button.id for button in action_row.query(Button)] == [
+            "quit-cancel",
+            "quit-confirm",
+        ]
         if mode is NavigationMode.VIM:
             cancel = pilot.app.screen.query_one("#quit-cancel")
             quit_button = pilot.app.screen.query_one("#quit-confirm")

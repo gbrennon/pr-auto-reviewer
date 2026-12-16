@@ -18,10 +18,44 @@ src/pr_auto_reviewer/
 │   │   └── settings_cli.py
 │   ├── tui/
 │   │   ├── __init__.py
-│   │   ├── navigation.py
-│   │   ├── settings_screen.py
-│   │   ├── status_dashboard.py
-│   │   └── ...                       # Textual screens and TUI ports
+│   │   ├── components/
+│   │   │   ├── __init__.py
+│   │   │   ├── active_review_display.py
+│   │   │   ├── navigation.py
+│   │   │   ├── theme.py
+│   │   │   └── theme_panel.py
+│   │   ├── handlers/
+│   │   │   ├── __init__.py
+│   │   │   ├── navigation_controller.py
+│   │   │   └── navigation_intent.py
+│   │   ├── mappers/
+│   │   │   ├── __init__.py
+│   │   │   ├── status_error_formatter.py
+│   │   │   ├── status_snapshot_mapper.py
+│   │   │   └── status_text_formatter.py
+│   │   ├── screens/
+│   │   │   ├── __init__.py
+│   │   │   ├── active_review_screen.py
+│   │   │   ├── capabilities_screen.py
+│   │   │   ├── dashboard.tcss
+│   │   │   ├── general_settings_screen.py
+│   │   │   ├── global_credentials_screen.py
+│   │   │   ├── log_screen.py
+│   │   │   ├── navigation_help_screen.py
+│   │   │   ├── quit_confirmation_screen.py
+│   │   │   ├── repositories_screen.py
+│   │   │   ├── repository_credentials_screen.py
+│   │   │   ├── repository_management_screen.py
+│   │   │   ├── repository_removal_screen.py
+│   │   │   ├── settings_screen.py
+│   │   │   ├── snapshot_detail_screen.py
+│   │   │   └── status_dashboard.py
+│   │   ├── general_settings_port.py
+│   │   ├── global_credential_port.py
+│   │   ├── repository_credential_port.py
+│   │   ├── repository_management_port.py
+│   │   ├── settings_models.py
+│   │   └── settings_services_port.py
 │   ├── polling_daemon/
 │   │   ├── __init__.py
 │   │   ├── polling_daemon.py       # Polling daemon

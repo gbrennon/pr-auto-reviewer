@@ -8,7 +8,7 @@ from textual.containers import Horizontal, Vertical
 from textual.screen import ModalScreen
 from textual.widgets import Button, Label
 
-from pr_auto_reviewer.presentation.tui.navigation import (
+from pr_auto_reviewer.presentation.tui.components.navigation import (
     NavigationButton,
     NavigationMode,
 )
@@ -27,8 +27,7 @@ class QuitConfirmationScreen(ModalScreen[bool]):
 
     def compose(self) -> ComposeResult:
         with Vertical(id="quit-dialog"):
-            yield Label("Quit pr-auto-reviewer?", id="quit-title")
-            with Horizontal(id="quit-actions"):
+            with Horizontal(id="quit-actions", classes="button-row"):
                 yield NavigationButton(
                     "Cancel", id="quit-cancel", mode=self._navigation_mode
                 )
@@ -38,6 +37,7 @@ class QuitConfirmationScreen(ModalScreen[bool]):
                     variant="error",
                     mode=self._navigation_mode,
                 )
+            yield Label("Quit pr-auto-reviewer?", id="quit-title")
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         """Resolve the confirmation from an explicit button action."""

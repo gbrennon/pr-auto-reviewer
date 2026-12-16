@@ -6,7 +6,7 @@ from textual.widgets import Static
 from pr_auto_reviewer.application.dtos.responses.daemon_status_snapshot import (
     DaemonStatusSnapshot,
 )
-from pr_auto_reviewer.presentation.tui.snapshot_detail_screen import (
+from pr_auto_reviewer.presentation.tui.screens.snapshot_detail_screen import (
     SnapshotDetailScreen,
 )
 

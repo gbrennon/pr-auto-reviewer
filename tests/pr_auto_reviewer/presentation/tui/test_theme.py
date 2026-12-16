@@ -1,4 +1,4 @@
-from pr_auto_reviewer.presentation.tui.theme import TuiTheme
+from pr_auto_reviewer.presentation.tui.components.theme import TuiTheme
 
 
 def test_theme_exposes_semantic_textual_variables() -> None:

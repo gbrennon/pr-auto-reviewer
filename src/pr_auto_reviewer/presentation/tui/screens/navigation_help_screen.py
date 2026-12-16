@@ -7,7 +7,9 @@ from textual.binding import Binding
 from textual.screen import Screen
 from textual.widgets import Footer, Header, Static
 
-from pr_auto_reviewer.presentation.tui.navigation_controller import NavigationController
+from pr_auto_reviewer.presentation.tui.handlers.navigation_controller import (
+    NavigationController,
+)
 
 
 class NavigationHelpScreen(Screen[None]):
