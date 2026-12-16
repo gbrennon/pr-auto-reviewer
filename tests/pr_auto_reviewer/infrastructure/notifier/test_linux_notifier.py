@@ -5,8 +5,8 @@ from typing import Any
 
 import pytest
 
-from tests.fakes.fake_logger import FakeLogger
 from pr_auto_reviewer.infrastructure.notifier.linux_notifier import LinuxNotifier
+from tests.fakes.fake_logger import FakeLogger
 
 
 class _FakeRunCommand:
