@@ -12,10 +12,11 @@ class _FakeRunCommand:
 
     def __init__(self) -> None:
         self.calls: list[list[str]] = []
+        self.kwargs: list[dict[str, Any]] = []
 
     def __call__(self, args: list[str], **kwargs: Any) -> None:
-        del kwargs
         self.calls.append(args)
+        self.kwargs.append(kwargs)
 
 
 @pytest.fixture
@@ -34,6 +35,7 @@ class TestLinuxNotifier:
             "pr-auto-reviewer: Review complete",
             "PR #42 in my/repo",
         ]
+        assert fake_run_command.kwargs[0]["check"] is True
 
     def test_notify_error_calls_notify_send_with_context(self, fake_run_command):
         notifier = LinuxNotifier(run_command=fake_run_command)
@@ -42,3 +44,4 @@ class TestLinuxNotifier:
         assert fake_run_command.calls[0][0] == "notify-send"
         assert "ERROR" in fake_run_command.calls[0][1]
         assert "step1: bad" in fake_run_command.calls[0][2]
+        assert fake_run_command.kwargs[0]["check"] is True
