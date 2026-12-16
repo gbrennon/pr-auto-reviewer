@@ -3,7 +3,7 @@ from typing import cast
 import pytest
 from textual.app import App, ComposeResult
 
-from pr_auto_reviewer.presentation.tui.navigation import (
+from pr_auto_reviewer.presentation.tui.components.navigation import (
     NavigationInput,
     NavigationMode,
     NavigationScreen,

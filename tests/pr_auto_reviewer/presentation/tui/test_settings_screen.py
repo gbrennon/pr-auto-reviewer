@@ -1,35 +1,36 @@
 from __future__ import annotations
 
 import pytest
+from textual.containers import Horizontal
 from textual.widgets import Button, Input, Select
 
 from pr_auto_reviewer.application.dtos.responses.daemon_status_snapshot import (
     DaemonStatusSnapshot,
 )
 from pr_auto_reviewer.presentation.cli.settings_cli import SettingsSnapshot
-from pr_auto_reviewer.presentation.tui.general_settings_screen import (
-    GeneralSettingsScreen,
-)
-from pr_auto_reviewer.presentation.tui.global_credentials_screen import (
-    GlobalCredentialsScreen,
-)
-from pr_auto_reviewer.presentation.tui.navigation import (
+from pr_auto_reviewer.presentation.tui.components.navigation import (
     NavigationButton,
     NavigationInput,
     NavigationMode,
 )
-from pr_auto_reviewer.presentation.tui.repository_credentials_screen import (
+from pr_auto_reviewer.presentation.tui.screens.general_settings_screen import (
+    GeneralSettingsScreen,
+)
+from pr_auto_reviewer.presentation.tui.screens.global_credentials_screen import (
+    GlobalCredentialsScreen,
+)
+from pr_auto_reviewer.presentation.tui.screens.repository_credentials_screen import (
     RepositoryCredentialsScreen,
 )
-from pr_auto_reviewer.presentation.tui.repository_management_screen import (
+from pr_auto_reviewer.presentation.tui.screens.repository_management_screen import (
     RepositoryManagementScreen,
 )
-from pr_auto_reviewer.presentation.tui.repository_removal_screen import (
+from pr_auto_reviewer.presentation.tui.screens.repository_removal_screen import (
     RepositoryRemovalScreen,
 )
+from pr_auto_reviewer.presentation.tui.screens.settings_screen import SettingsScreen
+from pr_auto_reviewer.presentation.tui.screens.status_dashboard import StatusDashboard
 from pr_auto_reviewer.presentation.tui.settings_models import RepositoryCredentialStatus
-from pr_auto_reviewer.presentation.tui.settings_screen import SettingsScreen
-from pr_auto_reviewer.presentation.tui.status_dashboard import StatusDashboard
 from tests.pr_auto_reviewer.presentation.tui.test_status_dashboard import FakeSettings
 
 
@@ -52,6 +53,18 @@ class TestSettingsScreen:
             await pilot.press("e")
             screen = pilot.app.screen
             assert isinstance(screen, SettingsScreen)
+            action_row = screen.query_one(".button-row", Horizontal)
+            assert next(iter(screen.children)) is action_row
+            assert [
+                button.id for button in action_row.query(Button)
+            ] == [
+                "general-settings",
+                "global-credentials",
+                "repository-credentials",
+            ]
+            assert all(
+                isinstance(button, NavigationButton) for button in action_row.query(Button)
+            )
             assert all(
                 isinstance(button, NavigationButton) for button in screen.query(Button)
             )
@@ -93,6 +106,13 @@ class TestSettingsScreen:
             await pilot.click("#general-settings")
             screen = pilot.app.screen
             assert isinstance(screen, GeneralSettingsScreen)
+            action_row = screen.query_one(".button-row", Horizontal)
+            assert next(iter(screen.children)) is action_row
+            assert [button.id for button in action_row.query(Button)] == [
+                "save-setting",
+                "unset-setting",
+                "back",
+            ]
             key_select = screen.query_one("#setting-key", Select)
             value_input = screen.query_one("#setting-value", Input)
             assert key_select.value == "daemon.debug"
@@ -131,6 +151,9 @@ class TestSettingsScreen:
             await pilot.click("#global-credentials")
             screen = pilot.app.screen
             assert isinstance(screen, GlobalCredentialsScreen)
+            action_row = screen.query_one(".button-row", Horizontal)
+            assert next(iter(screen.children)) is action_row
+            assert [button.id for button in action_row.query(Button)] == ["save", "back"]
             screen.query_one("#token").value = "global-secret"
             save = screen.query_one("#save", Button)
             save.focus()
@@ -160,6 +183,8 @@ class TestSettingsScreen:
             await pilot.click("#global-credentials")
             screen = pilot.app.screen
             assert isinstance(screen, GlobalCredentialsScreen)
+            action_row = screen.query_one(".button-row", Horizontal)
+            assert next(iter(screen.children)) is action_row
             save = screen.query_one("#save", Button)
             save.focus()
             await pilot.press("enter")
@@ -186,6 +211,9 @@ class TestSettingsScreen:
             await pilot.click("#repository-credentials")
             screen = pilot.app.screen
             assert isinstance(screen, RepositoryCredentialsScreen)
+            action_row = screen.query_one(".button-row", Horizontal)
+            assert next(iter(screen.children)) is action_row
+            assert [button.id for button in action_row.query(Button)] == ["save", "back"]
             screen.query_one("#repository").value = "acme/widget"
             screen.query_one("#manager-token").value = "manager-secret"
             save = screen.query_one("#save", Button)
@@ -222,6 +250,14 @@ class TestSettingsScreen:
             await pilot.click("#manage-repositories")
             screen = pilot.app.screen
             assert isinstance(screen, RepositoryManagementScreen)
+            action_row = screen.query_one(".button-row", Horizontal)
+            assert next(iter(screen.children)) is action_row
+            assert [button.id for button in action_row.query(Button)] == [
+                "register",
+                "remove",
+                "edit-credentials",
+                "back",
+            ]
             rendered = str(screen.query_one("#repository-list").render())
             assert "manager: error — encryption key is invalid" in rendered
             assert "reviewer: error — secret storage unavailable" in rendered
@@ -249,6 +285,9 @@ class TestSettingsScreen:
             await pilot.press("enter")
             screen = pilot.app.screen
             assert isinstance(screen, RepositoryRemovalScreen)
+            action_row = screen.query_one(".button-row", Horizontal)
+            assert next(iter(screen.children)) is action_row
+            assert [button.id for button in action_row.query(Button)] == ["remove", "back"]
             repository = screen.query_one("#repository", Select)
             assert repository.value == "forgejo:owner/repo"
             repository.value = "github:acme/widget"

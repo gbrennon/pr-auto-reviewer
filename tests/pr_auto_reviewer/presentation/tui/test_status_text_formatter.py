@@ -16,7 +16,9 @@ from pr_auto_reviewer.domain.value_objects.daemon_runtime_status import (
     DaemonRuntimeStatus,
 )
 from pr_auto_reviewer.domain.value_objects.daemon_state import DaemonState
-from pr_auto_reviewer.presentation.tui.status_text_formatter import StatusTextFormatter
+from pr_auto_reviewer.presentation.tui.mappers.status_text_formatter import (
+    StatusTextFormatter,
+)
 
 
 class TestStatusTextFormatter:
@@ -49,7 +51,7 @@ class TestStatusTextFormatter:
             suspension=CapabilitySuspension(3600, "token", 2, 3, "rate limit"),
         )
 
-        with patch("pr_auto_reviewer.presentation.tui.status_text_formatter.time.time", return_value=3500):
+        with patch("pr_auto_reviewer.presentation.tui.mappers.status_text_formatter.time.time", return_value=3500):
             output = StatusTextFormatter().format(
                 DaemonStatusSnapshot(status, True, (), (capability,))
             )

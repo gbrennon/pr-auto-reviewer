@@ -3,24 +3,25 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from textual.app import ComposeResult
+from textual.containers import Horizontal
 from textual.widgets import Button, Input, Static
 
 from pr_auto_reviewer.application.dtos.responses.daemon_status_snapshot import (
     DaemonStatusSnapshot,
 )
-from pr_auto_reviewer.presentation.tui.navigation import (
+from pr_auto_reviewer.presentation.tui.components.navigation import (
     NavigationButton,
     NavigationInput,
     NavigationMode,
 )
-from pr_auto_reviewer.presentation.tui.repository_management_screen import (
+from pr_auto_reviewer.presentation.tui.screens.repository_management_screen import (
     RepositoryManagementScreen,
+)
+from pr_auto_reviewer.presentation.tui.screens.snapshot_detail_screen import (
+    SnapshotDetailScreen,
 )
 from pr_auto_reviewer.presentation.tui.settings_services_port import (
     SettingsServicesPort,
-)
-from pr_auto_reviewer.presentation.tui.snapshot_detail_screen import (
-    SnapshotDetailScreen,
 )
 
 
@@ -37,6 +38,13 @@ class RepositoriesScreen(SnapshotDetailScreen):
         self._settings = settings
 
     def compose(self) -> ComposeResult:
+        if self._settings is not None:
+            with Horizontal(classes="button-row"):
+                yield NavigationButton(
+                    "Manage repositories",
+                    id="manage-repositories",
+                    mode=self._navigation_mode,
+                )
         yield Static("Repositories", classes="detail-title")
         yield NavigationInput(
             placeholder="Filter repositories...",
@@ -53,12 +61,6 @@ class RepositoriesScreen(SnapshotDetailScreen):
             id="registered-repositories",
             classes="detail-panel",
         )
-        if self._settings is not None:
-            yield NavigationButton(
-                "Manage repositories",
-                id="manage-repositories",
-                mode=self._navigation_mode,
-            )
         yield Static("", id="error")
 
     def on_input_changed(self, event: Input.Changed) -> None:

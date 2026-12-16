@@ -1,6 +1,11 @@
 from __future__ import annotations
 
+from inspect import getfile
+from pathlib import Path
+
 import pytest
+from textual.containers import Horizontal
+from textual.widgets import Button
 
 from pr_auto_reviewer.application.dtos.responses.daemon_status_snapshot import (
     DaemonStatusSnapshot,
@@ -12,10 +17,15 @@ from pr_auto_reviewer.domain.value_objects.daemon_runtime_status import (
     DaemonRuntimeStatus,
 )
 from pr_auto_reviewer.domain.value_objects.daemon_state import DaemonState
-from pr_auto_reviewer.presentation.tui.log_screen import LogScreen
-from pr_auto_reviewer.presentation.tui.repositories_screen import RepositoriesScreen
+from pr_auto_reviewer.presentation.tui.components.navigation import NavigationButton
+from pr_auto_reviewer.presentation.tui.screens.log_screen import LogScreen
+from pr_auto_reviewer.presentation.tui.screens.repositories_screen import (
+    RepositoriesScreen,
+)
+from pr_auto_reviewer.presentation.tui.screens.settings_screen import SettingsScreen
+from pr_auto_reviewer.presentation.tui.screens.status_dashboard import StatusDashboard
 from pr_auto_reviewer.presentation.tui.settings_models import RepositoryCredentialStatus
-from pr_auto_reviewer.presentation.tui.status_dashboard import StatusDashboard
+from tests.pr_auto_reviewer.presentation.tui.test_status_dashboard import FakeSettings
 
 
 class TestDashboardClarity:
@@ -108,22 +118,50 @@ class TestDashboardClarity:
             ("forgejo:owner/repo",),
             (),
         )
-        settings = type(
-            "Settings",
-            (),
-            {
-                "list_repositories": lambda self: (
-                    RepositoryCredentialStatus("forgejo:owner/repo", "global", "missing"),
-                ),
-            },
-        )()
+        settings = FakeSettings()
+        settings.repository_statuses = (
+            RepositoryCredentialStatus("forgejo:owner/repo", "global", "missing"),
+        )
 
         async with StatusDashboard(lambda: snapshot, settings=settings).run_test() as pilot:
             await pilot.press("g")
             assert isinstance(pilot.app.screen, RepositoriesScreen)
+            action_row = pilot.app.screen.query_one(".button-row", Horizontal)
+            assert next(iter(pilot.app.screen.children)) is action_row
+            manage = action_row.query_one("#manage-repositories", NavigationButton)
+            assert manage.id == "manage-repositories"
             assert "reviewer: missing" in str(
                 pilot.app.screen.query_one("#registered-repositories").render()
             )
             await pilot.click("#manage-repositories")
             assert pilot.app.screen.query_one("#title")
             await pilot.press("q")
+
+    @pytest.mark.asyncio
+    async def test_dashboard_stylesheet_loads_shared_button_rules(self) -> None:
+        snapshot = DaemonStatusSnapshot(None, False, (), ())
+        css_path = str(StatusDashboard.CSS_PATH)
+        assert css_path == "dashboard.tcss"
+        stylesheet_path = Path(getfile(StatusDashboard)).with_name(css_path)
+        stylesheet = stylesheet_path.read_text()
+
+        assert ".button-row" in stylesheet
+        assert "Button" in stylesheet
+        assert all(
+            not line.lstrip().startswith("#")
+            for line in stylesheet.splitlines()
+            if line.strip()
+        )
+
+        async with StatusDashboard(
+            lambda: snapshot, settings=FakeSettings()
+        ).run_test() as pilot:
+            await pilot.press("e")
+            screen = pilot.app.screen
+            assert isinstance(screen, SettingsScreen)
+            action_row = screen.query_one(".button-row", Horizontal)
+            assert next(iter(screen.children)) is action_row
+            button = screen.query_one("#general-settings", Button)
+            assert str(button.styles.height) == "3"
+            assert button.styles.margin.left == 1
+            assert "round" in str(button.styles.border)

@@ -14,36 +14,49 @@ from pr_auto_reviewer.application.dtos.responses.daemon_status_snapshot import (
     DaemonStatusSnapshot,
 )
 from pr_auto_reviewer.domain.value_objects.daemon_state import DaemonState
-from pr_auto_reviewer.presentation.tui.active_review_display import ActiveReviewDisplay
-from pr_auto_reviewer.presentation.tui.active_review_screen import ActiveReviewScreen
-from pr_auto_reviewer.presentation.tui.capabilities_screen import CapabilitiesScreen
-from pr_auto_reviewer.presentation.tui.log_screen import LogScreen
-from pr_auto_reviewer.presentation.tui.navigation import (
+from pr_auto_reviewer.presentation.tui.components.active_review_display import (
+    ActiveReviewDisplay,
+)
+from pr_auto_reviewer.presentation.tui.components.navigation import (
     NavigationInput,
     NavigationMode,
     NavigationScreen,
 )
-from pr_auto_reviewer.presentation.tui.navigation_controller import NavigationController
-from pr_auto_reviewer.presentation.tui.navigation_help_screen import (
+from pr_auto_reviewer.presentation.tui.handlers.navigation_controller import (
+    NavigationController,
+)
+from pr_auto_reviewer.presentation.tui.handlers.navigation_intent import (
+    NavigationIntent,
+)
+from pr_auto_reviewer.presentation.tui.mappers.status_error_formatter import (
+    StatusErrorFormatter,
+)
+from pr_auto_reviewer.presentation.tui.screens.active_review_screen import (
+    ActiveReviewScreen,
+)
+from pr_auto_reviewer.presentation.tui.screens.capabilities_screen import (
+    CapabilitiesScreen,
+)
+from pr_auto_reviewer.presentation.tui.screens.log_screen import LogScreen
+from pr_auto_reviewer.presentation.tui.screens.navigation_help_screen import (
     NavigationHelpScreen,
 )
-from pr_auto_reviewer.presentation.tui.navigation_intent import NavigationIntent
-from pr_auto_reviewer.presentation.tui.quit_confirmation_screen import (
+from pr_auto_reviewer.presentation.tui.screens.quit_confirmation_screen import (
     QuitConfirmationScreen,
 )
-from pr_auto_reviewer.presentation.tui.repositories_screen import RepositoriesScreen
-from pr_auto_reviewer.presentation.tui.settings_screen import SettingsScreen
+from pr_auto_reviewer.presentation.tui.screens.repositories_screen import (
+    RepositoriesScreen,
+)
+from pr_auto_reviewer.presentation.tui.screens.settings_screen import SettingsScreen
 from pr_auto_reviewer.presentation.tui.settings_services_port import (
     SettingsServicesPort,
-)
-from pr_auto_reviewer.presentation.tui.status_error_formatter import (
-    StatusErrorFormatter,
 )
 
 
 class StatusDashboard(App[None]):
     """Render live daemon status and dashboard actions."""
 
+    CSS_PATH = "dashboard.tcss"
     CSS = """
     Screen { layout: vertical; }
     #main { height: 1fr; overflow-y: auto; }

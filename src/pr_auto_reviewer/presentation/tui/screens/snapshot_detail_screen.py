@@ -9,11 +9,11 @@ from textual.widgets import Static
 from pr_auto_reviewer.application.dtos.responses.daemon_status_snapshot import (
     DaemonStatusSnapshot,
 )
-from pr_auto_reviewer.presentation.tui.navigation import (
+from pr_auto_reviewer.presentation.tui.components.navigation import (
     NavigationMode,
     NavigationScreen,
 )
-from pr_auto_reviewer.presentation.tui.status_error_formatter import (
+from pr_auto_reviewer.presentation.tui.mappers.status_error_formatter import (
     StatusErrorFormatter,
 )
 

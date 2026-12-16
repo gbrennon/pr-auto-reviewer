@@ -2,8 +2,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from pr_auto_reviewer.presentation.tui.navigation import NavigationMode
-from pr_auto_reviewer.presentation.tui.navigation_intent import NavigationIntent
+from pr_auto_reviewer.presentation.tui.components.navigation import NavigationMode
+from pr_auto_reviewer.presentation.tui.handlers.navigation_intent import (
+    NavigationIntent,
+)
 
 
 @dataclass(frozen=True)

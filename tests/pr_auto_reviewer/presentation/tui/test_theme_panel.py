@@ -4,7 +4,7 @@ import pytest
 from textual.app import App
 from textual.widgets import Static
 
-from pr_auto_reviewer.presentation.tui.theme_panel import ThemePanel
+from pr_auto_reviewer.presentation.tui.components.theme_panel import ThemePanel
 
 
 class PanelApp(App[None]):
