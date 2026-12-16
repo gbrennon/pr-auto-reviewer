@@ -482,7 +482,7 @@ def wire_core_services(
         model=config.llm_model,
         dto_mapper=review_dto_mapper,
     )
-    notifier = LinuxNotifier(run_command=subprocess.run)
+    notifier = LinuxNotifier(logger=logger_port, run_command=subprocess.run)
 
     fragments_dir = config.fragments_dir or None
     fragment_repository = (
