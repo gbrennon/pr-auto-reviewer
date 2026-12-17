@@ -70,6 +70,7 @@ from pr_auto_reviewer.infrastructure.persistence.json_daemon_runtime_state_store
 )
 from pr_auto_reviewer.infrastructure.process_liveness import SystemProcessLiveness
 from pr_auto_reviewer.infrastructure.python_logger_adapter import NOTICE_LEVEL
+from pr_auto_reviewer.infrastructure.utc_clock import UtcClock
 from pr_auto_reviewer.presentation.tui.status_snapshot_mapper import (
     StatusSnapshotMapper,
 )
@@ -111,7 +112,11 @@ class CompositionRoot:
         self._setup_logging(config.debug)
         self._notifier_override = notifier
         self._credential_provider = credential_provider
-        self._container = Container(config)
+        self._clock = UtcClock()
+        self._container = Container(config, clock=self._clock)
+        self._runtime_state = JsonDaemonRuntimeStateStore(
+            AppPaths.state_dir() / "daemon-status.json"
+        )
         self._components = self._wire_components()
 
     @property
@@ -123,7 +128,8 @@ class CompositionRoot:
         return self._container
 
     def run_daemon(
-        self, components: ApplicationComponents | None = None,
+        self,
+        components: ApplicationComponents | None = None,
     ) -> None:
         config = self.container.config
         active = components or self._components
@@ -137,8 +143,7 @@ class CompositionRoot:
             force_pr=config.force_pr,
         )
 
-        state_path = AppPaths.state_dir() / "daemon-status.json"
-        runtime_state = JsonDaemonRuntimeStateStore(state_path)
+        runtime_state = self._runtime_state
 
         user_cfg_path = Path(AppPaths.config_dir() / "config")
         config_reloader = ShaConfigReloader(user_cfg_path, ConfigLoader())
@@ -166,6 +171,7 @@ class CompositionRoot:
             runtime_state=runtime_state,
             config_reloader=config_reloader,
             command_failure_backoff=self.container.remote_host_backoff,
+            clock=self._clock,
         )
 
         self._authenticate_for_git_host(config)
@@ -179,7 +185,6 @@ class CompositionRoot:
     def show_status(self) -> str:
         """Render runtime telemetry as presentation-layer text."""
         return StatusTextFormatter().format(self.status_snapshot())
-
 
     def _status_service(self) -> ShowStatusService:
         state_path = AppPaths.state_dir() / "daemon-status.json"
@@ -231,7 +236,8 @@ class CompositionRoot:
             logger.warning(
                 "No git credentials provided for %s over %s; "
                 "clones may fail with authentication errors.",
-                host, protocol,
+                host,
+                protocol,
             )
             return
         self.container.local_repository.credentials = credentials
@@ -281,6 +287,8 @@ class CompositionRoot:
                 command_bus=c.command_bus,
                 conversation_logger=c.conversation_logger,
                 plan=c.review_plan,
+                checkpoint_port=self._runtime_state,
+                clock=self._clock,
             )
         )
         process_commands_service = self._wire_issue_services()
@@ -312,4 +320,3 @@ class CompositionRoot:
             notifier=notifier,
             token_verifier=c.token_verifier,
         )
-
