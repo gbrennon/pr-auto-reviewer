@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from pr_auto_reviewer.application.ports.outbound.agent_chat_port import AgentChatPort
+from pr_auto_reviewer.application.ports.outbound.clock_port import ClockPort
 from pr_auto_reviewer.application.ports.outbound.command_bus_port import CommandBusPort
 from pr_auto_reviewer.application.ports.outbound.conversation_logger_port import (
     ConversationLoggerPort,
@@ -46,6 +47,7 @@ class AgentConversationDependencies:
     guardrail_scaling: GuardrailScalingConfig = field(
         default_factory=GuardrailScalingConfig,
     )
+    clock: ClockPort | None = None
 
     def build_guardrails(self) -> ConversationGuardrails:
         """Build immutable base guardrails for one conversation."""
