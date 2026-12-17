@@ -136,6 +136,7 @@ class ReviewFindingFactory:
             suggested_fix = str(item_dict.get("suggested_fix", ""))
             line_str = str(item_dict.get("line", ""))
             anchor_unverified = False
+            status_explanation = ""
 
             if repo_root is not None and not file_path:
                 grounded = self._ground_description(
@@ -268,7 +269,10 @@ class ReviewFindingFactory:
             )
             if anchor_unverified:
                 severity = ItemSeverity.INFO
-                description = f"{description} [anchor_unverified]"
+                status_explanation = (
+                    "Code anchor could not be verified; "
+                    "severity downgraded to INFO."
+                )
 
             review_finding = ReviewFinding(
                 severity=severity,
@@ -287,6 +291,7 @@ class ReviewFindingFactory:
                     item_dict.get("acceptance_criteria", "")
                 ),
                 detection_method=str(item_dict.get("detection_method", "")),
+                status_explanation=status_explanation,
             )
             review_findings.append(review_finding)
 
