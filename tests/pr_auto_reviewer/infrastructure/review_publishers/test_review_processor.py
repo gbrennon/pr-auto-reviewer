@@ -135,12 +135,12 @@ class TestReviewPublisherProcessor:
         assert processed.blocking_items == [blocking]
         assert "blocking finding" in processed.body
         assert "non-blocking finding" not in processed.body.partition(
-            "### Remediation audit"
+            "### Resolved or dismissed findings"
         )[0]
         assert "active suggestion" not in processed.body.partition(
-            "### Remediation audit"
+            "### Resolved or dismissed findings"
         )[0]
-        assert "### Remediation audit" in processed.body
+        assert "### Resolved or dismissed findings" in processed.body
         assert "[BLOCKING]" in processed.body
         comment_body = processed.comment_body
         assert comment_body is not None
@@ -148,13 +148,12 @@ class TestReviewPublisherProcessor:
         assert "active suggestion" in comment_body
         assert "resolved finding" not in comment_body
 
-    def test_dismissed_audit_records_are_not_published(self) -> None:
+    def test_dismissed_audit_records_show_terminal_status(self) -> None:
         dismissed = _item(
             ItemSeverity.INFO,
             IssueCategory.STYLE,
             description="dismissed suggestion",
             status=ReviewFindingStatus.DISMISSED,
-            status_explanation="Dismissed by command",
         )
         review = CodeReview(
             items=[],
@@ -167,7 +166,9 @@ class TestReviewPublisherProcessor:
 
         processed = _processor().process(_PR_ID, review)
 
-        assert "dismissed suggestion" not in processed.body
+        assert "dismissed suggestion" in processed.body
+        assert "[DISMISSED]" in processed.body
+        assert "No additional evidence recorded." in processed.body
 
     def test_comment_path_publishes_praise_and_audit_evidence(self) -> None:
         class FakeCommentMapper:
@@ -211,7 +212,7 @@ class TestReviewPublisherProcessor:
 
         assert "### Praise" in processed.body
         assert "clear boundary" in processed.body
-        assert "### Remediation audit" in processed.body
+        assert "### Resolved or dismissed findings" in processed.body
         assert "[BLOCKING]" in processed.body
         assert "old suggestion" in processed.body
         assert "tests passed and acceptance criteria met" in processed.body
