@@ -55,6 +55,7 @@ class Config:
     review_max_retries: int = 1
     review_max_tries: int = 2
     llm_call_budget: int = 300
+    llm_max_output_tokens: int = LlmDefaults.max_output_tokens
     advisor_granularity: AdvisorGranularity = AdvisorGranularity.PHASE
     poll_interval: int = 60
     remote_failure_threshold: int = 3
