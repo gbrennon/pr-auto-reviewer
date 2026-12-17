@@ -73,6 +73,25 @@ class StatusSnapshotMapper:
             current_review=review,
             last_error=cast(str | None, payload["last_error"]),
             last_error_at=cast(str | None, payload["last_error_at"]),
+            review_elapsed_seconds=cast(
+                float | None, payload.get("review_elapsed_seconds")
+            ),
+            review_threshold_seconds=cast(
+                int | None, payload.get("review_threshold_seconds")
+            ),
+            cycle_overrun=cast(bool, payload.get("cycle_overrun", False)),
+            pause_reason=cast(str | None, payload.get("pause_reason")),
+            checkpoint_phase_name=cast(
+                str | None, payload.get("checkpoint_phase_name")
+            ),
+            checkpoint_phase_index=cast(
+                int | None, payload.get("checkpoint_phase_index")
+            ),
+            checkpoint_turn=cast(int | None, payload.get("checkpoint_turn")),
+            resumable_checkpoint_count=cast(
+                int, payload.get("resumable_checkpoint_count", 0)
+            ),
+            next_resume_cycle=cast(int | None, payload.get("next_resume_cycle")),
         )
 
     def _capabilities(self, value: JsonValue) -> tuple[ApiAccessCapability, ...]:
