@@ -307,7 +307,7 @@ class TestReviewBodyRendererFields:
 
         body = _RENDERER.render(review)
 
-        assert "**Status explanation:** Audit found the defect still present." in body
+        assert "**Status note:** Audit found the defect still present." in body
         assert (
             "**Status explanation:** The suggested design change is now present."
             in body
