@@ -1,14 +1,19 @@
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from threading import Event, Thread
 from unittest.mock import MagicMock, patch
 
 import pytest
 
+from pr_auto_reviewer.application.dtos.requests.show_status_request import (
+    ShowStatusRequest,
+)
 from pr_auto_reviewer.application.dtos.responses.review_pull_request_response import (
     ReviewPullRequestResponse,
 )
+from pr_auto_reviewer.application.services.show_status_service import ShowStatusService
 from pr_auto_reviewer.domain.entities.pull_request import PullRequest
 from pr_auto_reviewer.domain.exceptions.llm_unavailable_error import (
     LlmUnavailableError,
@@ -23,9 +28,18 @@ from pr_auto_reviewer.domain.exceptions.review_verdict_error import (
     ReviewVerdictError,
 )
 from pr_auto_reviewer.domain.value_objects.commit_sha import CommitSha
+from pr_auto_reviewer.domain.value_objects.daemon_runtime_status import (
+    DaemonRuntimeStatus,
+)
 from pr_auto_reviewer.domain.value_objects.daemon_state import DaemonState
 from pr_auto_reviewer.domain.value_objects.pull_request_id import PullRequestId
+from pr_auto_reviewer.domain.value_objects.review_pause_outcome import (
+    ReviewPauseOutcome,
+)
 from pr_auto_reviewer.infrastructure.config.config_dataclass import Config
+from pr_auto_reviewer.infrastructure.persistence.json_daemon_runtime_state_store import (
+    JsonDaemonRuntimeStateStore,
+)
 from pr_auto_reviewer.presentation.polling_daemon import (
     PollingDaemon,
     PollingDaemonConfig,
@@ -34,6 +48,16 @@ from pr_auto_reviewer.presentation.ports import (
     OpenPullRequest,
     RepoInfo,
 )
+from pr_auto_reviewer.presentation.tui.status_snapshot_mapper import (
+    StatusSnapshotMapper,
+)
+from pr_auto_reviewer.presentation.tui.status_text_formatter import StatusTextFormatter
+
+
+class FixedProcessLiveness:
+    def is_alive(self, pid: int) -> bool:
+        _ = pid
+        return True
 
 
 class TestPollingDaemonRuntimeStatus:
@@ -81,7 +105,9 @@ class TestPollingDaemonRuntimeStatus:
 
         assert entered.wait(timeout=5)
         statuses = [call.args[0] for call in state_port.record_status.call_args_list]
-        reviewing = [status for status in statuses if status.state == DaemonState.REVIEWING]
+        reviewing = [
+            status for status in statuses if status.state == DaemonState.REVIEWING
+        ]
         assert reviewing
         assert reviewing[-1].current_review is not None
         assert reviewing[-1].current_review.pr_number == 42
@@ -151,12 +177,8 @@ class TestPollingDaemonRuntimeStatus:
         )
         daemon.start()
 
-        statuses = [
-            call[0][0] for call in state_port.record_status.call_args_list
-        ]
-        reloaded = [
-            s for s in statuses if s.poll_interval_seconds == 120
-        ]
+        statuses = [call[0][0] for call in state_port.record_status.call_args_list]
+        reloaded = [s for s in statuses if s.poll_interval_seconds == 120]
         assert reloader.check_for_reload.called
         assert len(reloaded) >= 1
         assert reloaded[0].allowed_repositories == ("new/repo",)
@@ -252,7 +274,8 @@ class TestPollingDaemonRuntimeStatus:
         ]
         review_service = MagicMock()
         review_service.execute.return_value = ReviewPullRequestResponse(
-            reviewed=True, duration_seconds=10.0,
+            reviewed=True,
+            duration_seconds=10.0,
         )
 
         daemon = PollingDaemon(
@@ -323,13 +346,10 @@ class TestPollingDaemonRuntimeStatus:
                 assert sleep_entered.wait(timeout=5)
                 assert worker.is_alive()
                 statuses = [
-                    call.args[0]
-                    for call in state_port.record_status.call_args_list
+                    call.args[0] for call in state_port.record_status.call_args_list
                 ]
                 errors = [
-                    status
-                    for status in statuses
-                    if status.state == DaemonState.ERROR
+                    status for status in statuses if status.state == DaemonState.ERROR
                 ]
                 assert errors
                 error_status = errors[-1]
@@ -472,8 +492,7 @@ class TestPollingDaemonRuntimeStatus:
         review_service = MagicMock()
         cause = cause_type(cause_message)
         error = ReviewVerdictError(
-            "All full-review attempts exhausted without a validated "
-            "review result."
+            "All full-review attempts exhausted without a validated review result."
         )
         error.__cause__ = cause
         review_service.execute.side_effect = error
@@ -567,3 +586,201 @@ class TestPollingDaemonRuntimeStatus:
             and "no new head" in record.message
             for record in caplog.records
         )
+
+    def test_paused_daemon_status_round_trips_through_status_service_and_formatter(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        runtime_state = JsonDaemonRuntimeStateStore(tmp_path / "daemon-status.json")
+        config = PollingDaemonConfig(
+            poll_interval_seconds=10,
+            repos_filter=None,
+            run_once=True,
+        )
+        open_pr = OpenPullRequest(
+            pr_id=PullRequestId("owner/repo", 42),
+            head_sha=CommitSha("abc1234"),
+            title="PR Title",
+        )
+        review_service = MagicMock()
+        review_service.execute.return_value = ReviewPullRequestResponse(
+            reviewed=False,
+            duration_seconds=21.5,
+            pause=ReviewPauseOutcome(
+                repository="owner/repo",
+                pr_number=42,
+                head_sha="abc1234",
+                review_start_time="2026-12-16T00:00:00+00:00",
+                elapsed_seconds=21.5,
+                poll_interval_seconds=10,
+                threshold_seconds=20,
+                pause_reason="review_threshold_exceeded",
+                phase_name="verification",
+                phase_index=2,
+                completed_turn=4,
+                checkpoint_id="checkpoint",
+                checkpoint_state="saved",
+                next_resume_cycle=3,
+            ),
+        )
+        daemon = PollingDaemon(
+            config=config,
+            repo_lister=MagicMock(),
+            pr_lister=MagicMock(),
+            review_service=review_service,
+            runtime_state=runtime_state,
+        )
+        daemon._current_cycle = 2
+
+        daemon._process_pr(open_pr)
+
+        service = ShowStatusService(
+            runtime_state=runtime_state,
+            process_liveness=FixedProcessLiveness(),
+            allowed_repositories=("owner/repo",),
+            poll_interval_seconds=10,
+        )
+        snapshot = StatusSnapshotMapper().from_payload(
+            service.execute(ShowStatusRequest()).snapshot
+        )
+        output = StatusTextFormatter().format(snapshot)
+
+        assert snapshot.runtime_status is not None
+        assert snapshot.runtime_status.current_review is not None
+        assert snapshot.runtime_status.current_review.repository == "owner/repo"
+        assert snapshot.runtime_status.current_review.pr_number == 42
+        assert snapshot.runtime_status.review_elapsed_seconds == 21.5
+        assert snapshot.runtime_status.review_threshold_seconds == 20
+        assert snapshot.runtime_status.next_resume_cycle == 3
+        assert "Active Review: owner/repo #42" in output
+        assert "Status: PAUSED" in output
+        assert "Elapsed: 21.5s" in output
+        assert "Threshold: 20s" in output
+        assert "Checkpoint: verification/2 turn 4" in output
+        assert "Next resume cycle: 3" in output
+
+    def test_successful_ordinary_overrun_clears_timing_telemetry_without_checkpoint(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        runtime_state = JsonDaemonRuntimeStateStore(tmp_path / "daemon-status.json")
+        config = PollingDaemonConfig(
+            poll_interval_seconds=10,
+            repos_filter=None,
+            run_once=True,
+        )
+        review_service = MagicMock()
+        review_service.execute.return_value = ReviewPullRequestResponse(
+            reviewed=True,
+            duration_seconds=11.0,
+        )
+        daemon = PollingDaemon(
+            config=config,
+            repo_lister=MagicMock(),
+            pr_lister=MagicMock(),
+            review_service=review_service,
+            runtime_state=runtime_state,
+        )
+
+        daemon._process_pr(
+            OpenPullRequest(
+                pr_id=PullRequestId("owner/repo", 42),
+                head_sha=CommitSha("abc1234"),
+                title="PR Title",
+            )
+        )
+
+        status = runtime_state.read_status()
+        assert status is not None
+        assert status.review_elapsed_seconds is None
+        assert status.cycle_overrun is True
+        assert status.pause_reason is None
+
+    def test_paused_identity_survives_next_cycle_status_boundary(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        runtime_state = JsonDaemonRuntimeStateStore(tmp_path / "daemon-status.json")
+        config = PollingDaemonConfig(
+            poll_interval_seconds=1,
+            repos_filter=None,
+            run_once=False,
+        )
+        open_pr = OpenPullRequest(
+            pr_id=PullRequestId("owner/repo", 42),
+            head_sha=CommitSha("abc1234"),
+            title="PR Title",
+        )
+        repo_lister = MagicMock()
+        repo_lister.list_repos.return_value = [RepoInfo("owner/repo")]
+        pr_lister = MagicMock()
+        pr_lister.list_recent.return_value = []
+        pr_lister.list_open.side_effect = [[open_pr], []]
+        review_service = MagicMock()
+        review_service.execute.return_value = ReviewPullRequestResponse(
+            reviewed=False,
+            duration_seconds=2.5,
+            pause=ReviewPauseOutcome(
+                repository="owner/repo",
+                pr_number=42,
+                head_sha="abc1234",
+                review_start_time="2026-12-16T00:00:00+00:00",
+                elapsed_seconds=2.5,
+                poll_interval_seconds=1,
+                threshold_seconds=2,
+                pause_reason="review_threshold_exceeded",
+                phase_name="verification",
+                phase_index=2,
+                completed_turn=4,
+                checkpoint_id="checkpoint",
+                checkpoint_state="saved",
+                next_resume_cycle=2,
+            ),
+        )
+        status_service = ShowStatusService(
+            runtime_state=runtime_state,
+            process_liveness=FixedProcessLiveness(),
+            allowed_repositories=("owner/repo",),
+            poll_interval_seconds=1,
+        )
+        sleep_calls = [0]
+        waiting_statuses: list[DaemonRuntimeStatus] = []
+        waiting_outputs: list[str] = []
+
+        def sleeper(_delay: float) -> None:
+            sleep_calls[0] += 1
+            if sleep_calls[0] != 2:
+                return
+            status = runtime_state.read_status()
+            assert status is not None
+            waiting_statuses.append(status)
+            snapshot = StatusSnapshotMapper().from_payload(
+                status_service.execute(ShowStatusRequest()).snapshot
+            )
+            waiting_outputs.append(StatusTextFormatter().format(snapshot))
+            raise KeyboardInterrupt
+
+        daemon = PollingDaemon(
+            config=config,
+            repo_lister=repo_lister,
+            pr_lister=pr_lister,
+            review_service=review_service,
+            runtime_state=runtime_state,
+            sleeper=sleeper,
+            monotonic=lambda: 0.0,
+        )
+
+        daemon.start()
+
+        assert len(waiting_statuses) == 1
+        status = waiting_statuses[0]
+        assert status.state == DaemonState.IDLE
+        assert status.current_review is not None
+        assert status.current_review.repository == "owner/repo"
+        assert status.current_review.pr_number == 42
+        assert status.current_review.head_sha == "abc1234"
+        assert waiting_outputs
+        output = waiting_outputs[0]
+        assert "Status: PAUSED" in output
+        assert "Active Review: owner/repo #42" in output
+        assert "abc1234"[:7] in output
