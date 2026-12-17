@@ -3,11 +3,16 @@
 from __future__ import annotations
 
 import time
+from dataclasses import replace
+from datetime import UTC, datetime
 from typing import cast
 
 from pr_auto_reviewer.domain.entities.pull_request import PullRequest
 from pr_auto_reviewer.domain.exceptions.review_budget_exhausted_error import (
     ReviewBudgetExhaustedError,
+)
+from pr_auto_reviewer.domain.exceptions.review_pause_requested_error import (
+    ReviewPauseRequestedError,
 )
 from pr_auto_reviewer.domain.exceptions.review_verdict_error import ReviewVerdictError
 from pr_auto_reviewer.domain.messages.commands.review_pull_request_command import (
@@ -48,6 +53,7 @@ class ReviewExecution:
 
     def run(self, command: ReviewPullRequestCommand) -> ReviewExecutionResult:
         """Run preparation, review, enrichment, state, publication, and persistence."""
+        command = self._with_review_session(command)
         pr = self._dependencies.pr_repository.find(command.pr_id)
         if pr is None:
             pr = PullRequest(
@@ -74,6 +80,24 @@ class ReviewExecution:
                 raise ReviewVerdictError(
                     "Review completed without findings; no publishable review exists."
                 )
+        except ReviewPauseRequestedError as exc:
+            if self._dependencies.checkpoint_port is None:
+                raise ReviewVerdictError(
+                    "Review pause could not be persisted safely.",
+                    duration_seconds=exc.outcome.elapsed_seconds,
+                ) from exc
+            try:
+                self._dependencies.checkpoint_port.save_checkpoint(exc.checkpoint)
+            except Exception as persist_error:
+                raise ReviewVerdictError(
+                    "Review pause could not be persisted safely.",
+                    duration_seconds=exc.outcome.elapsed_seconds,
+                ) from persist_error
+            return ReviewExecutionResult(
+                reviewed=False,
+                duration_seconds=exc.outcome.elapsed_seconds,
+                pause=exc.outcome,
+            )
         except ReviewBudgetExhaustedError as exc:
             raise ReviewVerdictError(
                 "Review budget exhausted without a publishable verdict.",
@@ -91,6 +115,30 @@ class ReviewExecution:
         self._log_complete(command, review)
         duration = time.perf_counter() - prepared.started_at
         return ReviewExecutionResult(reviewed=True, duration_seconds=duration)
+
+    def _with_review_session(
+        self,
+        command: ReviewPullRequestCommand,
+    ) -> ReviewPullRequestCommand:
+        """Attach one stable session identity to the complete review flow."""
+        if command.review_session:
+            return command
+        control = command.execution_control
+        checkpoint = control.checkpoint if control is not None else None
+        if (
+            checkpoint is not None
+            and checkpoint.repository == command.pr_id.repository
+            and checkpoint.pr_number == command.pr_id.number
+            and checkpoint.head_sha == str(command.head_sha)
+        ):
+            session = checkpoint.review_session
+        elif control is not None:
+            session = control.review_start_time
+        else:
+            clock = getattr(self._dependencies, "clock", None)
+            current = clock.now() if clock is not None else datetime.now(UTC)
+            session = current.strftime("%Y%m%d_%H%M%S")
+        return replace(command, review_session=session)
 
     def _run_review(
         self, prepared: PreparedReview, command: ReviewPullRequestCommand
