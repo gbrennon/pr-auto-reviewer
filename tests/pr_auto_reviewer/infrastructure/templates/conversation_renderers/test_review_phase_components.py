@@ -35,6 +35,15 @@ class TestReviewPhaseComponents:
         message = ForceVerdictMessageRenderer().render()
 
         assert "You have explored enough. Conclude now" in message.content
+        assert "keep every finding concise" in message.content
+        assert "raw JSON only" in message.content
+
+    def test_unparseable_response_message_requests_compact_complete_json(self) -> None:
+        message = UnparseableResponseMessageRenderer().render()
+
+        assert "invalid or truncated" in message.content
+        assert "compact, complete JSON object" in message.content
+        assert "finish all strings, objects, and arrays" in message.content
 
     def test_explore_before_verdict_message_demands_exploration(self) -> None:
         message = ExploreBeforeVerdictMessageRenderer().render()
@@ -47,4 +56,3 @@ class TestReviewPhaseComponents:
         assert message.role == "user"
         assert "ADVISOR" in message.content
         assert "stop looping" in message.content
-
