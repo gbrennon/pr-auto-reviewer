@@ -136,10 +136,9 @@ class ReviewPublisherProcessor:
         return self._body_renderer.render(comment_review)
 
     def _audit_records(self, review: CodeReview) -> list[ReviewFinding]:
-        """Return historical records suitable for the remediation section."""
+        """Return terminal records suitable for the lifecycle section."""
         return [
             item
             for item in [*review.items, *review.suggestions]
-            if item.status in {ReviewFindingStatus.OPEN, ReviewFindingStatus.RESOLVED}
-            and item.status_explanation
+            if item.status.is_terminal
         ]
