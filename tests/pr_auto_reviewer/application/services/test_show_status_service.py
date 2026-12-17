@@ -21,6 +21,7 @@ from pr_auto_reviewer.domain.value_objects.daemon_runtime_status import (
     DaemonRuntimeStatus,
 )
 from pr_auto_reviewer.domain.value_objects.daemon_state import DaemonState
+from pr_auto_reviewer.domain.value_objects.review_checkpoint import ReviewCheckpoint
 from pr_auto_reviewer.presentation.tui.status_snapshot_mapper import (
     StatusSnapshotMapper,
 )
@@ -33,7 +34,6 @@ class CapabilityQuery:
 
     def statuses(self) -> tuple[ApiAccessCapability, ...]:
         return self._capabilities
-
 
 
 class FakeProcessLiveness:
@@ -57,6 +57,41 @@ class FakeProcessLiveness:
 
     def clear(self) -> None:
         self._status = None
+
+    def save_checkpoint(self, checkpoint: ReviewCheckpoint) -> None:
+        _ = checkpoint
+
+    def read_checkpoint(
+        self, repository: str, pr_number: int
+    ) -> ReviewCheckpoint | None:
+        _ = repository, pr_number
+        return None
+
+    def claim_checkpoint(
+        self,
+        repository: str,
+        pr_number: int,
+        head_sha: str,
+        claimant_pid: int,
+        cycle: int,
+    ) -> ReviewCheckpoint | None:
+        _ = repository, pr_number, head_sha, claimant_pid, cycle
+        return None
+
+    def clear_checkpoint(self, repository: str, pr_number: int, head_sha: str) -> None:
+        _ = repository, pr_number, head_sha
+
+    def release_checkpoint(
+        self,
+        repository: str,
+        pr_number: int,
+        head_sha: str,
+        claimant_pid: int,
+    ) -> None:
+        _ = repository, pr_number, head_sha, claimant_pid
+
+    def list_checkpoints(self) -> tuple[ReviewCheckpoint, ...]:
+        return ()
 
 
 class TestShowStatusService:
@@ -100,21 +135,27 @@ class TestShowStatusService:
         assert "    - manager / FORGEJO_MANAGER_TOKEN:" in output
         assert "available" not in output
         assert "      - gbrennon/example" in output
-        assert "    - reviewer / GITHUB_TOKEN_acme_REVIEWER: suspended (1h 00m remaining)" in output
+        assert (
+            "    - reviewer / GITHUB_TOKEN_acme_REVIEWER: suspended (1h 00m remaining)"
+            in output
+        )
         assert "      - acme/widgets" in output
         assert "rate-limit-secret" not in output
 
     def test_shows_idle_waiting_status(self) -> None:
-        state_port = FakeProcessLiveness(True, DaemonRuntimeStatus(
-            pid=1234,
-            daemon_mode=True,
-            state=DaemonState.IDLE,
-            updated_at="2026-11-09T18:00:00Z",
-            poll_interval_seconds=600,
-            allowed_repositories=("owner/repo-a", "owner/repo-b"),
-            current_cycle=3,
-            next_cycle_at="2026-11-09T18:10:00Z",
-        ))
+        state_port = FakeProcessLiveness(
+            True,
+            DaemonRuntimeStatus(
+                pid=1234,
+                daemon_mode=True,
+                state=DaemonState.IDLE,
+                updated_at="2026-11-09T18:00:00Z",
+                poll_interval_seconds=600,
+                allowed_repositories=("owner/repo-a", "owner/repo-b"),
+                current_cycle=3,
+                next_cycle_at="2026-11-09T18:10:00Z",
+            ),
+        )
         service = ShowStatusService(
             runtime_state=state_port,
             process_liveness=FakeProcessLiveness(True),
@@ -133,14 +174,18 @@ class TestShowStatusService:
         assert "Next cycle" in output
 
     def test_uses_injected_poll_interval_over_stale_runtime_value(self) -> None:
-        state_port = FakeProcessLiveness(True, DaemonRuntimeStatus(
-            pid=1234,
-            daemon_mode=True,
-            state=DaemonState.IDLE,
-            updated_at="2026-11-09T18:00:00Z",
-            poll_interval_seconds=10,
-            allowed_repositories=(),
-        ))
+        state_port = FakeProcessLiveness(
+            True,
+            DaemonRuntimeStatus(
+                pid=1234,
+                daemon_mode=True,
+                state=DaemonState.IDLE,
+                updated_at="2026-11-09T18:00:00Z",
+                poll_interval_seconds=10,
+                allowed_repositories=(),
+                review_threshold_seconds=20,
+            ),
+        )
         service = ShowStatusService(
             runtime_state=state_port,
             process_liveness=FakeProcessLiveness(True),
@@ -153,6 +198,7 @@ class TestShowStatusService:
         snapshot = StatusSnapshotMapper().from_payload(response.snapshot)
         assert snapshot.runtime_status is not None
         assert snapshot.runtime_status.poll_interval_seconds == 600
+        assert snapshot.runtime_status.review_threshold_seconds == 1200
         assert "Poll interval: 600s" in StatusTextFormatter().format(snapshot)
 
     def test_groups_allowed_repositories_by_platform_and_organization(self) -> None:
@@ -175,7 +221,9 @@ class TestShowStatusService:
 
         assert "Allowed Repositories (3):\n  - forgejo:" in output
         assert "    - gbrennon:\n      - ephact\n      - LocalNar" in output
-        assert "  - github:\n    - forging-blocks-org:\n      - forging-blocks" in output
+        assert (
+            "  - github:\n    - forging-blocks-org:\n      - forging-blocks" in output
+        )
 
     def test_normalizes_codeberg_and_deduplicates_repository_count(self) -> None:
         state_port = FakeProcessLiveness(False)
@@ -216,16 +264,18 @@ class TestShowStatusService:
             last_tool_call="read_file",
             last_tool_args="src/main.py",
         )
-        state_port.record_status(DaemonRuntimeStatus(
-            pid=1234,
-            daemon_mode=True,
-            state=DaemonState.REVIEWING,
-            updated_at="2026-11-09T18:06:00Z",
-            poll_interval_seconds=600,
-            allowed_repositories=("gbrennon/pr-auto-reviewer",),
-            current_cycle=1,
-            current_review=review,
-        ))
+        state_port.record_status(
+            DaemonRuntimeStatus(
+                pid=1234,
+                daemon_mode=True,
+                state=DaemonState.REVIEWING,
+                updated_at="2026-11-09T18:06:00Z",
+                poll_interval_seconds=600,
+                allowed_repositories=("gbrennon/pr-auto-reviewer",),
+                current_cycle=1,
+                current_review=review,
+            )
+        )
         service = ShowStatusService(
             runtime_state=state_port,
             process_liveness=FakeProcessLiveness(True),
@@ -245,14 +295,17 @@ class TestShowStatusService:
         assert "read_file(src/main.py)" in output
 
     def test_shows_stopped_when_pid_not_alive(self) -> None:
-        state_port = FakeProcessLiveness(False, DaemonRuntimeStatus(
-            pid=999999,
-            daemon_mode=True,
-            state=DaemonState.IDLE,
-            updated_at="2026-11-09T18:00:00Z",
-            poll_interval_seconds=600,
-            allowed_repositories=(),
-        ))
+        state_port = FakeProcessLiveness(
+            False,
+            DaemonRuntimeStatus(
+                pid=999999,
+                daemon_mode=True,
+                state=DaemonState.IDLE,
+                updated_at="2026-11-09T18:00:00Z",
+                poll_interval_seconds=600,
+                allowed_repositories=(),
+            ),
+        )
         service = ShowStatusService(
             runtime_state=state_port,
             process_liveness=FakeProcessLiveness(False),
@@ -268,16 +321,19 @@ class TestShowStatusService:
         assert "Daemon: STOPPED" in output
 
     def test_shows_error_information_when_present(self) -> None:
-        state_port = FakeProcessLiveness(True, DaemonRuntimeStatus(
-            pid=1234,
-            daemon_mode=True,
-            state=DaemonState.ERROR,
-            updated_at="2026-11-09T18:00:00Z",
-            poll_interval_seconds=600,
-            allowed_repositories=(),
-            last_error="LLM host unreachable",
-            last_error_at="2026-11-09T18:00:00Z",
-        ))
+        state_port = FakeProcessLiveness(
+            True,
+            DaemonRuntimeStatus(
+                pid=1234,
+                daemon_mode=True,
+                state=DaemonState.ERROR,
+                updated_at="2026-11-09T18:00:00Z",
+                poll_interval_seconds=600,
+                allowed_repositories=(),
+                last_error="LLM host unreachable",
+                last_error_at="2026-11-09T18:00:00Z",
+            ),
+        )
         service = ShowStatusService(
             runtime_state=state_port,
             process_liveness=FakeProcessLiveness(True),
@@ -293,6 +349,7 @@ class TestShowStatusService:
         assert "Status: ERROR / RETRYING" in output
         assert "Status: IDLE / WAITING" not in output
         assert "Last Error: LLM host unreachable" in output
+
     def test_returns_lossless_primitive_snapshot_payload(self) -> None:
         status = DaemonRuntimeStatus(
             pid=1234,
@@ -370,6 +427,15 @@ class TestShowStatusService:
                 },
                 "last_error": "previous failure",
                 "last_error_at": "2026-11-09T17:00:00Z",
+                "review_elapsed_seconds": None,
+                "review_threshold_seconds": None,
+                "cycle_overrun": False,
+                "pause_reason": None,
+                "checkpoint_phase_name": None,
+                "checkpoint_phase_index": None,
+                "checkpoint_turn": None,
+                "resumable_checkpoint_count": 0,
+                "next_resume_cycle": None,
             },
             "daemon_alive": True,
             "allowed_repositories": ["owner/repo"],
