@@ -1,8 +1,12 @@
 """Tests for PollingDaemon."""
 
 import logging
+import os
 import signal
 import threading
+from dataclasses import replace
+from datetime import UTC, datetime
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -22,6 +26,9 @@ from pr_auto_reviewer.application.ports.inbound.process_issue_commands_port impo
 from pr_auto_reviewer.application.ports.inbound.review_pull_request_port import (
     ReviewPullRequestPort,
 )
+from pr_auto_reviewer.application.ports.outbound.daemon_runtime_state_port import (
+    DaemonRuntimeStatePort,
+)
 from pr_auto_reviewer.application.ports.outbound.pull_request_repository_port import (
     PullRequestRepositoryPort,
 )
@@ -32,8 +39,15 @@ from pr_auto_reviewer.domain.exceptions.repository_fetch_error import (
 from pr_auto_reviewer.domain.value_objects.comment_id import CommentId
 from pr_auto_reviewer.domain.value_objects.commit_sha import CommitSha
 from pr_auto_reviewer.domain.value_objects.pull_request_id import PullRequestId
+from pr_auto_reviewer.domain.value_objects.review_checkpoint import ReviewCheckpoint
+from pr_auto_reviewer.domain.value_objects.review_pause_outcome import (
+    ReviewPauseOutcome,
+)
 from pr_auto_reviewer.infrastructure.client.remote_host_backoff import (
     RemoteHostBackoff,
+)
+from pr_auto_reviewer.infrastructure.persistence.json_daemon_runtime_state_store import (
+    JsonDaemonRuntimeStateStore,
 )
 from pr_auto_reviewer.presentation.polling_daemon import (
     PollingDaemon,
@@ -68,6 +82,7 @@ class PullRequestRepositoryFake(PullRequestRepositoryPort):
         if pr_id == self.pull_request.id:
             return self.pull_request
         return None
+
     def claim_comment(
         self, pr_id: PullRequestId, comment_id: CommentId
     ) -> PullRequest | None:
@@ -77,7 +92,6 @@ class PullRequestRepositoryFake(PullRequestRepositoryPort):
         claimed = current.mark_comment_processed(comment_id)
         self.save(claimed)
         return claimed
-
 
     def save(self, pr: PullRequest) -> None:
         self.pull_request = pr
@@ -99,6 +113,7 @@ class MockRepoLister(RepoListerPort):
         self.list_calls += 1
         return self._repos
 
+
 class MockPrLister(PrListerPort):
     def __init__(
         self,
@@ -111,9 +126,7 @@ class MockPrLister(PrListerPort):
     def list_open(self, repository: str) -> list[OpenPullRequest]:
         return self._prs
 
-    def list_recent(
-        self, repository: str, since: str
-    ) -> list[OpenPullRequest]:
+    def list_recent(self, repository: str, since: str) -> list[OpenPullRequest]:
         return self._recent_prs
 
     def get_pr(self, repository: str, pr_number: int) -> OpenPullRequest | None:
@@ -128,10 +141,12 @@ class RecordingReviewService(ReviewPullRequestPort):
         self.executed_requests: list[ReviewPullRequestRequest] = []
 
     def execute(
-        self, request: ReviewPullRequestRequest,
+        self,
+        request: ReviewPullRequestRequest,
     ) -> ReviewPullRequestResponse:
         self.executed_requests.append(request)
         return ReviewPullRequestResponse(reviewed=True, duration_seconds=1.0)
+
 
 class PerRepoPrLister(PrListerPort):
     def list_open(self, repository: str) -> list[OpenPullRequest]:
@@ -147,6 +162,139 @@ class PerRepoPrLister(PrListerPort):
     def get_pr(self, repository: str, pr_number: int) -> OpenPullRequest | None:
         return None
 
+
+class OrderedPrLister(PrListerPort):
+    def __init__(self, prs_by_repository: dict[str, list[OpenPullRequest]]) -> None:
+        self._prs_by_repository = prs_by_repository
+        self.open_calls: list[str] = []
+
+    def list_open(self, repository: str) -> list[OpenPullRequest]:
+        self.open_calls.append(repository)
+        return self._prs_by_repository.get(repository, [])
+
+    def list_recent(self, repository: str, since: str) -> list[OpenPullRequest]:
+        _ = repository, since
+        return []
+
+    def get_pr(self, repository: str, pr_number: int) -> OpenPullRequest | None:
+        return next(
+            (
+                pr
+                for pr in self._prs_by_repository.get(repository, [])
+                if pr.pr_id.number == pr_number
+            ),
+            None,
+        )
+
+
+class SequenceReviewService(ReviewPullRequestPort):
+    def __init__(self, responses: list[ReviewPullRequestResponse]) -> None:
+        self.responses = responses
+        self.executed_requests: list[ReviewPullRequestRequest] = []
+
+    def execute(
+        self,
+        request: ReviewPullRequestRequest,
+    ) -> ReviewPullRequestResponse:
+        self.executed_requests.append(request)
+        return self.responses.pop(0)
+
+
+class FixedClock:
+    def now(self) -> datetime:
+        return datetime(2026, 12, 16, tzinfo=UTC)
+
+
+class FakeRuntimeState(DaemonRuntimeStatePort):
+    """In-memory runtime state for checkpoint scheduling tests."""
+
+    def __init__(self, checkpoint: ReviewCheckpoint | None = None) -> None:
+        self.status = None
+        self.checkpoint = checkpoint
+        self.claim_calls = 0
+        self.clear_calls = 0
+        self.release_calls = 0
+
+    def record_status(self, status) -> None:
+        self.status = status
+
+    def read_status(self):
+        return self.status
+
+    def clear(self) -> None:
+        self.status = None
+
+    def save_checkpoint(self, checkpoint: ReviewCheckpoint) -> None:
+        self.checkpoint = checkpoint
+
+    def read_checkpoint(self, repository: str, pr_number: int):
+        if self.checkpoint is None:
+            return None
+        if (
+            self.checkpoint.repository == repository
+            and self.checkpoint.pr_number == pr_number
+        ):
+            return self.checkpoint
+        return None
+
+    def claim_checkpoint(
+        self,
+        repository: str,
+        pr_number: int,
+        head_sha: str,
+        claimant_pid: int,
+        cycle: int,
+    ):
+        self.claim_calls += 1
+        checkpoint = self.read_checkpoint(repository, pr_number)
+        if checkpoint is None or checkpoint.head_sha != head_sha:
+            self.checkpoint = None
+            return None
+        if checkpoint.next_resume_cycle > cycle:
+            return None
+        if (
+            checkpoint.claimed_by_pid is not None
+            and checkpoint.claimed_by_pid != claimant_pid
+        ):
+            return None
+        self.checkpoint = replace(
+            checkpoint,
+            claimed_by_pid=claimant_pid,
+            next_resume_cycle=cycle,
+        )
+        return self.checkpoint
+
+    def clear_checkpoint(self, repository: str, pr_number: int, head_sha: str) -> None:
+        if (
+            self.checkpoint is not None
+            and self.checkpoint.repository == repository
+            and self.checkpoint.pr_number == pr_number
+            and self.checkpoint.head_sha == head_sha
+        ):
+            self.checkpoint = None
+            self.clear_calls += 1
+
+    def release_checkpoint(
+        self,
+        repository: str,
+        pr_number: int,
+        head_sha: str,
+        claimant_pid: int,
+    ) -> None:
+        if (
+            self.checkpoint is not None
+            and self.checkpoint.repository == repository
+            and self.checkpoint.pr_number == pr_number
+            and self.checkpoint.head_sha == head_sha
+            and self.checkpoint.claimed_by_pid == claimant_pid
+        ):
+            self.checkpoint = replace(self.checkpoint, claimed_by_pid=None)
+            self.release_calls += 1
+
+    def list_checkpoints(self):
+        return (self.checkpoint,) if self.checkpoint is not None else ()
+
+
 class TestPollingDaemon:
     """Tests for PollingDaemon class."""
 
@@ -160,7 +308,12 @@ class TestPollingDaemon:
 
     @pytest.fixture
     def mock_review_service(self) -> MagicMock:
-        return MagicMock()
+        service = MagicMock()
+        service.execute.return_value = ReviewPullRequestResponse(
+            duration_seconds=0.0,
+            reviewed=True,
+        )
+        return service
 
     @pytest.fixture
     def daemon(
@@ -174,6 +327,414 @@ class TestPollingDaemon:
             pr_lister=pr_lister,
             review_service=mock_review_service,
         )
+
+    @staticmethod
+    def _checkpoint(
+        next_resume_cycle: int,
+        *,
+        repository: str = "owner/repo1",
+        pr_number: int = 1,
+        head_sha: str = "abc123",
+    ) -> ReviewCheckpoint:
+        return ReviewCheckpoint(
+            schema_version=1,
+            repository=repository,
+            pr_number=pr_number,
+            head_sha=head_sha,
+            review_session="session",
+            review_start_time="2026-12-16T00:00:00+00:00",
+            active_elapsed_seconds=2.0,
+            current_attempt=0,
+            feedback_round=0,
+            phase_name="review",
+            phase_index=0,
+            completed_turn=1,
+            conversation_messages=(),
+            guardrail_counters=(),
+            seen_tool_keys=(),
+            replayed_tool_keys=(),
+            accumulated_praise=(),
+            accumulated_suggestions=(),
+            current_turn_state=None,
+            completed_phase_results=(),
+            completed_findings=(),
+            next_phase_brief=None,
+            next_resume_cycle=next_resume_cycle,
+        )
+
+    @staticmethod
+    def _open_pr(
+        *,
+        repository: str = "owner/repo1",
+        pr_number: int = 1,
+        head_sha: str = "abc123",
+        title: str = "Fix bug",
+        review_requested: bool = False,
+    ) -> OpenPullRequest:
+        return OpenPullRequest(
+            pr_id=PullRequestId(repository=repository, number=pr_number),
+            head_sha=CommitSha(head_sha),
+            title=title,
+            is_draft=False,
+            review_requested=review_requested,
+        )
+
+    @staticmethod
+    def _paused_response(
+        *,
+        repository: str = "owner/repo1",
+        pr_number: int = 1,
+        head_sha: str = "abc123",
+        next_resume_cycle: int = 2,
+    ) -> ReviewPullRequestResponse:
+        return ReviewPullRequestResponse(
+            duration_seconds=2.5,
+            reviewed=False,
+            pause=ReviewPauseOutcome(
+                repository=repository,
+                pr_number=pr_number,
+                head_sha=head_sha,
+                review_start_time="2026-12-16T00:00:00+00:00",
+                elapsed_seconds=2.5,
+                poll_interval_seconds=1,
+                threshold_seconds=2,
+                pause_reason="review_threshold_exceeded",
+                phase_name="review",
+                phase_index=0,
+                completed_turn=1,
+                checkpoint_id="checkpoint",
+                checkpoint_state="saved",
+                next_resume_cycle=next_resume_cycle,
+            ),
+        )
+
+    def test_resumed_review_passes_control_and_clears_checkpoint(
+        self, config: PollingDaemonConfig
+    ) -> None:
+        runtime_state = FakeRuntimeState(self._checkpoint(next_resume_cycle=2))
+        review_service = MagicMock()
+        review_service.execute.return_value = ReviewPullRequestResponse(
+            duration_seconds=1.0,
+            reviewed=True,
+        )
+        daemon = PollingDaemon(
+            config=replace(config, run_once=False),
+            repo_lister=MockRepoLister([]),
+            pr_lister=MockPrLister([]),
+            review_service=review_service,
+            runtime_state=runtime_state,
+        )
+        daemon._current_cycle = 2
+
+        daemon._process_pr(self._open_pr())
+
+        request = review_service.execute.call_args.args[0]
+        assert request.execution_control is not None
+        assert request.execution_control.checkpoint is not None
+        assert runtime_state.checkpoint is None
+        assert runtime_state.clear_calls == 1
+
+    def test_one_shot_review_does_not_claim_or_pause_checkpoint(
+        self, config: PollingDaemonConfig
+    ) -> None:
+        runtime_state = FakeRuntimeState(self._checkpoint(next_resume_cycle=1))
+        review_service = MagicMock()
+        review_service.execute.return_value = ReviewPullRequestResponse(
+            duration_seconds=1.0,
+            reviewed=True,
+        )
+        daemon = PollingDaemon(
+            config=replace(config, run_once=True),
+            repo_lister=MockRepoLister([]),
+            pr_lister=MockPrLister([]),
+            review_service=review_service,
+            runtime_state=runtime_state,
+        )
+        daemon._current_cycle = 1
+
+        daemon._process_pr(self._open_pr())
+
+        request = review_service.execute.call_args.args[0]
+        assert request.execution_control is None
+        assert runtime_state.claim_calls == 0
+        assert runtime_state.checkpoint is not None
+
+    def test_not_due_checkpoint_skips_review(self, config: PollingDaemonConfig) -> None:
+        runtime_state = FakeRuntimeState(self._checkpoint(next_resume_cycle=2))
+        review_service = MagicMock()
+        daemon = PollingDaemon(
+            config=replace(config, run_once=False),
+            repo_lister=MockRepoLister([]),
+            pr_lister=MockPrLister([]),
+            review_service=review_service,
+            runtime_state=runtime_state,
+        )
+        daemon._current_cycle = 1
+
+        daemon._process_pr(self._open_pr())
+
+        review_service.execute.assert_not_called()
+
+    def test_live_checkpoint_claim_blocks_duplicate_resume(
+        self, config: PollingDaemonConfig
+    ) -> None:
+        runtime_state = FakeRuntimeState(self._checkpoint(next_resume_cycle=1))
+        claimed = runtime_state.claim_checkpoint(
+            "owner/repo1",
+            1,
+            "abc123",
+            claimant_pid=111,
+            cycle=1,
+        )
+        assert claimed is not None
+
+        review_service = MagicMock()
+        daemon = PollingDaemon(
+            config=replace(config, run_once=False),
+            repo_lister=MockRepoLister([]),
+            pr_lister=MockPrLister([]),
+            review_service=review_service,
+            runtime_state=runtime_state,
+        )
+        daemon._current_cycle = 1
+
+        daemon._process_pr(self._open_pr())
+
+        review_service.execute.assert_not_called()
+        assert runtime_state.checkpoint is not None
+        assert runtime_state.checkpoint.claimed_by_pid == 111
+
+    def test_failed_resumed_review_releases_claim(
+        self, config: PollingDaemonConfig
+    ) -> None:
+        runtime_state = FakeRuntimeState(self._checkpoint(next_resume_cycle=1))
+        review_service = MagicMock()
+        review_service.execute.side_effect = RepositoryFetchError("fetch failed")
+        daemon = PollingDaemon(
+            config=replace(config, run_once=False),
+            repo_lister=MockRepoLister([]),
+            pr_lister=MockPrLister([]),
+            review_service=review_service,
+            runtime_state=runtime_state,
+        )
+        daemon._current_cycle = 1
+
+        daemon._process_pr(self._open_pr())
+
+        assert runtime_state.checkpoint is not None
+        assert runtime_state.checkpoint.claimed_by_pid is None
+        assert runtime_state.release_calls == 1
+
+    def test_paused_review_retains_checkpoint(
+        self, config: PollingDaemonConfig
+    ) -> None:
+        runtime_state = FakeRuntimeState(self._checkpoint(next_resume_cycle=1))
+        review_service = MagicMock()
+        review_service.execute.return_value = ReviewPullRequestResponse(
+            duration_seconds=1.0,
+            reviewed=False,
+            pause=ReviewPauseOutcome(
+                repository="owner/repo1",
+                pr_number=1,
+                head_sha="abc123",
+                review_start_time="2026-12-16T00:00:00+00:00",
+                elapsed_seconds=2.0,
+                poll_interval_seconds=1,
+                threshold_seconds=2,
+                pause_reason="review_threshold_exceeded",
+                phase_name="review",
+                phase_index=0,
+                completed_turn=1,
+                checkpoint_id="checkpoint",
+                checkpoint_state="saved",
+                next_resume_cycle=2,
+            ),
+        )
+        daemon = PollingDaemon(
+            config=replace(config, run_once=False),
+            repo_lister=MockRepoLister([]),
+            pr_lister=MockPrLister([]),
+            review_service=review_service,
+            runtime_state=runtime_state,
+        )
+        daemon._current_cycle = 1
+
+        daemon._process_pr(self._open_pr())
+
+        assert runtime_state.checkpoint is not None
+        assert runtime_state.clear_calls == 0
+
+    def test_resume_checkpoint_is_prioritized(
+        self, config: PollingDaemonConfig
+    ) -> None:
+        runtime_state = FakeRuntimeState(self._checkpoint(next_resume_cycle=2))
+        daemon = PollingDaemon(
+            config=replace(config, run_once=False),
+            repo_lister=MockRepoLister([]),
+            pr_lister=MockPrLister([]),
+            review_service=MagicMock(),
+            runtime_state=runtime_state,
+        )
+        daemon._current_cycle = 2
+
+        assert daemon._resumable_prs([self._open_pr()]) == [self._open_pr()]
+
+    def test_due_checkpoint_is_processed_before_other_repositories(
+        self, config: PollingDaemonConfig
+    ) -> None:
+        resumed = self._open_pr()
+        unrelated = replace(
+            resumed,
+            pr_id=PullRequestId(repository="owner/repo2", number=2),
+            head_sha=CommitSha("def456"),
+        )
+        runtime_state = FakeRuntimeState(self._checkpoint(next_resume_cycle=1))
+        pr_lister = OrderedPrLister(
+            {
+                "owner/repo1": [resumed],
+                "owner/repo2": [unrelated],
+            }
+        )
+        review_service = SequenceReviewService(
+            [
+                ReviewPullRequestResponse(reviewed=True, duration_seconds=0.1),
+                ReviewPullRequestResponse(reviewed=True, duration_seconds=0.1),
+            ]
+        )
+        daemon = PollingDaemon(
+            config=replace(config, run_once=False),
+            repo_lister=MockRepoLister(
+                [RepoInfo("owner/repo2"), RepoInfo("owner/repo1")]
+            ),
+            pr_lister=pr_lister,
+            review_service=review_service,
+            runtime_state=runtime_state,
+        )
+        daemon._current_cycle = 1
+
+        daemon._run_cycle()
+
+        assert [request.repository for request in review_service.executed_requests] == [
+            "owner/repo1",
+            "owner/repo2",
+        ]
+
+    def test_pause_stops_remaining_prs_in_cycle(
+        self, config: PollingDaemonConfig
+    ) -> None:
+        first = self._open_pr()
+        second = replace(
+            first,
+            pr_id=PullRequestId(repository="owner/repo1", number=2),
+            head_sha=CommitSha("def456"),
+        )
+        runtime_state = FakeRuntimeState(self._checkpoint(next_resume_cycle=1))
+        review_service = MagicMock()
+        review_service.execute.return_value = ReviewPullRequestResponse(
+            duration_seconds=3.0,
+            reviewed=False,
+            pause=ReviewPauseOutcome(
+                repository="owner/repo1",
+                pr_number=1,
+                head_sha="abc123",
+                review_start_time="2026-12-16T00:00:00+00:00",
+                elapsed_seconds=3.0,
+                poll_interval_seconds=1,
+                threshold_seconds=2,
+                pause_reason="review_threshold_exceeded",
+                phase_name="review",
+                phase_index=0,
+                completed_turn=1,
+                checkpoint_id="checkpoint",
+                checkpoint_state="saved",
+                next_resume_cycle=2,
+            ),
+        )
+        daemon = PollingDaemon(
+            config=replace(config, run_once=False),
+            repo_lister=MockRepoLister([]),
+            pr_lister=MockPrLister([first, second]),
+            review_service=review_service,
+            runtime_state=runtime_state,
+        )
+        daemon._current_cycle = 1
+
+        daemon._process_repo(RepoInfo("owner/repo1"))
+
+        review_service.execute.assert_called_once()
+
+    def test_resumed_review_gets_new_timing_segment_and_completes(
+        self, config: PollingDaemonConfig
+    ) -> None:
+        runtime_state = FakeRuntimeState(self._checkpoint(next_resume_cycle=1))
+        review_service = SequenceReviewService(
+            [
+                ReviewPullRequestResponse(
+                    duration_seconds=1.0,
+                    reviewed=False,
+                    pause=ReviewPauseOutcome(
+                        repository="owner/repo1",
+                        pr_number=1,
+                        head_sha="abc123",
+                        review_start_time="2026-12-16T00:00:00+00:00",
+                        elapsed_seconds=3.0,
+                        poll_interval_seconds=1,
+                        threshold_seconds=2,
+                        pause_reason="review_threshold_exceeded",
+                        phase_name="review",
+                        phase_index=0,
+                        completed_turn=1,
+                        checkpoint_id="checkpoint",
+                        checkpoint_state="saved",
+                        next_resume_cycle=2,
+                    ),
+                ),
+                ReviewPullRequestResponse(reviewed=True, duration_seconds=1.0),
+            ]
+        )
+        notifier = FakeNotifier()
+        daemon = PollingDaemon(
+            config=replace(config, run_once=False),
+            repo_lister=MockRepoLister([RepoInfo("owner/repo1")]),
+            pr_lister=MockPrLister([self._open_pr()]),
+            review_service=review_service,
+            notifier=notifier,
+            runtime_state=runtime_state,
+        )
+
+        daemon._current_cycle = 1
+        daemon._run_cycle()
+        daemon._current_cycle = 2
+        daemon._run_cycle()
+
+        assert len(review_service.executed_requests) == 2
+        first_request = review_service.executed_requests[0]
+        second_request = review_service.executed_requests[1]
+        first_control = first_request.execution_control
+        second_control = second_request.execution_control
+        assert first_control is not None
+        assert second_control is not None
+        assert first_control.checkpoint is not None
+        assert second_control.checkpoint is not None
+        assert first_control.review_start_time == second_control.review_start_time
+        assert first_control.segment_start_time != second_control.segment_start_time
+        assert second_control.prior_active_elapsed_seconds == 2.0
+        assert runtime_state.checkpoint is None
+        assert len(notifier.successes) == 1
+
+    def test_next_cycle_delay_targets_next_boundary(self) -> None:
+        with patch(
+            "pr_auto_reviewer.presentation.polling_daemon.polling_daemon.time.monotonic",
+            return_value=12.5,
+        ):
+            assert PollingDaemon._next_cycle_delay(10.0, 1) == 0.5
+
+    def test_config_exposes_derived_review_time_policy(
+        self, config: PollingDaemonConfig
+    ) -> None:
+        assert config.review_time_policy.poll_interval_seconds == 1
+        assert config.review_time_policy.threshold_seconds == 2
+
     def test_continuous_mode_runs_next_cycle_after_first_sleep(
         self, mock_review_service: MagicMock
     ) -> None:
@@ -204,6 +765,108 @@ class TestPollingDaemon:
         assert repo_lister.list_calls == 2
         mock_logger.info.assert_any_call("PollingDaemon stopped after 2 cycle(s)")
 
+    def test_injected_clock_and_sleeper_drive_cycle_boundary(
+        self, mock_review_service: MagicMock
+    ) -> None:
+        runtime_state = FakeRuntimeState()
+        delays: list[float] = []
+
+        def stop_after_sleep(delay: float) -> None:
+            delays.append(delay)
+            raise KeyboardInterrupt
+
+        daemon = PollingDaemon(
+            config=PollingDaemonConfig(
+                poll_interval_seconds=1,
+                repos_filter=None,
+                run_once=False,
+            ),
+            repo_lister=MockRepoLister([RepoInfo("owner/repo1")]),
+            pr_lister=MockPrLister([]),
+            review_service=mock_review_service,
+            runtime_state=runtime_state,
+            clock=FixedClock(),
+            sleeper=stop_after_sleep,
+            monotonic=lambda: 0.0,
+        )
+
+        daemon.start()
+
+        assert delays == [1.0]
+        assert runtime_state.status is not None
+        assert runtime_state.status.updated_at == "2026-12-16T00:00:00+00:00"
+
+    def test_cycle_at_interval_remains_eligible_for_the_next_pull_request(
+        self,
+    ) -> None:
+        first = self._open_pr(pr_number=1)
+        second = self._open_pr(pr_number=2, head_sha="def456")
+        review_service = SequenceReviewService(
+            [
+                ReviewPullRequestResponse(reviewed=True, duration_seconds=0.0),
+                ReviewPullRequestResponse(reviewed=True, duration_seconds=0.0),
+            ]
+        )
+        ticks = iter((0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0))
+        delays: list[float] = []
+
+        def stop_after_sleep(delay: float) -> None:
+            delays.append(delay)
+            raise KeyboardInterrupt
+
+        daemon = PollingDaemon(
+            config=PollingDaemonConfig(
+                poll_interval_seconds=1,
+                repos_filter=None,
+                run_once=False,
+            ),
+            repo_lister=MockRepoLister([RepoInfo("owner/repo1")]),
+            pr_lister=MockPrLister([first, second]),
+            review_service=review_service,
+            clock=FixedClock(),
+            sleeper=stop_after_sleep,
+            monotonic=lambda: next(ticks),
+        )
+
+        daemon.start()
+
+        assert len(review_service.executed_requests) == 2
+        assert delays == [1.0]
+
+    def test_cycle_overrun_consumes_cycle_and_sleeps_until_next_boundary(self) -> None:
+        first = self._open_pr(pr_number=1)
+        second = self._open_pr(pr_number=2, head_sha="def456")
+        review_service = SequenceReviewService(
+            [ReviewPullRequestResponse(reviewed=True, duration_seconds=0.0)]
+        )
+        ticks = iter((0.0, 0.0, 1.1, 1.1, 1.1))
+        delays: list[float] = []
+
+        def stop_after_sleep(delay: float) -> None:
+            delays.append(delay)
+            raise KeyboardInterrupt
+
+        repo_lister = MockRepoLister([RepoInfo("owner/repo1")])
+        daemon = PollingDaemon(
+            config=PollingDaemonConfig(
+                poll_interval_seconds=1,
+                repos_filter=None,
+                run_once=False,
+            ),
+            repo_lister=repo_lister,
+            pr_lister=MockPrLister([first, second]),
+            review_service=review_service,
+            clock=FixedClock(),
+            sleeper=stop_after_sleep,
+            monotonic=lambda: next(ticks),
+        )
+
+        daemon.start()
+
+        assert len(review_service.executed_requests) == 1
+        assert repo_lister.list_calls == 1
+        assert delays == [pytest.approx(0.9)]
+
     def test_one_shot_mode_runs_exactly_one_cycle(
         self, mock_review_service: MagicMock
     ) -> None:
@@ -233,7 +896,6 @@ class TestPollingDaemon:
         assert repo_lister.list_calls == 1
         mock_sleep.assert_not_called()
         mock_logger.info.assert_any_call("PollingDaemon stopped after 1 cycle(s)")
-
 
     def test_does_not_notify_success_when_review_is_skipped(
         self, config: PollingDaemonConfig, mock_review_service: MagicMock
@@ -361,9 +1023,10 @@ class TestPollingDaemon:
 
         assert len(command_service.commands) == 2
 
-
     def test_quarantined_command_failure_is_skipped_on_next_cycle(
-        self, config: PollingDaemonConfig, mock_review_service: MagicMock,
+        self,
+        config: PollingDaemonConfig,
+        mock_review_service: MagicMock,
     ) -> None:
         pr_id = PullRequestId(repository="owner/repo1", number=7)
         recent_pr = OpenPullRequest(
@@ -392,16 +1055,22 @@ class TestPollingDaemon:
         )
 
         daemon._process_command_pr(
-            recent_pr, command_service, repository,
+            recent_pr,
+            command_service,
+            repository,
         )
         daemon._process_command_pr(
-            recent_pr, command_service, repository,
+            recent_pr,
+            command_service,
+            repository,
         )
 
         command_service.execute.assert_called_once()
 
     def test_quarantined_review_failure_is_skipped_on_next_cycle(
-        self, config: PollingDaemonConfig, mock_review_service: MagicMock,
+        self,
+        config: PollingDaemonConfig,
+        mock_review_service: MagicMock,
     ) -> None:
         pr = OpenPullRequest(
             pr_id=PullRequestId(repository="owner/repo1", number=8),
@@ -427,11 +1096,14 @@ class TestPollingDaemon:
         daemon._process_pr(pr)
 
         mock_review_service.execute.assert_called_once()
+
     def test_creation(self, daemon: PollingDaemon) -> None:
         """Creates PollingDaemon with all dependencies."""
         assert daemon is not None
 
-    def test_no_repos(self, config: PollingDaemonConfig, mock_review_service: MagicMock) -> None:
+    def test_no_repos(
+        self, config: PollingDaemonConfig, mock_review_service: MagicMock
+    ) -> None:
         """Logs warning when no repos found."""
         repo_lister = MockRepoLister([])
         pr_lister = MockPrLister([])
@@ -442,7 +1114,9 @@ class TestPollingDaemon:
             review_service=mock_review_service,
         )
 
-        with patch("pr_auto_reviewer.presentation.polling_daemon.polling_daemon.logger") as mock_logger:
+        with patch(
+            "pr_auto_reviewer.presentation.polling_daemon.polling_daemon.logger"
+        ) as mock_logger:
             daemon.start()
             mock_logger.warning.assert_called_once_with("No repositories found")
 
@@ -459,7 +1133,9 @@ class TestPollingDaemon:
             review_service=mock_review_service,
         )
 
-        with patch("pr_auto_reviewer.presentation.polling_daemon.polling_daemon.logger") as mock_logger:
+        with patch(
+            "pr_auto_reviewer.presentation.polling_daemon.polling_daemon.logger"
+        ) as mock_logger:
             daemon.start()
             mock_logger.debug.assert_not_called()
 
@@ -482,7 +1158,9 @@ class TestPollingDaemon:
             review_service=mock_review_service,
         )
 
-        with patch("pr_auto_reviewer.presentation.polling_daemon.polling_daemon.logger") as mock_logger:
+        with patch(
+            "pr_auto_reviewer.presentation.polling_daemon.polling_daemon.logger"
+        ) as mock_logger:
             daemon.start()
             mock_logger.debug.assert_called_with("Skipping draft PR #1")
 
@@ -507,17 +1185,15 @@ class TestPollingDaemon:
             review_service=mock_review_service,
         )
 
-        with patch("pr_auto_reviewer.presentation.polling_daemon.polling_daemon.logger") as mock_logger:
+        with patch(
+            "pr_auto_reviewer.presentation.polling_daemon.polling_daemon.logger"
+        ) as mock_logger:
             daemon.start()
-            mock_logger.info.assert_any_call(
-                "Reviewed PR #%d in %s", 1, "owner/repo1"
-            )
+            mock_logger.info.assert_any_call("Reviewed PR #%d in %s", 1, "owner/repo1")
 
         mock_review_service.execute.assert_called_once()
 
-    def test_force_pr_passes_force_flag(
-        self, mock_review_service: MagicMock
-    ) -> None:
+    def test_force_pr_passes_force_flag(self, mock_review_service: MagicMock) -> None:
         """force_pr config sets force=True on the command."""
         config = PollingDaemonConfig(
             poll_interval_seconds=1,
@@ -549,7 +1225,6 @@ class TestPollingDaemon:
         dispatched = mock_review_service.execute.call_args[0][0]
         assert dispatched.force is True
         assert dispatched.pull_request_number == 1
-
 
     def test_force_pr_mismatched_does_not_set_force(
         self, mock_review_service: MagicMock
@@ -585,8 +1260,7 @@ class TestPollingDaemon:
         dispatched = mock_review_service.execute.call_args[0][0]
         assert dispatched.force is False
         force_calls = [
-            c for c in mock_logger.info.call_args_list
-            if "Force-reviewing" in str(c)
+            c for c in mock_logger.info.call_args_list if "Force-reviewing" in str(c)
         ]
         assert len(force_calls) == 0
 
@@ -596,9 +1270,7 @@ class TestPollingDaemon:
         pushed_at = "2026-09-11T00:00:00Z"
         tracker = MagicMock()
         tracker.is_stale.return_value = False
-        repo_lister = MockRepoLister(
-            [RepoInfo("owner/repo1", pushed_at=pushed_at)]
-        )
+        repo_lister = MockRepoLister([RepoInfo("owner/repo1", pushed_at=pushed_at)])
         requested_pr = OpenPullRequest(
             pr_id=PullRequestId(repository="owner/repo1", number=1),
             head_sha=CommitSha("abc123"),
@@ -684,6 +1356,7 @@ class TestPollingDaemon:
         mock_review_service.execute.assert_called_once()
         dispatched = mock_review_service.execute.call_args.args[0]
         assert dispatched.review_request_event_id == 2
+
     def test_dismissed_platform_review_is_not_repeated_after_observation(
         self, config: PollingDaemonConfig, mock_review_service: MagicMock
     ) -> None:
@@ -756,7 +1429,6 @@ class TestPollingDaemon:
         dispatched = mock_review_service.execute.call_args.args[0]
         assert dispatched.latest_review_id == 7
         assert dispatched.latest_review_dismissed is True
-
 
     def test_changed_head_is_actionable_when_repository_is_unchanged(
         self, config: PollingDaemonConfig, mock_review_service: MagicMock
@@ -851,9 +1523,7 @@ class TestPollingDaemon:
         pushed_at = "2026-09-11T00:00:00Z"
         tracker = MagicMock()
         tracker.is_stale.return_value = False
-        repo_lister = MockRepoLister(
-            [RepoInfo("owner/repo1", pushed_at=pushed_at)]
-        )
+        repo_lister = MockRepoLister([RepoInfo("owner/repo1", pushed_at=pushed_at)])
         open_pr = OpenPullRequest(
             pr_id=PullRequestId(repository="owner/repo1", number=1),
             head_sha=CommitSha("abc123"),
@@ -894,12 +1564,13 @@ class TestPollingDaemon:
             review_service=mock_review_service,
         )
 
-        with patch("pr_auto_reviewer.presentation.polling_daemon.polling_daemon.logger") as mock_logger:
+        with patch(
+            "pr_auto_reviewer.presentation.polling_daemon.polling_daemon.logger"
+        ) as mock_logger:
             daemon.start()
             mock_logger.warning.assert_called_with("Empty diff, skipping PR #%d", 1)
             reviewed_calls = [
-                c for c in mock_logger.info.call_args_list
-                if "Reviewed PR #1" in str(c)
+                c for c in mock_logger.info.call_args_list if "Reviewed PR #1" in str(c)
             ]
             assert len(reviewed_calls) == 0
 
@@ -929,16 +1600,20 @@ class TestPollingDaemon:
             review_service=mock_review_service,
         )
 
-        with patch("pr_auto_reviewer.presentation.polling_daemon.polling_daemon.logger") as mock_logger:
+        with patch(
+            "pr_auto_reviewer.presentation.polling_daemon.polling_daemon.logger"
+        ) as mock_logger:
             daemon.start()
             fetch_warnings = [
-                c for c in mock_logger.warning.call_args_list
+                c
+                for c in mock_logger.warning.call_args_list
                 if "Could not fetch repository for PR #%d" in str(c)
                 and "Permission denied" in str(c)
             ]
             assert len(fetch_warnings) == 1
             unexpected_calls = [
-                c for c in mock_logger.exception.call_args_list
+                c
+                for c in mock_logger.exception.call_args_list
                 if "Unexpected error processing PR #1" in str(c)
             ]
             assert len(unexpected_calls) == 0
@@ -976,12 +1651,15 @@ class TestPollingDaemon:
             review_service=mock_review_service,
         )
 
-        with patch("pr_auto_reviewer.presentation.polling_daemon.polling_daemon.logger"):
+        with patch(
+            "pr_auto_reviewer.presentation.polling_daemon.polling_daemon.logger"
+        ):
             daemon.start()
 
         assert mock_review_service.execute.call_count == 2
         handled_numbers = [
-            c.args[0].pull_request_number for c in mock_review_service.execute.call_args_list
+            c.args[0].pull_request_number
+            for c in mock_review_service.execute.call_args_list
         ]
         assert handled_numbers == [1, 2]
 
@@ -1043,10 +1721,13 @@ class TestPollingDaemon:
             review_service=mock_review_service,
         )
 
-        with patch("pr_auto_reviewer.presentation.polling_daemon.polling_daemon.logger") as mock_logger:
+        with patch(
+            "pr_auto_reviewer.presentation.polling_daemon.polling_daemon.logger"
+        ) as mock_logger:
             daemon.start()
             inconclusive_warnings = [
-                c for c in mock_logger.warning.call_args_list
+                c
+                for c in mock_logger.warning.call_args_list
                 if "Review inconclusive for PR #1 in owner/repo1" in str(c)
             ]
             assert len(inconclusive_warnings) == 1
@@ -1057,7 +1738,8 @@ class TestPollingDaemon:
                 "force trigger)"
             ) in str(inconclusive_warnings[0])
             unexpected_calls = [
-                c for c in mock_logger.exception.call_args_list
+                c
+                for c in mock_logger.exception.call_args_list
                 if "Unexpected error processing PR #1" in str(c)
             ]
             assert len(unexpected_calls) == 0
@@ -1075,7 +1757,9 @@ class TestPollingDaemon:
         mock_logger.info.assert_any_call("PollingDaemon stopped after 1 cycle(s)")
 
     def test_ctrl_c_stops_daemon_during_blocking_review(
-        self, config, mock_review_service,
+        self,
+        config,
+        mock_review_service,
     ):
         mock_review_service.execute.side_effect = KeyboardInterrupt
 
@@ -1105,7 +1789,8 @@ class TestPollingDaemon:
         ) as mock_logger:
             daemon.start()
         stopped_calls = [
-            c for c in mock_logger.info.call_args_list
+            c
+            for c in mock_logger.info.call_args_list
             if "PollingDaemon stopped after 1 cycle(s)" in str(c)
         ]
         assert len(stopped_calls) == 1
@@ -1129,10 +1814,9 @@ class TestPollingDaemon:
         daemon.start()
 
         assert repo_lister.list_calls == 0
-        assert [
-            request.repository
-            for request in review_service.executed_requests
-        ] == ["owner/allowed"]
+        assert [request.repository for request in review_service.executed_requests] == [
+            "owner/allowed"
+        ]
 
     def test_reviews_only_allowed_repositories(self) -> None:
         config = PollingDaemonConfig(
@@ -1155,12 +1839,13 @@ class TestPollingDaemon:
         daemon.start()
 
         reviewed_repositories = [
-            request.repository
-            for request in review_service.executed_requests
+            request.repository for request in review_service.executed_requests
         ]
         assert reviewed_repositories == ["owner/allowed"]
 
-    def test_allow_list_skips_are_debug_logged(self, caplog: pytest.LogCaptureFixture) -> None:
+    def test_allow_list_skips_are_debug_logged(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
         config = PollingDaemonConfig(
             poll_interval_seconds=1,
             repos_filter=None,
@@ -1181,7 +1866,6 @@ class TestPollingDaemon:
         ):
             daemon._allowed_repos(repos)
 
-
         assert not any(
             "Skipping repository not in allow list" in record.message
             for record in caplog.records
@@ -1195,17 +1879,14 @@ class TestPollingDaemon:
             daemon._allowed_repos(repos)
 
         debug_records = [
-            record
-            for record in caplog.records
-            if record.levelno == logging.DEBUG
+            record for record in caplog.records if record.levelno == logging.DEBUG
         ]
         assert len(debug_records) == 1
-        assert debug_records[0].message == (
-            "Skipping 1 repositories not in allow list"
-        )
+        assert debug_records[0].message == ("Skipping 1 repositories not in allow list")
 
-
-    def test_cycle_does_not_log_allow_list(self, caplog: pytest.LogCaptureFixture) -> None:
+    def test_cycle_does_not_log_allow_list(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
         config = PollingDaemonConfig(
             poll_interval_seconds=1,
             repos_filter=None,
@@ -1223,8 +1904,7 @@ class TestPollingDaemon:
             daemon._run_cycle()
 
         assert not any(
-            "Repository allow list:" in record.message
-            for record in caplog.records
+            "Repository allow list:" in record.message for record in caplog.records
         )
 
     def test_empty_allow_list_reviews_every_repository(self) -> None:
@@ -1248,8 +1928,7 @@ class TestPollingDaemon:
         daemon.start()
 
         reviewed_repositories = sorted(
-            request.repository
-            for request in review_service.executed_requests
+            request.repository for request in review_service.executed_requests
         )
         assert reviewed_repositories == ["owner/allowed", "owner/other"]
 
@@ -1274,7 +1953,362 @@ class TestPollingDaemon:
         daemon.start()
 
         reviewed_repositories = [
-            request.repository
-            for request in review_service.executed_requests
+            request.repository for request in review_service.executed_requests
         ]
         assert reviewed_repositories == ["github:owner/app"]
+
+    def test_two_daemons_cannot_claim_one_persisted_checkpoint(
+        self,
+        config: PollingDaemonConfig,
+        tmp_path: Path,
+    ) -> None:
+        state_path = tmp_path / "daemon-status.json"
+        first_store = JsonDaemonRuntimeStateStore(state_path)
+        second_store = JsonDaemonRuntimeStateStore(state_path)
+        first_store.save_checkpoint(self._checkpoint(next_resume_cycle=1))
+
+        first_review = MagicMock()
+        first_review.execute.return_value = self._paused_response()
+        first_daemon = PollingDaemon(
+            config=replace(config, run_once=False),
+            repo_lister=MockRepoLister([]),
+            pr_lister=MockPrLister([]),
+            review_service=first_review,
+            runtime_state=first_store,
+        )
+        first_pid = os.getpid()
+        second_pid = os.getppid()
+        assert first_pid != second_pid
+        first_daemon._current_cycle = 1
+        with patch(
+            "pr_auto_reviewer.presentation.polling_daemon.polling_daemon.os.getpid",
+            return_value=first_pid,
+        ):
+            first_daemon._process_pr(self._open_pr())
+
+        claimed = second_store.read_checkpoint("owner/repo1", 1)
+        assert claimed is not None
+        assert claimed.claimed_by_pid == first_pid
+
+        second_review = MagicMock()
+        second_daemon = PollingDaemon(
+            config=replace(config, run_once=False),
+            repo_lister=MockRepoLister([]),
+            pr_lister=MockPrLister([]),
+            review_service=second_review,
+            runtime_state=second_store,
+        )
+        second_daemon._current_cycle = 1
+        with patch(
+            "pr_auto_reviewer.presentation.polling_daemon.polling_daemon.os.getpid",
+            return_value=second_pid,
+        ):
+            second_daemon._process_pr(self._open_pr())
+
+        second_review.execute.assert_not_called()
+        remaining = first_store.read_checkpoint("owner/repo1", 1)
+        assert remaining is not None
+        assert remaining.claimed_by_pid == first_pid
+
+    def test_fresh_daemon_resumes_persisted_checkpoint_before_unrelated_work(
+        self,
+        config: PollingDaemonConfig,
+        tmp_path: Path,
+    ) -> None:
+        state_path = tmp_path / "daemon-status.json"
+        persisted_store = JsonDaemonRuntimeStateStore(state_path)
+        restarted_store = JsonDaemonRuntimeStateStore(state_path)
+        persisted_store.save_checkpoint(self._checkpoint(next_resume_cycle=2))
+        resumed = self._open_pr()
+        unrelated = self._open_pr(
+            repository="owner/repo2",
+            pr_number=2,
+            head_sha="def456",
+        )
+        review_service = SequenceReviewService(
+            [
+                ReviewPullRequestResponse(reviewed=True, duration_seconds=0.0),
+                ReviewPullRequestResponse(reviewed=True, duration_seconds=0.0),
+            ]
+        )
+        daemon = PollingDaemon(
+            config=replace(config, run_once=False),
+            repo_lister=MockRepoLister(
+                [RepoInfo("owner/repo2"), RepoInfo("owner/repo1")]
+            ),
+            pr_lister=OrderedPrLister(
+                {
+                    "owner/repo1": [resumed],
+                    "owner/repo2": [unrelated],
+                }
+            ),
+            review_service=review_service,
+            runtime_state=restarted_store,
+        )
+        daemon._current_cycle = 2
+
+        assert restarted_store.read_checkpoint("owner/repo1", 1) is not None
+
+        daemon._run_cycle()
+
+        assert [request.repository for request in review_service.executed_requests] == [
+            "owner/repo1",
+            "owner/repo2",
+        ]
+        assert restarted_store.read_checkpoint("owner/repo1", 1) is None
+
+    def test_stale_checkpoint_is_discarded_before_new_head_review(
+        self,
+        config: PollingDaemonConfig,
+        tmp_path: Path,
+    ) -> None:
+        runtime_state = JsonDaemonRuntimeStateStore(tmp_path / "daemon-status.json")
+        runtime_state.save_checkpoint(
+            self._checkpoint(next_resume_cycle=1, head_sha="old123")
+        )
+        current = self._open_pr(head_sha="new456", review_requested=True)
+        review_service = MagicMock()
+        review_service.execute.return_value = ReviewPullRequestResponse(
+            reviewed=True,
+            duration_seconds=0.1,
+        )
+        daemon = PollingDaemon(
+            config=replace(config, run_once=False),
+            repo_lister=MockRepoLister([RepoInfo("owner/repo1")]),
+            pr_lister=OrderedPrLister({"owner/repo1": [current]}),
+            review_service=review_service,
+            runtime_state=runtime_state,
+        )
+
+        daemon._run_cycle()
+
+        review_service.execute.assert_called_once()
+        request = review_service.execute.call_args.args[0]
+        assert request.head_sha == "new456"
+        assert request.execution_control is not None
+        assert request.execution_control.checkpoint is None
+        assert runtime_state.read_checkpoint("owner/repo1", 1) is None
+
+    def test_due_checkpoints_are_ordered_and_filtered_by_allow_list(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        config = PollingDaemonConfig(
+            poll_interval_seconds=1,
+            repos_filter=None,
+            run_once=False,
+            repos_allow_list=("forgejo:owner/allowed",),
+            platforms=("forgejo",),
+        )
+        runtime_state = JsonDaemonRuntimeStateStore(tmp_path / "daemon-status.json")
+        runtime_state.save_checkpoint(
+            self._checkpoint(
+                1,
+                repository="forgejo:owner/allowed",
+                pr_number=1,
+                head_sha="sha-one",
+            )
+        )
+        runtime_state.save_checkpoint(
+            self._checkpoint(
+                1,
+                repository="forgejo:owner/allowed",
+                pr_number=2,
+                head_sha="sha-two",
+            )
+        )
+        runtime_state.save_checkpoint(
+            self._checkpoint(
+                4,
+                repository="forgejo:owner/allowed",
+                pr_number=3,
+                head_sha="sha-three",
+            )
+        )
+        runtime_state.save_checkpoint(
+            self._checkpoint(
+                1,
+                repository="forgejo:owner/blocked",
+                pr_number=4,
+                head_sha="sha-four",
+            )
+        )
+        open_prs = [
+            self._open_pr(
+                repository="forgejo:owner/allowed",
+                pr_number=1,
+                head_sha="sha-one",
+            ),
+            self._open_pr(
+                repository="forgejo:owner/allowed",
+                pr_number=2,
+                head_sha="sha-two",
+            ),
+            self._open_pr(
+                repository="forgejo:owner/allowed",
+                pr_number=3,
+                head_sha="sha-three",
+            ),
+        ]
+        review_service = SequenceReviewService(
+            [
+                ReviewPullRequestResponse(reviewed=True, duration_seconds=0.0),
+                ReviewPullRequestResponse(reviewed=True, duration_seconds=0.0),
+            ]
+        )
+        tracker = MagicMock()
+        tracker.is_stale.return_value = False
+        daemon = PollingDaemon(
+            config=config,
+            repo_lister=MockRepoLister([]),
+            pr_lister=OrderedPrLister({"forgejo:owner/allowed": open_prs}),
+            review_service=review_service,
+            runtime_state=runtime_state,
+            update_tracker=tracker,
+        )
+        daemon._current_cycle = 1
+
+        daemon._run_cycle()
+
+        assert [
+            (request.repository, request.pull_request_number)
+            for request in review_service.executed_requests
+        ] == [
+            ("forgejo:owner/allowed", 1),
+            ("forgejo:owner/allowed", 2),
+        ]
+        assert [
+            (checkpoint.repository, checkpoint.pr_number)
+            for checkpoint in runtime_state.list_checkpoints()
+        ] == [
+            ("forgejo:owner/allowed", 3),
+            ("forgejo:owner/blocked", 4),
+        ]
+
+    def test_checkpoint_lifecycle_logs_are_structured_and_sanitized(
+        self,
+        config: PollingDaemonConfig,
+        tmp_path: Path,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        runtime_state = JsonDaemonRuntimeStateStore(tmp_path / "daemon-status.json")
+        runtime_state.save_checkpoint(self._checkpoint(next_resume_cycle=1))
+        review_service = MagicMock()
+        review_service.execute.return_value = self._paused_response()
+        daemon = PollingDaemon(
+            config=replace(config, run_once=False),
+            repo_lister=MockRepoLister([]),
+            pr_lister=MockPrLister([]),
+            review_service=review_service,
+            runtime_state=runtime_state,
+        )
+        daemon._current_cycle = 1
+
+        caplog.set_level(
+            logging.INFO,
+            logger="pr_auto_reviewer.presentation.polling_daemon.polling_daemon",
+        )
+        daemon._process_pr(self._open_pr())
+
+        messages = [record.getMessage() for record in caplog.records]
+        for event in (
+            "checkpoint_claim",
+            "checkpoint_resume",
+            "review_start",
+            "review_pause",
+        ):
+            line = next(message for message in messages if message.startswith(event))
+            assert "repository=owner/repo1 pr=1 head_sha=abc123 cycle=" in line
+            for field in ("elapsed=", "threshold=", "phase=", "turn=", "reason="):
+                assert field in line
+            assert not any(
+                value in line.casefold()
+                for value in ("prompt", "credential", "token", "secret")
+            )
+
+    def test_rejection_stale_overrun_and_completion_logs_have_safe_context(
+        self,
+        config: PollingDaemonConfig,
+        tmp_path: Path,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        not_due = FakeRuntimeState(self._checkpoint(next_resume_cycle=2))
+        rejection_daemon = PollingDaemon(
+            config=replace(config, run_once=False),
+            repo_lister=MockRepoLister([]),
+            pr_lister=MockPrLister([]),
+            review_service=MagicMock(),
+            runtime_state=not_due,
+        )
+        rejection_daemon._current_cycle = 1
+        caplog.set_level(
+            logging.INFO,
+            logger="pr_auto_reviewer.presentation.polling_daemon.polling_daemon",
+        )
+
+        rejection_daemon._process_pr(self._open_pr())
+
+        rejection = next(
+            record.getMessage()
+            for record in caplog.records
+            if record.getMessage().startswith("checkpoint_rejection")
+        )
+        assert "reason=not_due" in rejection
+        assert "repository=owner/repo1 pr=1 head_sha=abc123 cycle=1" in rejection
+
+        caplog.clear()
+        runtime_state = JsonDaemonRuntimeStateStore(tmp_path / "stale.json")
+        runtime_state.save_checkpoint(
+            self._checkpoint(next_resume_cycle=1, head_sha="old123")
+        )
+        current = self._open_pr(head_sha="new456", review_requested=True)
+        review_service = MagicMock()
+        review_service.execute.return_value = ReviewPullRequestResponse(
+            reviewed=True,
+            duration_seconds=2.0,
+        )
+        daemon = PollingDaemon(
+            config=replace(config, run_once=False),
+            repo_lister=MockRepoLister([RepoInfo("owner/repo1")]),
+            pr_lister=OrderedPrLister({"owner/repo1": [current]}),
+            review_service=review_service,
+            runtime_state=runtime_state,
+        )
+        daemon._current_cycle = 1
+        daemon._run_cycle()
+
+        messages = [record.getMessage() for record in caplog.records]
+        for event in (
+            "review_cycle_overrun",
+            "review_complete",
+        ):
+            line = next(message for message in messages if message.startswith(event))
+            assert "repository=owner/repo1 pr=1 head_sha=new456 cycle=1" in line
+            for field in ("elapsed=", "threshold=", "phase=", "turn=", "reason="):
+                assert field in line
+            assert not any(
+                value in line.casefold()
+                for value in ("prompt", "credential", "token", "secret")
+            )
+
+    def test_one_shot_review_has_no_execution_control(
+        self,
+        config: PollingDaemonConfig,
+    ) -> None:
+        open_pr = self._open_pr(review_requested=True)
+        review_service = MagicMock()
+        review_service.execute.return_value = ReviewPullRequestResponse(
+            reviewed=True,
+            duration_seconds=0.0,
+        )
+        daemon = PollingDaemon(
+            config=config,
+            repo_lister=MockRepoLister([RepoInfo("owner/repo1")]),
+            pr_lister=MockPrLister([open_pr]),
+            review_service=review_service,
+        )
+
+        daemon.start()
+
+        request = review_service.execute.call_args.args[0]
+        assert request.execution_control is None
