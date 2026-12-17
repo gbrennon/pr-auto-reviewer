@@ -1233,7 +1233,7 @@ class TestReviewPullRequestService:
         cmd = _cmd()
         diff = _diff_fixture(cmd.pr_id, cmd.head_sha)
         events = []
-        timestamps = iter([10.0, 13.5])
+        timestamps = iter([10.0, 13.5, 13.5, 13.5])
 
         def now():
             events.append("stopwatch")
@@ -1277,7 +1277,14 @@ class TestReviewPullRequestService:
             reviewed=True,
             duration_seconds=3.5,
         )
-        assert events == ["eligibility", "stopwatch", "publish", "stopwatch"]
+        assert events == [
+            "eligibility",
+            "stopwatch",
+            "stopwatch",
+            "publish",
+            "stopwatch",
+            "stopwatch",
+        ]
 
     def test_duration_is_not_started_when_review_is_not_required(
         self,
