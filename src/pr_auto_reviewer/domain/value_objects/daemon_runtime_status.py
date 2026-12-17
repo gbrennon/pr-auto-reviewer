@@ -25,3 +25,12 @@ class DaemonRuntimeStatus:
     current_review: ActiveReviewProgress | None = None
     last_error: str | None = None
     last_error_at: str | None = None
+    review_elapsed_seconds: float | None = None
+    review_threshold_seconds: int | None = None
+    cycle_overrun: bool = False
+    pause_reason: str | None = None
+    checkpoint_phase_name: str | None = None
+    checkpoint_phase_index: int | None = None
+    checkpoint_turn: int | None = None
+    resumable_checkpoint_count: int = 0
+    next_resume_cycle: int | None = None
