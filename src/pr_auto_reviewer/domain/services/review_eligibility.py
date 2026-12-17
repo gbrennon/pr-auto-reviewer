@@ -19,7 +19,20 @@ class ReviewEligibility:
             return True
         if self._has_dismissed_review(command, pr):
             return True
+        if self._has_matching_checkpoint(command):
+            return True
         return pr.needs_review(command.head_sha)
+
+    @staticmethod
+    def _has_matching_checkpoint(command: ReviewPullRequestCommand) -> bool:
+        control = command.execution_control
+        checkpoint = control.checkpoint if control is not None else None
+        return (
+            checkpoint is not None
+            and checkpoint.repository == command.pr_id.repository
+            and checkpoint.pr_number == command.pr_id.number
+            and checkpoint.head_sha == str(command.head_sha)
+        )
 
     def _has_new_review_request(
         self, command: ReviewPullRequestCommand, pr: PullRequest
@@ -46,5 +59,6 @@ class ReviewEligibility:
         return (
             previous_id is None
             or latest_id > previous_id
-            or latest_id == previous_id and not pr.last_platform_review_dismissed
+            or latest_id == previous_id
+            and not pr.last_platform_review_dismissed
         )
