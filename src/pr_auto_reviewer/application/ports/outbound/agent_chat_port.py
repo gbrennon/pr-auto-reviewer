@@ -23,6 +23,7 @@ class AgentChatPort(Protocol):
         *,
         purpose: ConversationPurpose = ConversationPurpose.REVIEWER_PHASE,
         session_id: str = "",
+        structured_output: bool = False,
     ) -> str:
         """Send one isolated context to the LLM and return its response."""
         ...
