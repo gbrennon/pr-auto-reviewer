@@ -7,7 +7,15 @@ class _BudgetTrackingChatPort:
     def __init__(self) -> None:
         self.calls_started = 0
 
-    def send(self, messages, *, purpose, session_id) -> str:
+    def send(
+        self,
+        messages,
+        *,
+        purpose,
+        session_id,
+        structured_output=False,
+    ) -> str:
+        del messages, purpose, session_id, structured_output
         self.calls_started += 1
         return ""
 
