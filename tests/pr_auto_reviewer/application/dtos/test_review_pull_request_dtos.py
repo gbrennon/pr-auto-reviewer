@@ -1,12 +1,22 @@
 """Tests for the primitive pull-request review boundary DTOs."""
+
 from dataclasses import fields
+from pathlib import Path
 from typing import cast
+
+import pytest
 
 from pr_auto_reviewer.application.dtos.requests.review_pull_request_request import (
     ReviewPullRequestRequest,
 )
+from pr_auto_reviewer.application.dtos.requests.run_multi_phase_review_request import (
+    RunMultiPhaseReviewRequest,
+)
 from pr_auto_reviewer.application.dtos.responses.review_pull_request_response import (
     ReviewPullRequestResponse,
+)
+from pr_auto_reviewer.application.dtos.run_multi_phase_review_dto_mapper import (
+    RunMultiPhaseReviewDtoMapper,
 )
 from pr_auto_reviewer.application.ports.outbound.changeset_fetcher_port import (
     ChangesetFetcherPort,
@@ -28,9 +38,16 @@ from pr_auto_reviewer.application.services.review_pull_request_service import (
 from pr_auto_reviewer.domain.messages.commands.review_pull_request_command import (
     ReviewPullRequestCommand,
 )
+from pr_auto_reviewer.domain.messages.commands.run_multi_phase_review_command import (
+    RunMultiPhaseReviewCommand,
+)
+from pr_auto_reviewer.domain.value_objects.review_execution_control import (
+    ReviewExecutionControl,
+)
 from pr_auto_reviewer.domain.value_objects.review_execution_result import (
     ReviewExecutionResult,
 )
+from pr_auto_reviewer.domain.value_objects.review_plan import ReviewPlan
 from tests.fakes.fake_logger import FakeLogger
 
 
@@ -51,11 +68,55 @@ class TestReviewPullRequestRequest:
         )
 
         values = [getattr(request, field.name) for field in fields(request)]
-
         assert all(
             value is None or isinstance(value, (str, int, float, bool))
             for value in values
         )
+
+    def test_multi_phase_mapper_preserves_execution_control_identity(self) -> None:
+        control = ReviewExecutionControl(
+            repository="owner/repo",
+            pr_number=42,
+            head_sha="abc123",
+            review_start_time="2026-12-16T00:00:00+00:00",
+            poll_interval_seconds=10,
+            threshold_seconds=20,
+            current_cycle=4,
+        )
+        command = RunMultiPhaseReviewCommand(
+            plan=ReviewPlan(phases=(), methodology="inspect"),
+            repo_path=Path("/repo"),
+            changed_files=[],
+            model="test-model",
+            review_session="session-1",
+            execution_control=control,
+        )
+
+        request = RunMultiPhaseReviewDtoMapper().to_request(command)
+        restored = RunMultiPhaseReviewDtoMapper().to_command(request)
+
+        assert request.execution_control is control
+        assert restored.execution_control is control
+
+    def test_rejects_removed_auditor_role(self) -> None:
+        request = RunMultiPhaseReviewRequest(
+            phases=(
+                {
+                    "phase_id": "audit",
+                    "phase_name": "Audit",
+                    "system_prompt": "audit",
+                    "role": "auditor",
+                },
+            ),
+            methodology="method",
+            repo_path=".",
+            changed_files=(),
+            model="model",
+            review_session="session",
+        )
+
+        with pytest.raises(ValueError, match="Unknown review phase role: auditor"):
+            RunMultiPhaseReviewDtoMapper().to_command(request)
 
 
 class TestReviewPullRequestServiceBoundary:
@@ -110,6 +171,15 @@ class TestReviewPullRequestServiceBoundary:
                 logger=FakeLogger(),
             )
         )
+        control = ReviewExecutionControl(
+            repository="owner/repo",
+            pr_number=42,
+            head_sha="abc123",
+            review_start_time="2026-12-16T00:00:00+00:00",
+            poll_interval_seconds=10,
+            threshold_seconds=20,
+            current_cycle=4,
+        )
         request = ReviewPullRequestRequest(
             repository="owner/repo",
             pull_request_number=42,
@@ -122,6 +192,7 @@ class TestReviewPullRequestServiceBoundary:
             review_request_event_id=7,
             latest_review_id=8,
             latest_review_dismissed=True,
+            execution_control=control,
         )
 
         response = service.execute(request)
@@ -139,6 +210,7 @@ class TestReviewPullRequestServiceBoundary:
         assert command.review_request_event_id == 7
         assert command.latest_review_id == 8
         assert command.latest_review_dismissed is True
+        assert command.execution_control is control
         assert response == ReviewPullRequestResponse(
             reviewed=True,
             duration_seconds=2.5,
