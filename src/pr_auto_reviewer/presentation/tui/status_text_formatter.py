@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import math
 import time
 
@@ -49,7 +50,9 @@ class StatusTextFormatter:
         )
 
     def _format_stopped(
-        self, status: DaemonRuntimeStatus, snapshot: DaemonStatusSnapshot,
+        self,
+        status: DaemonRuntimeStatus,
+        snapshot: DaemonStatusSnapshot,
     ) -> str:
         repos = self._format_allowed_repos(status, snapshot)
         return (
@@ -70,10 +73,16 @@ class StatusTextFormatter:
         )
 
     def _format_state_body(self, status: DaemonRuntimeStatus) -> str:
+        if (
+            status.pause_reason is not None
+            and status.next_resume_cycle is not None
+            and status.current_review
+        ):
+            return self._format_active_review(status.current_review, status)
         if status.state == DaemonState.ERROR or status.last_error:
             return self._format_error_state(status)
         if status.state == DaemonState.REVIEWING and status.current_review:
-            return self._format_active_review(status.current_review)
+            return self._format_active_review(status.current_review, status)
         return self._format_idle_state(status)
 
     def _format_error_state(self, status: DaemonRuntimeStatus) -> str:
@@ -84,33 +93,163 @@ class StatusTextFormatter:
 
     @staticmethod
     def _format_poll_state(status: DaemonRuntimeStatus, label: str) -> str:
-        next_info = f" | Next cycle at: {status.next_cycle_at}" if status.next_cycle_at else ""
+        next_info = (
+            f" | Next cycle at: {status.next_cycle_at}" if status.next_cycle_at else ""
+        )
+        elapsed = (
+            f" | Elapsed: {status.review_elapsed_seconds:.1f}s"
+            if status.review_elapsed_seconds is not None
+            else ""
+        )
+        threshold = (
+            f" | Review threshold: {status.review_threshold_seconds}s"
+            if status.review_threshold_seconds is not None
+            else ""
+        )
+        checkpoints = f" | Resumable checkpoints: {status.resumable_checkpoint_count}"
+        resume_cycle = (
+            f" | Next resume cycle: {status.next_resume_cycle}"
+            if status.next_resume_cycle is not None
+            else ""
+        )
+        overrun = " | Cycle overrun: yes" if status.cycle_overrun else ""
+        pause = (
+            f" | Pause: {status.pause_reason}"
+            if status.pause_reason is not None
+            else ""
+        )
+        checkpoint = (
+            f" | Checkpoint: {status.checkpoint_phase_name or 'unknown'}"
+            f"/{status.checkpoint_phase_index} turn {status.checkpoint_turn}"
+            if status.checkpoint_phase_index is not None
+            else ""
+        )
         return (
             f"Status: {label}\n"
-            f"Poll interval: {status.poll_interval_seconds}s{next_info}"
+            f"Poll interval: {status.poll_interval_seconds}s"
+            f"{elapsed}{threshold}{overrun}{pause}{checkpoint}"
+            f"{checkpoints}{resume_cycle}{next_info}"
         )
 
-    def _format_active_review(self, review: ActiveReviewProgress) -> str:
+    def _format_active_review(
+        self,
+        review: ActiveReviewProgress,
+        status: DaemonRuntimeStatus,
+    ) -> str:
         phase_info = (
             f"Phase {review.phase_index}/{review.total_phases}"
             if review.total_phases
             else "In progress"
         )
         action = (
-            f"{review.last_tool_call}({review.last_tool_args})"
+            f"{review.last_tool_call}({self._safe_tool_args(review.last_tool_args)})"
             if review.last_tool_call
             else "initializing"
         )
+        timing = self._format_review_timing(status)
+        label = (
+            "PAUSED"
+            if (
+                status.pause_reason is not None and status.next_resume_cycle is not None
+            )
+            else "REVIEWING"
+        )
         return (
-            f"Status: REVIEWING ({phase_info})\n"
+            f"Status: {label} ({phase_info})\n"
             f"Active Review: {review.repository} #{review.pr_number} "
             f"— {review.pr_title} ({review.head_sha[:7]})\n"
             f"Phase: {review.phase_name} [{review.subagent_role or 'agent'}]\n"
             f"Progress: Turn {review.current_turn}/{review.max_turns} | Action: {action}"
+            f"{timing}"
         )
 
+    @classmethod
+    def _safe_tool_args(cls, value: str) -> str:
+        if not value:
+            return value
+        try:
+            parsed = json.loads(value)
+        except TypeError, ValueError:
+            lowered = value.casefold()
+            if any(part in lowered for part in cls._SENSITIVE_PARTS):
+                return "<redacted>"
+            return cls._truncate_tool_value(value)
+        sanitized = cls._sanitize_tool_value(parsed)
+        return json.dumps(sanitized, separators=(", ", ": "), default=str)
+
+    _SENSITIVE_PARTS = (
+        "access_key",
+        "api_key",
+        "authorization",
+        "credential",
+        "password",
+        "private_key",
+        "prompt",
+        "secret",
+        "token",
+    )
+    _MAX_TOOL_ARGS_LENGTH = 100
+
+    @classmethod
+    def _sanitize_tool_value(cls, value: object) -> object:
+        if isinstance(value, dict):
+            return {
+                key: cls._sanitize_tool_value(item)
+                for key, item in value.items()
+                if not isinstance(key, str)
+                or not any(part in key.casefold() for part in cls._SENSITIVE_PARTS)
+            }
+        if isinstance(value, list):
+            return [cls._sanitize_tool_value(item) for item in value]
+        if isinstance(value, tuple):
+            return tuple(cls._sanitize_tool_value(item) for item in value)
+        if isinstance(value, str):
+            return cls._truncate_tool_value(value)
+        return value
+
+    @classmethod
+    def _truncate_tool_value(cls, value: str) -> str:
+        if len(value) <= cls._MAX_TOOL_ARGS_LENGTH:
+            return value
+        return value[: cls._MAX_TOOL_ARGS_LENGTH - 3] + "..."
+
+    @staticmethod
+    def _format_review_timing(status: DaemonRuntimeStatus) -> str:
+        fields = [
+            f" | Poll interval: {status.poll_interval_seconds}s",
+            (
+                f" | Elapsed: {status.review_elapsed_seconds:.1f}s"
+                if status.review_elapsed_seconds is not None
+                else ""
+            ),
+            (
+                f" | Threshold: {status.review_threshold_seconds}s"
+                if status.review_threshold_seconds is not None
+                else ""
+            ),
+            " | Cycle overrun: yes" if status.cycle_overrun else "",
+            (
+                f" | Pause: {status.pause_reason}"
+                if status.pause_reason is not None
+                else ""
+            ),
+            (
+                f" | Checkpoint: {status.checkpoint_phase_name or 'unknown'}"
+                f"/{status.checkpoint_phase_index} turn {status.checkpoint_turn}"
+                if status.checkpoint_phase_index is not None
+                else ""
+            ),
+            (
+                f" | Next resume cycle: {status.next_resume_cycle}"
+                if status.next_resume_cycle is not None
+                else ""
+            ),
+        ]
+        return "".join(fields)
+
     def _format_capabilities(
-        self, capabilities: tuple[ApiAccessCapability, ...],
+        self,
+        capabilities: tuple[ApiAccessCapability, ...],
     ) -> str:
         if not capabilities:
             return "API Access Capabilities: (none recorded)"
@@ -130,9 +269,7 @@ class StatusTextFormatter:
     def _group_capabilities(
         capabilities: tuple[ApiAccessCapability, ...],
     ) -> dict[str, dict[tuple[str, str], list[ApiAccessCapability]]]:
-        grouped: dict[
-            str, dict[tuple[str, str], list[ApiAccessCapability]]
-        ] = {}
+        grouped: dict[str, dict[tuple[str, str], list[ApiAccessCapability]]] = {}
         for capability in capabilities:
             grouped.setdefault(capability.platform, {}).setdefault(
                 (capability.role, capability.source_name), []
@@ -172,7 +309,8 @@ class StatusTextFormatter:
 
     @staticmethod
     def _capability_state(
-        capabilities: list[ApiAccessCapability], now: float,
+        capabilities: list[ApiAccessCapability],
+        now: float,
     ) -> str:
         suspended = next(
             (
@@ -199,7 +337,9 @@ class StatusTextFormatter:
         return f"{minutes}m"
 
     def _format_allowed_repos(
-        self, status: DaemonRuntimeStatus | None, snapshot: DaemonStatusSnapshot,
+        self,
+        status: DaemonRuntimeStatus | None,
+        snapshot: DaemonStatusSnapshot,
     ) -> str:
         repos = self._select_allowed_repositories(status, snapshot)
         if not repos:
@@ -228,7 +368,8 @@ class StatusTextFormatter:
 
     @staticmethod
     def _select_allowed_repositories(
-        status: DaemonRuntimeStatus | None, snapshot: DaemonStatusSnapshot,
+        status: DaemonRuntimeStatus | None,
+        snapshot: DaemonStatusSnapshot,
     ) -> tuple[str, ...]:
         return (
             status.allowed_repositories
@@ -237,7 +378,8 @@ class StatusTextFormatter:
         )
 
     def _group_repositories(
-        self, repos: tuple[str, ...],
+        self,
+        repos: tuple[str, ...],
     ) -> tuple[dict[str, dict[str, dict[str, str]]], dict[tuple[str, str], str]]:
         grouped: dict[str, dict[str, dict[str, str]]] = {}
         display_organizations: dict[tuple[str, str], str] = {}
@@ -249,9 +391,7 @@ class StatusTextFormatter:
             organizations = grouped.setdefault(platform, {})
             repositories = organizations.setdefault(organization_key, {})
             repositories.setdefault(name.casefold(), name)
-            display_organizations.setdefault(
-                (platform, organization_key), organization
-            )
+            display_organizations.setdefault((platform, organization_key), organization)
         return grouped, display_organizations
 
     def _format_repository_platform(
@@ -280,9 +420,7 @@ class StatusTextFormatter:
         names: dict[str, str],
         display_organizations: dict[tuple[str, str], str],
     ) -> list[str]:
-        lines = [
-            f"    - {display_organizations[(platform, organization)]}:"
-        ]
+        lines = [f"    - {display_organizations[(platform, organization)]}:"]
         lines.extend(f"      - {names[name]}" for name in sorted(names))
         return lines
 
