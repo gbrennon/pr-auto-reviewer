@@ -7,7 +7,7 @@ import logging
 import time
 from collections.abc import Callable
 from dataclasses import replace
-from typing import Any
+from typing import Any, ClassVar
 
 import requests
 
@@ -24,6 +24,67 @@ logger = logging.getLogger(__name__)
 
 class OpenAiCompatibleChatClient(BaseChatClient):
     """Stream chat completions from an OpenAI-compatible HTTP API."""
+
+    _FINAL_REVIEW_SCHEMA: ClassVar[dict[str, Any]] = {
+        "type": "object",
+        "properties": {
+            "verdict": {
+                "type": "string",
+                "enum": ["APPROVED", "CHANGES_REQUESTED"],
+            },
+            "reason": {"type": "string"},
+            "summary": {"type": "string"},
+            "items": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "file": {"type": "string"},
+                        "line": {"type": "string"},
+                        "severity": {
+                            "type": "string",
+                            "enum": ["critical", "major", "minor", "info"],
+                        },
+                        "category": {"type": "string"},
+                        "description": {"type": "string"},
+                        "current_code": {"type": "string"},
+                        "suggested_fix": {"type": "string"},
+                    },
+                    "required": [
+                        "file",
+                        "severity",
+                        "category",
+                        "description",
+                        "current_code",
+                        "suggested_fix",
+                    ],
+                },
+            },
+            "suggestions": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "file": {"type": "string"},
+                        "description": {"type": "string"},
+                    },
+                    "required": ["file", "description"],
+                },
+            },
+            "praise": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "file": {"type": "string"},
+                        "description": {"type": "string"},
+                    },
+                    "required": ["file", "description"],
+                },
+            },
+        },
+        "required": ["verdict", "reason", "summary", "items", "suggestions", "praise"],
+    }
 
     def __init__(
         self,
@@ -51,7 +112,10 @@ class OpenAiCompatibleChatClient(BaseChatClient):
         return f"{self._host}/chat/completions"
 
     def _format_payload(
-        self, messages: list[ConversationMessage]
+        self,
+        messages: list[ConversationMessage],
+        *,
+        structured_output: bool = False,
     ) -> dict[str, Any]:
         """Format conversation messages as an OpenAI chat completion request."""
         payload: dict[str, Any] = {
@@ -63,6 +127,13 @@ class OpenAiCompatibleChatClient(BaseChatClient):
         }
         if self._model:
             payload["model"] = self._model
+        logger.debug("Structured JSON response mode: %s", structured_output)
+        if structured_output:
+            payload["max_tokens"] = self._max_output_tokens
+            payload["response_format"] = {
+                "type": "json_object",
+                "schema": self._FINAL_REVIEW_SCHEMA,
+            }
         return payload
 
     def _decode_line(self, line: str | bytes) -> str:
@@ -151,12 +222,14 @@ class OpenAiCompatibleChatClient(BaseChatClient):
             )
 
     def _accumulate_stream(
-        self, response: requests.Response, attempt: int
+        self,
+        response: requests.Response,
+        attempt: int,
+        started_at: float,
     ) -> str:
         """Accumulate content from an SSE response, falling back to reasoning."""
         content_parts: list[str] = []
         reasoning_parts: list[str] = []
-        started_at = time.monotonic()
         for line in response.iter_lines(decode_unicode=True):
             if self._stream_timed_out(started_at):
                 raise requests.Timeout(
@@ -168,7 +241,11 @@ class OpenAiCompatibleChatClient(BaseChatClient):
         return "".join(content_parts) or "".join(reasoning_parts)
 
     def _send_attempt(
-        self, url: str, payload: dict[str, Any], attempt: int
+        self,
+        url: str,
+        payload: dict[str, Any],
+        attempt: int,
+        started_at: float,
     ) -> str:
         """Send one streaming request and return its accumulated text."""
         post_fn = self._http_post or requests.post
@@ -189,4 +266,4 @@ class OpenAiCompatibleChatClient(BaseChatClient):
             raise
         if hasattr(response, "encoding"):
             response.encoding = "utf-8"
-        return self._accumulate_stream(response, attempt)
+        return self._accumulate_stream(response, attempt, started_at)
