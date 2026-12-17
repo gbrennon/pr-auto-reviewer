@@ -8,6 +8,8 @@ from typing import Any
 
 from ...value_objects.conversation_message import ConversationMessage
 from ...value_objects.conversation_purpose import ConversationPurpose
+from ...value_objects.phase_sequence_checkpoint import PhaseSequenceCheckpoint
+from ...value_objects.review_execution_control import ReviewExecutionControl
 
 
 @dataclass(frozen=True)
@@ -36,3 +38,5 @@ class RunAgentConversationCommand:
     """Files that must be read before this phase may accept a verdict."""
     continuation_messages: tuple[ConversationMessage, ...] = ()
     """Prior messages to continue after manager/advisor intervention."""
+    execution_control: ReviewExecutionControl | None = None
+    sequence_checkpoint: PhaseSequenceCheckpoint | None = None
