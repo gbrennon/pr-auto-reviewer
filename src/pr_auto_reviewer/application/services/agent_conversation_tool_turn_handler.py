@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 
 from pr_auto_reviewer.application.dtos.agent_conversation_conversation_context import (
     ConversationContext,
@@ -19,6 +20,7 @@ from pr_auto_reviewer.application.services.agent_conversation_coverage_tracker i
 from pr_auto_reviewer.application.services.agent_conversation_dependencies import (
     AgentConversationDependencies,
 )
+from pr_auto_reviewer.application.services.review_telemetry import ReviewTelemetry
 from pr_auto_reviewer.domain.exceptions.review_budget_exhausted_error import (
     ReviewBudgetExhaustedError,
 )
@@ -49,6 +51,7 @@ class ToolTurnHandler:
         self._prompt_renderer: ConversationPromptRendererPort = (
             dependencies.prompt_renderer
         )
+        self._telemetry = ReviewTelemetry(dependencies.logger)
 
         self._coverage_tracker = coverage_tracker
 
@@ -146,37 +149,65 @@ class ToolTurnHandler:
                 state.read_file_replays.get(call_key, 0) + 1
             )
         state.seen_tool_calls.add(call_key)
-        result = context.command.tool_execution.execute_tool(tool_call)
-        state.turn_state = state.turn_state.transition(
-            ConversationTurnState.TOOL_EXECUTED
-        )
-        if tool_call.tool_name == "read_file":
-            state.read_file_results[call_key] = result
-            state.coverage = self._coverage_tracker.record_read(
-                state.coverage,
-                result,
-                context.repo_path,
-                context.coverage.readable_changed_files,
+        started_at = time.perf_counter()
+        result = None
+        serialized = ""
+        try:
+            result = context.command.tool_execution.execute_tool(tool_call)
+            state.turn_state = state.turn_state.transition(
+                ConversationTurnState.TOOL_EXECUTED
             )
-        elif tool_call.tool_name == "run_snippet":
-            state.run_snippet_count += 1
-        state.guardrails = state.guardrails.record_tool_call()
-        serialized = json.dumps({
-            "status": result.status,
-            "data": result.data,
-            "error": result.error,
-        })
-        state.messages.append(
-            ConversationMessage(
-                role="user",
-                content=serialized,
-                tool_result=result,
+            if tool_call.tool_name == "read_file":
+                state.read_file_results[call_key] = result
+                state.coverage = self._coverage_tracker.record_read(
+                    state.coverage,
+                    result,
+                    context.repo_path,
+                    context.coverage.readable_changed_files,
+                )
+            elif tool_call.tool_name == "run_snippet":
+                state.run_snippet_count += 1
+            state.guardrails = state.guardrails.record_tool_call()
+            serialized = json.dumps({
+                "status": result.status,
+                "data": result.data,
+                "error": result.error,
+            })
+            state.messages.append(
+                ConversationMessage(
+                    role="user",
+                    content=serialized,
+                    tool_result=result,
+                )
             )
-        )
-        state.turn_state = state.turn_state.transition(
-            ConversationTurnState.RESULT_DELIVERED
-        )
-        self._nudge(state)
+            state.turn_state = state.turn_state.transition(
+                ConversationTurnState.RESULT_DELIVERED
+            )
+            self._nudge(state)
+        except Exception as exc:
+            self._telemetry.record_tool_turn(
+                review_session=context.command.review_session,
+                phase_name=context.command.phase_name,
+                phase_index=context.command.phase_index,
+                turn=state.guardrails.turn,
+                tool_name=tool_call.tool_name,
+                serialized_tool_result_size=len(serialized),
+                result=result,
+                duration_seconds=time.perf_counter() - started_at,
+                outcome=type(exc).__name__,
+            )
+            raise
+        else:
+            self._telemetry.record_tool_turn(
+                review_session=context.command.review_session,
+                phase_name=context.command.phase_name,
+                phase_index=context.command.phase_index,
+                turn=state.guardrails.turn,
+                tool_name=tool_call.tool_name,
+                serialized_tool_result_size=len(serialized),
+                result=result,
+                duration_seconds=time.perf_counter() - started_at,
+            )
         return True
 
     def _nudge(self, state: ConversationLoopState) -> None:
