@@ -12,6 +12,7 @@ import requests
 from pr_auto_reviewer.application.ports.outbound.agent_chat_port import (
     AgentChatPort,
 )
+from pr_auto_reviewer.application.services.review_telemetry import ReviewTelemetry
 from pr_auto_reviewer.domain.exceptions.llm_unavailable_error import (
     LlmUnavailableError,
 )
@@ -45,7 +46,9 @@ class BaseChatClient(AgentChatPort, ABC):
         self._max_retries = settings.max_retries
         self._max_llm_calls = settings.max_llm_calls
         self._max_context_tokens = settings.max_context_tokens
+        self._max_output_tokens = settings.max_output_tokens
         self._calls_started: dict[tuple[str, ConversationPurpose], int] = {}
+        self._telemetry = ReviewTelemetry(logger)
 
     @property
     def model(self) -> str:
@@ -178,6 +181,7 @@ class BaseChatClient(AgentChatPort, ABC):
         *,
         purpose: ConversationPurpose = ConversationPurpose.REVIEWER_PHASE,
         session_id: str = "",
+        structured_output: bool = False,
     ) -> str:
         """Send one isolated context with retry loop and budget tracking."""
         bounded_messages = self._bound_context(messages)
@@ -189,7 +193,10 @@ class BaseChatClient(AgentChatPort, ABC):
             len(bounded_messages),
         )
         url = self._endpoint_url()
-        payload = self._format_payload(bounded_messages)
+        payload = self._format_payload(
+            bounded_messages,
+            structured_output=structured_output,
+        )
         for attempt in range(self._max_retries):
             request = ChatAttempt(
                 url=url,
@@ -198,6 +205,12 @@ class BaseChatClient(AgentChatPort, ABC):
                 call_index=call_index,
                 started_at=started_at,
                 messages_count=len(bounded_messages),
+                session_id=session_id,
+                purpose=str(purpose),
+                estimated_history_tokens=self._estimate_tokens(bounded_messages),
+                attempt_started_at=(
+                    started_at if attempt == 0 else time.monotonic()
+                ),
             )
             try:
                 return self._execute_attempt_with_logging(request)
@@ -226,6 +239,15 @@ class BaseChatClient(AgentChatPort, ABC):
         self._calls_started[scope] = call_index
         return call_index
 
+    def _review_session(self, session_id: str) -> str:
+        """Extract the review session from the scoped chat session."""
+        return session_id.split(":phase:", 1)[0]
+
+    def _phase_name(self, session_id: str) -> str:
+        """Extract the phase name from the scoped chat session."""
+        parts = session_id.split(":phase:", 1)
+        return parts[1] if len(parts) == 2 else ""
+
     def _describe_call(self, call_index: int) -> str:
         """Render the budget-aware label used in call log lines."""
         if self._max_llm_calls is None:
@@ -243,14 +265,21 @@ class BaseChatClient(AgentChatPort, ABC):
 
     @abstractmethod
     def _format_payload(
-        self, messages: list[ConversationMessage]
+        self,
+        messages: list[ConversationMessage],
+        *,
+        structured_output: bool = False,
     ) -> dict[str, Any]:
         """Format domain conversation messages into backend-specific JSON payload."""
         ...
 
     @abstractmethod
     def _send_attempt(
-        self, url: str, payload: dict[str, Any], attempt: int
+        self,
+        url: str,
+        payload: dict[str, Any],
+        attempt: int,
+        started_at: float,
     ) -> str:
         """Send a single HTTP request attempt and return the accumulated string."""
         ...
@@ -258,9 +287,12 @@ class BaseChatClient(AgentChatPort, ABC):
     def _execute_attempt_with_logging(self, request: ChatAttempt) -> str:
         """Execute one attempt and log success."""
         result = self._send_attempt(
-            request.url, request.payload, request.attempt
+            request.url,
+            request.payload,
+            request.attempt,
+            request.started_at,
         )
-        elapsed = time.monotonic() - request.started_at
+        elapsed = self._attempt_elapsed(request)
         logger.info(
             "LLM chat call %s finished in %.1fs "
             "(%d chars, %d messages in history)",
@@ -269,17 +301,44 @@ class BaseChatClient(AgentChatPort, ABC):
             len(result),
             request.messages_count,
         )
+        self._telemetry.record_transport_attempt(
+            review_session=self._review_session(request.session_id),
+            phase_name=self._phase_name(request.session_id),
+            call_index=request.call_index,
+            attempt=request.attempt + 1,
+            history_messages=request.messages_count,
+            estimated_history_tokens=request.estimated_history_tokens,
+            duration_seconds=elapsed,
+            outcome="completed",
+        )
         return result
+
+    def _attempt_elapsed(self, request: ChatAttempt) -> float:
+        """Return elapsed time for this HTTP attempt, excluding prior retries."""
+        started_at = request.attempt_started_at
+        return time.monotonic() - (
+            started_at if started_at is not None else request.started_at
+        )
 
     def _handle_attempt_failure(
         self, exc: requests.RequestException, request: ChatAttempt
     ) -> None:
         """Log attempt failure and sleep or raise if attempts are exhausted."""
-        elapsed = time.monotonic() - request.started_at
+        elapsed = self._attempt_elapsed(request)
         logger.info(
             "LLM chat call %s failed after %.1fs",
             self._describe_call(request.call_index),
             elapsed,
+        )
+        self._telemetry.record_transport_attempt(
+            review_session=self._review_session(request.session_id),
+            phase_name=self._phase_name(request.session_id),
+            call_index=request.call_index,
+            attempt=request.attempt + 1,
+            history_messages=request.messages_count,
+            estimated_history_tokens=request.estimated_history_tokens,
+            duration_seconds=elapsed,
+            outcome=type(exc).__name__,
         )
         if request.attempt == self._max_retries - 1:
             raise LlmUnavailableError(
