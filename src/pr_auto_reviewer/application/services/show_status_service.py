@@ -41,7 +41,8 @@ class ShowStatusService(ShowStatusPort):
 
         @classmethod
         def from_kwargs(
-            cls, options: dict[str, object],
+            cls,
+            options: dict[str, object],
         ) -> Self:
             """Build options while retaining unexpected-keyword failures."""
             unknown = set(options).difference(
@@ -85,12 +86,13 @@ class ShowStatusService(ShowStatusPort):
             replace(
                 stored_status,
                 poll_interval_seconds=self._poll_interval_seconds,
+                review_threshold_seconds=2 * self._poll_interval_seconds,
             )
             if stored_status is not None and self._poll_interval_seconds is not None
             else stored_status
         )
-        daemon_alive = (
-            status is not None and self._process_liveness.is_alive(status.pid)
+        daemon_alive = status is not None and self._process_liveness.is_alive(
+            status.pid
         )
         capabilities = (
             self._capability_query.statuses()
