@@ -11,6 +11,7 @@ from pr_auto_reviewer.application.ports.outbound.agent_chat_port import (
 from pr_auto_reviewer.application.ports.outbound.changeset_fetcher_port import (
     ChangesetFetcherPort,
 )
+from pr_auto_reviewer.application.ports.outbound.clock_port import ClockPort
 from pr_auto_reviewer.application.ports.outbound.command_bus_port import (
     CommandBusPort,
 )
@@ -79,6 +80,7 @@ from pr_auto_reviewer.infrastructure.local_repository.local_git_repository impor
 from pr_auto_reviewer.infrastructure.persistence.null_pull_request_repository import (
     NullPullRequestRepository,
 )
+from pr_auto_reviewer.infrastructure.utc_clock import UtcClock
 from pr_auto_reviewer.presentation.ports import PrListerPort, RepoListerPort
 
 logger = logging.getLogger(__name__)
@@ -88,8 +90,14 @@ class Container:
     """Dependency-injection container.  Creates and wires all infrastructure
     adapters based on Config."""
 
-    def __init__(self, config: Config | None = None) -> None:
+    def __init__(
+        self,
+        config: Config | None = None,
+        *,
+        clock: ClockPort | None = None,
+    ) -> None:
         self._config = config or load_config()
+        self._clock = clock if clock is not None else UtcClock()
         self._pr_repository: PullRequestRepositoryPort = NullPullRequestRepository()
         self._wire()
 
@@ -156,6 +164,7 @@ class Container:
     @property
     def command_bus(self) -> CommandBusPort:
         return self._command_bus
+
     @property
     def event_bus(self) -> EventBusPort:
         return self._event_bus
@@ -204,7 +213,6 @@ class Container:
     def local_repository(self) -> LocalGitRepository:
         return self._local_repository
 
-    
     def _wire(self) -> None:
         is_terminal = self._config.output_mode == "terminal"
         self._remote_host_backoff = RemoteHostBackoff(
@@ -242,7 +250,9 @@ class Container:
         self._pr_lister = adapters.pr_lister
 
         core = wire_core_services(
-            self._config, self._repository_context
+            self._config,
+            self._repository_context,
+            clock=self._clock,
         )
         self._pr_repository = core.pr_repository
         self._llm_review = core.llm_review
