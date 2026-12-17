@@ -37,7 +37,9 @@ class RunMultiPhaseReviewDtoMapper(RunMultiPhaseReviewDtoMapperPort):
     def __init__(self, item_mapper: ReviewFindingMapper | None = None) -> None:
         self._item_mapper = item_mapper or ReviewFindingMapper()
 
-    def to_request(self, command: RunMultiPhaseReviewCommand) -> RunMultiPhaseReviewRequest:
+    def to_request(
+        self, command: RunMultiPhaseReviewCommand
+    ) -> RunMultiPhaseReviewRequest:
         """Flatten a domain command for an inbound DTO port."""
         return RunMultiPhaseReviewRequest(
             phases=tuple(self._phase_json(phase) for phase in command.plan.phases),
@@ -54,12 +56,14 @@ class RunMultiPhaseReviewDtoMapper(RunMultiPhaseReviewDtoMapperPort):
                 self._item_mapper.to_json(item) for item in command.prior_items
             ),
             prior_suggestions=tuple(
-                self._item_mapper.to_json(item)
-                for item in command.prior_suggestions
+                self._item_mapper.to_json(item) for item in command.prior_suggestions
             ),
+            execution_control=command.execution_control,
         )
 
-    def to_command(self, request: RunMultiPhaseReviewRequest) -> RunMultiPhaseReviewCommand:
+    def to_command(
+        self, request: RunMultiPhaseReviewRequest
+    ) -> RunMultiPhaseReviewCommand:
         """Rebuild a domain command at the application boundary."""
         plan = ReviewPlan(
             phases=tuple(self._phase(data) for data in request.phases),
@@ -79,9 +83,9 @@ class RunMultiPhaseReviewDtoMapper(RunMultiPhaseReviewDtoMapperPort):
                 self._item_mapper.from_json(item) for item in request.prior_items
             ],
             prior_suggestions=[
-                self._item_mapper.from_json(item)
-                for item in request.prior_suggestions
+                self._item_mapper.from_json(item) for item in request.prior_suggestions
             ],
+            execution_control=request.execution_control,
         )
 
     def to_response(self, review: CodeReview) -> RunMultiPhaseReviewResponse:
@@ -90,9 +94,7 @@ class RunMultiPhaseReviewDtoMapper(RunMultiPhaseReviewDtoMapperPort):
             verdict=review.verdict.value,
             reason=review.reason,
             summary=review.summary,
-            items=tuple(
-                self._item_mapper.to_json(item) for item in review.items
-            ),
+            items=tuple(self._item_mapper.to_json(item) for item in review.items),
             suggestions=tuple(
                 self._item_mapper.to_json(item) for item in review.suggestions
             ),
@@ -106,15 +108,11 @@ class RunMultiPhaseReviewDtoMapper(RunMultiPhaseReviewDtoMapperPort):
             verdict=ReviewVerdict(response.verdict),
             reason=response.reason,
             summary=response.summary,
-            items=[
-                self._item_mapper.from_json(item) for item in response.items
-            ],
+            items=[self._item_mapper.from_json(item) for item in response.items],
             suggestions=[
                 self._item_mapper.from_json(item) for item in response.suggestions
             ],
-            praise=[
-                self._item_mapper.from_json(item) for item in response.praise
-            ],
+            praise=[self._item_mapper.from_json(item) for item in response.praise],
             model_used=response.model_used,
         )
 
