@@ -15,6 +15,7 @@ from pr_auto_reviewer.application.ports.inbound.audit_remediation_port import (
 from pr_auto_reviewer.application.ports.outbound.agent_chat_port import (
     AgentChatPort,
 )
+from pr_auto_reviewer.application.ports.outbound.clock_port import ClockPort
 from pr_auto_reviewer.application.ports.outbound.command_bus_port import (
     CommandBusPort,
 )
@@ -225,6 +226,7 @@ from pr_auto_reviewer.infrastructure.review_publishers.reason_factory import (
     ReasonFactory,
 )
 from pr_auto_reviewer.infrastructure.transcript_routing import PEER_PHASE_ROUTES
+from pr_auto_reviewer.infrastructure.utc_clock import UtcClock
 
 logger = logging.getLogger(__name__)
 
@@ -319,6 +321,7 @@ def wire_core_services(
     repository_context: RepositoryContextPort,
     *,
     _config_dir: Path | None = None,
+    clock: ClockPort | None = None,
 ) -> CoreServices:
     """Build and wire all core (non-platform) services."""
 
@@ -377,6 +380,7 @@ def wire_core_services(
         max_advisor_blocks=config.advisor_max_blocks,
         prompt_renderer=renderer,
         tool_execution_factory=conversation_tool_factory,
+        clock=clock if clock is not None else UtcClock(),
     )
     conversation_runner = AgentConversationCommandRunner(conversation_dependencies)
     conversation_service = AgentConversationService(
@@ -391,10 +395,8 @@ def wire_core_services(
     verifier_dependencies = FindingVerifierDependencies(
         chat_port=chat_client,
         verify_prompt=verify_prompt,
-        tool_factory=lambda repo_path, changed_files, base_sha: (
-            ExplorationToolService(
-                repo_path, changed_files=changed_files, base_sha=base_sha
-            )
+        tool_factory=lambda repo_path, changed_files, base_sha: ExplorationToolService(
+            repo_path, changed_files=changed_files, base_sha=base_sha
         ),
         command_bus=command_bus,
         max_turns=config.llm_max_turns,
