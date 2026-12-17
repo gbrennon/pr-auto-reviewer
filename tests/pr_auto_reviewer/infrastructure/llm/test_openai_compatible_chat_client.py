@@ -10,6 +10,7 @@ from unittest.mock import patch
 import pytest
 import requests
 
+from pr_auto_reviewer.application.services.review_telemetry import ReviewTelemetry
 from pr_auto_reviewer.domain.exceptions.llm_unavailable_error import (
     LlmUnavailableError,
 )
@@ -25,6 +26,7 @@ from pr_auto_reviewer.infrastructure.llm.exploration_tool_service import (
 from pr_auto_reviewer.infrastructure.llm.openai_compatible_chat_client import (
     OpenAiCompatibleChatClient,
 )
+from tests.pr_auto_reviewer.application.services.fake_logger import FakeLoggerPort
 
 
 class _FakeStreamingResponse:
@@ -235,6 +237,52 @@ class TestOpenAiCompatibleChatClient:
 
         assert "model" not in payloads[0]
 
+    def test_structured_output_requests_json_object(self) -> None:
+        payloads: list[dict[str, Any]] = []
+
+        def fake_post(*_args: Any, **kwargs: Any) -> _FakeStreamingResponse:
+            payloads.append(kwargs["json"])
+            return _FakeStreamingResponse(["data: [DONE]"])
+
+        client = OpenAiCompatibleChatClient(
+            ChatClientSettings(
+                model="qwen3",
+                host="http://localhost:11434",
+                timeout=120,
+                max_retries=1,
+                max_llm_calls=None,
+                max_context_tokens=24_000,
+            ),
+            http_post=fake_post,
+        )
+
+        client.send(
+            [ConversationMessage(role="user", content="return json")],
+            structured_output=True,
+        )
+
+        response_format = payloads[0]["response_format"]
+        assert payloads[0]["max_tokens"] == 8_192
+        assert response_format["type"] == "json_object"
+        assert response_format["schema"]["required"] == [
+            "verdict",
+            "reason",
+            "summary",
+            "items",
+            "suggestions",
+            "praise",
+        ]
+        assert response_format["schema"]["properties"]["items"]["items"][
+            "required"
+        ] == [
+            "file",
+            "severity",
+            "category",
+            "description",
+            "current_code",
+            "suggested_fix",
+        ]
+
     def test_streaming_response_has_a_total_deadline(self) -> None:
         def fake_post(*_args: Any, **_kwargs: Any) -> _FakeStreamingResponse:
             return _FakeStreamingResponse(
@@ -255,8 +303,33 @@ class TestOpenAiCompatibleChatClient:
 
         with (
             patch(
-                "pr_auto_reviewer.infrastructure.llm.openai_compatible_chat_client.time.monotonic",
-                side_effect=[0.0, 0.0, 11.0, 11.0, 11.0, 11.0],
+                "time.monotonic",
+                side_effect=[0.0, 11.0, 11.0],
+            ),
+            pytest.raises(LlmUnavailableError),
+        ):
+            client.send([ConversationMessage(role="user", content="hi")])
+
+    def test_streaming_response_deadline_includes_request_setup(self) -> None:
+        def fake_post(*_args: Any, **_kwargs: Any) -> _FakeStreamingResponse:
+            return _FakeStreamingResponse(["data: [DONE]"])
+
+        client = OpenAiCompatibleChatClient(
+            ChatClientSettings(
+                model="default",
+                host="http://localhost:11434",
+                timeout=10,
+                max_retries=1,
+                max_llm_calls=None,
+                max_context_tokens=24_000,
+            ),
+            http_post=fake_post,
+        )
+
+        with (
+            patch(
+                "time.monotonic",
+                side_effect=[0.0, 11.0, 11.0],
             ),
             pytest.raises(LlmUnavailableError),
         ):
@@ -287,6 +360,43 @@ class TestOpenAiCompatibleChatClient:
         result = client.send([ConversationMessage(role="user", content="hi")])
 
         assert result == "thinking"
+
+    def test_retry_telemetry_uses_each_http_attempt_duration(self) -> None:
+        attempts = 0
+
+        def fake_post(*_args: Any, **_kwargs: Any) -> _FakeStreamingResponse:
+            nonlocal attempts
+            attempts += 1
+            if attempts == 1:
+                raise requests.Timeout("temporary")
+            return _FakeStreamingResponse(["data: [DONE]"])
+
+        client = OpenAiCompatibleChatClient(
+            ChatClientSettings(
+                model="default",
+                host="http://localhost:11434",
+                timeout=10,
+                max_retries=2,
+                max_llm_calls=None,
+                max_context_tokens=24_000,
+            ),
+            http_post=fake_post,
+        )
+        logger = FakeLoggerPort()
+        client._telemetry = ReviewTelemetry(logger)
+        client._sleep_backoff = lambda _attempt: None
+
+        with patch("time.monotonic", side_effect=[0.0, 1.0, 2.0, 3.0, 4.0, 5.0]):
+            assert client.send([ConversationMessage(role="user", content="hi")]) == ""
+
+        messages = [
+            message
+            for level, message in logger.calls
+            if level == "info" and "event=transport_attempt" in message
+        ]
+        assert len(messages) == 2
+        assert "duration_seconds=1.000" in messages[0]
+        assert "duration_seconds=2.000" in messages[1]
 
     def test_send_logs_http_error_status(self, caplog: Any) -> None:
         response = requests.Response()
