@@ -16,3 +16,7 @@ class ChatAttempt:
     call_index: int
     started_at: float
     messages_count: int
+    session_id: str = ""
+    purpose: str = ""
+    estimated_history_tokens: int = 0
+    attempt_started_at: float | None = None
