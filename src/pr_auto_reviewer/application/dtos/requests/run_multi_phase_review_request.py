@@ -5,6 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from pr_auto_reviewer.application.dtos.primitive_json import JsonObject
+from pr_auto_reviewer.domain.value_objects.review_execution_control import (
+    ReviewExecutionControl,
+)
 
 
 @dataclass(frozen=True)
@@ -23,3 +26,4 @@ class RunMultiPhaseReviewRequest:
     existing_item_ids: tuple[str, ...] = ()
     prior_items: tuple[JsonObject, ...] = ()
     prior_suggestions: tuple[JsonObject, ...] = ()
+    execution_control: ReviewExecutionControl | None = None
