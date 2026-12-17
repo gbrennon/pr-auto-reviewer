@@ -38,34 +38,65 @@ class ReviewHistoryEntryMerger:
         self,
         records: tuple[ReviewFinding, ...],
         include_keys: bool,
-    ) -> tuple[set[str], set[tuple[str, str]], set[tuple[str, tuple[str, str]]]]:
+    ) -> tuple[
+        set[str],
+        set[tuple[str, str]],
+        set[tuple[str, tuple[str, str]]],
+        set[str],
+        set[tuple[str, str]],
+    ]:
         active_ids: set[str] = set()
         active_signatures: set[tuple[str, str]] = set()
         audited_keys: set[tuple[str, tuple[str, str]]] = set()
+        dismissed_ids: set[str] = set()
+        dismissed_signatures: set[tuple[str, str]] = set()
         for record in records:
+            signature = self._identity.signature(record)
+            if record.status is ReviewFindingStatus.DISMISSED:
+                if record.id:
+                    dismissed_ids.add(record.id)
+                dismissed_signatures.add(signature)
+                continue
             if not record.status.is_active:
                 continue
             if record.id:
                 active_ids.add(record.id)
-            signature = self._identity.signature(record)
             active_signatures.add(signature)
             if include_keys:
                 audited_keys.add((record.id, signature))
-        return active_ids, active_signatures, audited_keys
+        return (
+            active_ids,
+            active_signatures,
+            audited_keys,
+            dismissed_ids,
+            dismissed_signatures,
+        )
 
     def _skip_entry(
         self,
         entry: ReviewFinding,
         active_state: tuple[
-            set[str], set[tuple[str, str]], set[tuple[str, tuple[str, str]]]
+            set[str],
+            set[tuple[str, str]],
+            set[tuple[str, tuple[str, str]]],
+            set[str],
+            set[tuple[str, str]],
         ],
     ) -> bool:
-        active_ids, active_signatures, audited_keys = active_state
+        (
+            active_ids,
+            active_signatures,
+            audited_keys,
+            dismissed_ids,
+            dismissed_signatures,
+        ) = active_state
         signature = self._identity.signature(entry)
         return (
             (entry.id, signature) in audited_keys
             or entry.id in active_ids
             or signature in active_signatures
+            or entry.id in dismissed_ids
+            or signature in dismissed_signatures
         )
 
     def _prepare_item(
