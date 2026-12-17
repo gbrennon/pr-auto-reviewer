@@ -2,6 +2,7 @@
 
 import logging
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import MagicMock, call, patch
 
 import pytest
@@ -44,13 +45,13 @@ from tests.fakes.fake_notifier import FakeNotifier
 
 
 class TestCompositionRoot:
-
     def test_composition_root_exposes_application_components(self, _root):
         assert isinstance(_root.components, ApplicationComponents)
 
     def test_components_review_service_is_wired(self, _root):
         assert isinstance(
-            _root.components.review_service, ReviewPullRequestService,
+            _root.components.review_service,
+            ReviewPullRequestService,
         )
 
     def test_components_process_commands_service_is_wired(self, _root):
@@ -98,7 +99,8 @@ class TestCompositionRoot:
 
     def test_components_review_finding_parser_is_wired(self, _root):
         assert isinstance(
-            _root.components.review_finding_parser, ReviewFindingParser,
+            _root.components.review_finding_parser,
+            ReviewFindingParser,
         )
 
     def test_components_cli_runner_is_wired(self, _root):
@@ -114,7 +116,9 @@ class TestCompositionRoot:
     def test_container_is_exposed(self, _root):
         assert _root.container is not None
 
-    def test_components_notifier_uses_injected_override(self, monkeypatch, _fake_config):
+    def test_components_notifier_uses_injected_override(
+        self, monkeypatch, _fake_config
+    ):
         monkeypatch.setattr(
             "pr_auto_reviewer.presentation.composition_root.composition_root.load_config",
             lambda: _fake_config,
@@ -132,10 +136,13 @@ class TestCompositionRoot:
     def test_components_notifier_falls_back_to_container_notifier(self, _root):
         assert _root.components.notifier is not None
 
-    def test_run_daemon_prompts_and_sets_credentials_before_start(self, monkeypatch, _fake_config):
+    def test_run_daemon_prompts_and_sets_credentials_before_start(
+        self, monkeypatch, _fake_config
+    ):
         class FakeProvider:
             def __init__(self):
                 self.calls = []
+
             def prompt(self, protocol, host):
                 self.calls.append((protocol, host))
                 return GitCredentials(protocol=protocol, username="alice", secret="tok")
@@ -157,7 +164,9 @@ class TestCompositionRoot:
         )
         subscribe = MagicMock(wraps=root.container.event_bus.subscribe)
         monkeypatch.setattr(root.container.event_bus, "subscribe", subscribe)
-        with patch("pr_auto_reviewer.presentation.composition_root.composition_root.PollingDaemon.start"):
+        with patch(
+            "pr_auto_reviewer.presentation.composition_root.composition_root.PollingDaemon.start"
+        ):
             root.run_daemon()
 
         assert provider.calls == [("https", "codeberg.org")]
@@ -166,16 +175,18 @@ class TestCompositionRoot:
         assert creds.username == "alice"
         assert creds.protocol == "https"
         assert any(
-            call.args[0] is PhaseCompletedEvent
-            for call in subscribe.call_args_list
+            call.args[0] is PhaseCompletedEvent for call in subscribe.call_args_list
         )
 
-    def test_run_daemon_prompts_ssh_when_clone_protocol_is_ssh(self, monkeypatch, _fake_config):
+    def test_run_daemon_prompts_ssh_when_clone_protocol_is_ssh(
+        self, monkeypatch, _fake_config
+    ):
         from pr_auto_reviewer.domain.value_objects.clone_protocol import CloneProtocol
 
         class FakeProvider:
             def __init__(self):
                 self.calls = []
+
             def prompt(self, protocol, host):
                 self.calls.append((protocol, host))
                 return GitCredentials(protocol=protocol, username="alice")
@@ -196,7 +207,9 @@ class TestCompositionRoot:
             credential_provider=provider,
             notifier=FakeNotifier(),
         )
-        with patch("pr_auto_reviewer.presentation.composition_root.composition_root.PollingDaemon.start"):
+        with patch(
+            "pr_auto_reviewer.presentation.composition_root.composition_root.PollingDaemon.start"
+        ):
             root.run_daemon()
 
         assert provider.calls == [("ssh", "codeberg.org")]
@@ -204,10 +217,13 @@ class TestCompositionRoot:
         assert creds is not None
         assert creds.protocol == "ssh"
 
-    def test_run_daemon_skips_credentials_when_provider_returns_none(self, monkeypatch, _fake_config):
+    def test_run_daemon_skips_credentials_when_provider_returns_none(
+        self, monkeypatch, _fake_config
+    ):
         class NoneProvider:
             def __init__(self):
                 self.calls = []
+
             def prompt(self, protocol, host):
                 self.calls.append((protocol, host))
 
@@ -226,7 +242,9 @@ class TestCompositionRoot:
             credential_provider=provider,
             notifier=FakeNotifier(),
         )
-        with patch("pr_auto_reviewer.presentation.composition_root.composition_root.PollingDaemon.start"):
+        with patch(
+            "pr_auto_reviewer.presentation.composition_root.composition_root.PollingDaemon.start"
+        ):
             root.run_daemon()
 
         assert provider.calls == [("https", "codeberg.org")]
@@ -301,7 +319,8 @@ class TestCompositionRoot:
                 self.requests: list[ReviewPullRequestRequest] = []
 
             def execute(
-                self, request: ReviewPullRequestRequest,
+                self,
+                request: ReviewPullRequestRequest,
             ) -> ReviewPullRequestResponse:
                 self.requests.append(request)
                 return ReviewPullRequestResponse(
@@ -327,9 +346,7 @@ class TestCompositionRoot:
         cli_runner._pr_lister = recording_pr_lister
         cli_runner._review_service = recording_review
 
-        result = cli_runner._run_review(
-            ["--repo", "owner/not-allowed", "--pr", "1"]
-        )
+        result = cli_runner._run_review(["--repo", "owner/not-allowed", "--pr", "1"])
 
         assert result == 0
         assert recording_pr_lister.queried_repos == ["owner/not-allowed"]
@@ -373,6 +390,67 @@ class TestCompositionRoot:
         root.status_snapshot()
 
         assert captured["poll_interval_seconds"] == 600
+
+    def test_run_daemon_shares_runtime_store_and_clock_with_review_service(
+        self,
+        monkeypatch,
+        _fake_config,
+    ) -> None:
+        captured: dict[str, Any] = {}
+        runtime_state = MagicMock()
+
+        class RecordingReviewService:
+            def __init__(self, dependencies) -> None:
+                captured["dependencies"] = dependencies
+
+            def execute(self, request):
+                _ = request
+                raise AssertionError("review service should not run")
+
+        class RecordingPollingDaemon:
+            def __init__(self, **kwargs) -> None:
+                captured["daemon"] = kwargs
+
+            def start(self) -> None:
+                pass
+
+        class NoneProvider:
+            def prompt(self, protocol, host):
+                _ = protocol, host
+
+        _fake_config.run_once = True
+        monkeypatch.setattr(
+            "pr_auto_reviewer.presentation.composition_root.composition_root.load_config",
+            lambda: _fake_config,
+        )
+        monkeypatch.setattr(
+            "pr_auto_reviewer.infrastructure.container.container.load_config",
+            lambda: _fake_config,
+        )
+        monkeypatch.setattr(
+            "pr_auto_reviewer.presentation.composition_root.composition_root.JsonDaemonRuntimeStateStore",
+            lambda _path: runtime_state,
+        )
+        monkeypatch.setattr(
+            "pr_auto_reviewer.presentation.composition_root.composition_root.ReviewPullRequestService",
+            RecordingReviewService,
+        )
+        monkeypatch.setattr(
+            "pr_auto_reviewer.presentation.composition_root.composition_root.PollingDaemon",
+            RecordingPollingDaemon,
+        )
+
+        root = CompositionRoot(
+            credential_provider=NoneProvider(),
+            notifier=FakeNotifier(),
+        )
+        root.run_daemon()
+
+        dependencies = captured["dependencies"]
+        daemon = captured["daemon"]
+        assert daemon["runtime_state"] is runtime_state
+        assert dependencies.checkpoint_port is runtime_state
+        assert daemon["clock"] is dependencies.clock
 
     @pytest.fixture
     def _fake_config(self) -> Config:
