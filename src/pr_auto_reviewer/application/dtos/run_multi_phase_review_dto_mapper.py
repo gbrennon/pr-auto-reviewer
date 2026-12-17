@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from pr_auto_reviewer.domain.entities.auditor_agent import AuditorAgent
-
 from pr_auto_reviewer.application.dtos.primitive_json import JsonObject, JsonValue
 from pr_auto_reviewer.application.dtos.requests.run_multi_phase_review_request import (
     RunMultiPhaseReviewRequest,
@@ -35,7 +33,9 @@ class RunMultiPhaseReviewDtoMapper:
     def __init__(self, item_mapper: ReviewFindingMapper | None = None) -> None:
         self._item_mapper = item_mapper or ReviewFindingMapper()
 
-    def to_request(self, command: RunMultiPhaseReviewCommand) -> RunMultiPhaseReviewRequest:
+    def to_request(
+        self, command: RunMultiPhaseReviewCommand
+    ) -> RunMultiPhaseReviewRequest:
         """Flatten a domain command for an inbound DTO port."""
         return RunMultiPhaseReviewRequest(
             phases=tuple(self._phase_json(phase) for phase in command.plan.phases),
@@ -54,9 +54,12 @@ class RunMultiPhaseReviewDtoMapper:
             prior_suggestions=tuple(
                 self._item_mapper.to_json(item) for item in command.prior_suggestions
             ),
+            execution_control=command.execution_control,
         )
 
-    def to_command(self, request: RunMultiPhaseReviewRequest) -> RunMultiPhaseReviewCommand:
+    def to_command(
+        self, request: RunMultiPhaseReviewRequest
+    ) -> RunMultiPhaseReviewCommand:
         """Rebuild a domain command at the application boundary."""
         plan = ReviewPlan(
             phases=tuple(self._phase(data) for data in request.phases),
@@ -76,9 +79,9 @@ class RunMultiPhaseReviewDtoMapper:
                 self._item_mapper.from_json(item) for item in request.prior_items
             ],
             prior_suggestions=[
-                self._item_mapper.from_json(item)
-                for item in request.prior_suggestions
+                self._item_mapper.from_json(item) for item in request.prior_suggestions
             ],
+            execution_control=request.execution_control,
         )
 
     def to_response(self, review: CodeReview) -> RunMultiPhaseReviewResponse:
@@ -129,7 +132,6 @@ class RunMultiPhaseReviewDtoMapper:
         role_types = {
             "advisor": AdvisorAgent,
             "architect": ArchitectAgent,
-            "auditor": AuditorAgent,
             "engineer": EngineerAgent,
             "explorer": ExplorerAgent,
             "manager": ManagerAgent,
