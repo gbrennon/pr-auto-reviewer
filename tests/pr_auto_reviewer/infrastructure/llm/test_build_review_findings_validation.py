@@ -288,17 +288,18 @@ class TestBuildReviewFindingsValidation:
         )
         # A snippet that anchors in the file counts as located even with a
         # matching line adjustment; an unlocatable snippet no longer drops
-        # the item — it is downgraded to info and marked anchor_unverified.
+        # the item — it is downgraded to info with a user-facing status note.
         assert len(result) == 2
         assert {item.description for item in result} == {
             "correct code",
-            "hallucinated code [anchor_unverified]",
+            "hallucinated code",
         }
         downgraded = next(
             item for item in result
-            if "anchor_unverified" in item.description
+            if item.description == "hallucinated code"
         )
         assert downgraded.severity == ItemSeverity.INFO
+        assert "Code anchor could not be verified" in downgraded.status_explanation
         assert skip_reasons == []
 
     def test_relocates_snippet_to_matching_line(self, tmp_path: Path) -> None:
