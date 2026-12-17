@@ -16,9 +16,13 @@ from pr_auto_reviewer.application.ports.inbound.review_pull_request_port import 
 from pr_auto_reviewer.application.ports.outbound.changeset_fetcher_port import (
     ChangesetFetcherPort,
 )
+from pr_auto_reviewer.application.ports.outbound.clock_port import ClockPort
 from pr_auto_reviewer.application.ports.outbound.command_bus_port import CommandBusPort
 from pr_auto_reviewer.application.ports.outbound.conversation_logger_port import (
     ConversationLoggerPort,
+)
+from pr_auto_reviewer.application.ports.outbound.daemon_runtime_state_port import (
+    DaemonRuntimeStatePort,
 )
 from pr_auto_reviewer.application.ports.outbound.llm_review_port import LlmReviewPort
 from pr_auto_reviewer.application.ports.outbound.pull_request_repository_port import (
@@ -56,6 +60,8 @@ class ReviewPullRequestDependencies:
     command_bus: CommandBusPort | None = None
     conversation_logger: ConversationLoggerPort | None = None
     plan: ReviewPlan | None = None
+    checkpoint_port: DaemonRuntimeStatePort | None = None
+    clock: ClockPort | None = None
 
 
 class ReviewPullRequestService(ReviewPullRequestPort):
@@ -82,9 +88,11 @@ class ReviewPullRequestService(ReviewPullRequestPort):
             review_request_event_id=request.review_request_event_id,
             latest_review_id=request.latest_review_id,
             latest_review_dismissed=request.latest_review_dismissed,
+            execution_control=request.execution_control,
         )
         result = self._execution.run(command)
         return ReviewPullRequestResponse(
             reviewed=result.reviewed,
             duration_seconds=result.duration_seconds,
+            pause=result.pause,
         )
