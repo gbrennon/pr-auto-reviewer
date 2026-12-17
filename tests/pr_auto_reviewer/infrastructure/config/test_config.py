@@ -184,6 +184,7 @@ class TestLoadConfig:
         monkeypatch.setenv("MAX_FILES", "5")
         monkeypatch.setenv("MAX_STRUCTURE_LINES", "50")
         monkeypatch.setenv("LLM_MAX_RETRIES", "3")
+        monkeypatch.setenv("LLM_MAX_OUTPUT_TOKENS", "8192")
         cfg = load_config()
         assert cfg.poll_interval == 30
         assert cfg.max_prompt_tokens == 4096
@@ -191,6 +192,7 @@ class TestLoadConfig:
         assert cfg.max_files == 5
         assert cfg.max_structure_lines == 50
         assert cfg.llm_max_retries == 3
+        assert cfg.llm_max_output_tokens == 8192
     def test_use_compact_template_true(self, monkeypatch, tmp_path: Path):
         from pr_auto_reviewer.infrastructure.config.config import load_config
 
