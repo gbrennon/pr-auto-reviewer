@@ -53,8 +53,9 @@ class _FakeChatPort(AgentChatPort):
         messages: list[ConversationMessage],
         *,
         purpose: ConversationPurpose,
+        structured_output: bool = False,
     ) -> str:
-        del messages
+        del messages, purpose, structured_output
         return "response"
 
     def reset_budget(self) -> None:
