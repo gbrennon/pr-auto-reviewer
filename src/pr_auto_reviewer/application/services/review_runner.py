@@ -47,7 +47,9 @@ class ReviewRunner:
             or diff.clone_path is None
         ):
             return self._single_turn(composed)
-        return self._multi_phase(command, diff, prepared.pull_request, prepared.audit_result)
+        return self._multi_phase(
+            command, diff, prepared.pull_request, prepared.audit_result
+        )
 
     def _single_turn(self, composed: Any) -> CodeReview:
         self._dependencies.logger.info(
@@ -84,11 +86,12 @@ class ReviewRunner:
                 repo_path=repo_path,
                 changed_files=changed_files,
                 model=self._model_name(),
-                review_session=datetime.now(UTC).strftime("%Y%m%d_%H%M%S"),
+                review_session=self._review_session(command),
                 base_sha=base_sha,
                 existing_item_ids=self._history_policy.historical_ids(pr),
                 prior_items=list(prior.items),
                 prior_suggestions=list(prior.suggestions),
+                execution_control=command.execution_control,
             )
         )
 
@@ -96,3 +99,22 @@ class ReviewRunner:
         resolver = getattr(self._dependencies.llm_review, "_resolve_model", None)
         raw_model = resolver() if callable(resolver) else ""
         return raw_model.strip() if isinstance(raw_model, str) else ""
+
+    def _review_session(self, command: ReviewPullRequestCommand) -> str:
+        if command.review_session:
+            return command.review_session
+        control = command.execution_control
+        checkpoint = control.checkpoint if control is not None else None
+        if (
+            checkpoint is not None
+            and checkpoint.repository == command.pr_id.repository
+            and checkpoint.pr_number == command.pr_id.number
+            and checkpoint.head_sha == str(command.head_sha)
+        ):
+            return checkpoint.review_session
+        current = (
+            self._dependencies.clock.now()
+            if self._dependencies.clock is not None
+            else datetime.now(UTC)
+        )
+        return current.strftime("%Y%m%d_%H%M%S")
