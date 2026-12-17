@@ -6,6 +6,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
+from pr_auto_reviewer.domain.value_objects.review_execution_control import (
+    ReviewExecutionControl,
+)
 
 
 @dataclass(frozen=True)
@@ -21,3 +24,4 @@ class ReviewExecutionContext:
     pr_identifier_service: str = ""
     prior_items: tuple[ReviewFinding, ...] = ()
     prior_suggestions: tuple[ReviewFinding, ...] = ()
+    execution_control: ReviewExecutionControl | None = None
