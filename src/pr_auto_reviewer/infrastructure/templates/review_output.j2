@@ -9,30 +9,30 @@
 {{ review.summary }}
 {% endif %}
 
-### Issues
+### Active findings
 {% if items %}
 {% for item in items %}
 `{{ item.id }}`.{% if item.status == 'created' %} [CREATED]{% elif item.status == 'resolved' %} [RESOLVED]{% elif item.status == 'dismissed' %} [DISMISSED]{% else %} [OPEN]{% endif %}{% if item.category %} [{{ item.category }}]{% endif %} [{{ item.severity.value.upper() }}]{% if item.file_path %} {{ item.file_path }}{% endif %}{% if item.line %}:{{ item.line }}{% endif %}
 
 {{ item.description }}
 {% if item.status_explanation %}
-**Status explanation:** {{ item.status_explanation }}
+**Status note:** {{ item.status_explanation }}
 {% endif %}
 {% if item.current_code %}
-#### Current:
+**Current code:**
 ```
 {{ item.current_code }}
 ```
 {% endif %}
 {% if item.suggested_fix %}
-#### Suggested:
+**Suggested fix:**
 ```
 {{ item.suggested_fix }}
 ```
 {% endif %}
 {% endfor %}
 {% else %}
-No issues found.
+No active findings.
 {% endif %}
 ### Praise
 {% if praise %}
@@ -69,13 +69,17 @@ No suggestions to apply.
 {% endif %}
 
 {% if audit_records %}
-### Remediation audit
+### Resolved or dismissed findings
 {% for record in audit_records %}
-`{{ record.id }}`.{% if record.status == 'resolved' %} [RESOLVED]{% else %} [OPEN]{% endif %}{% if record.is_blocking %} [BLOCKING]{% endif %}{% if record.file_path %} {{ record.file_path }}{% endif %}{% if record.line %}:{{ record.line }}{% endif %}
+`{{ record.id }}`. [{{ record.status.value.upper() }}]{% if record.is_blocking %} [BLOCKING]{% endif %}{% if record.file_path %} {{ record.file_path }}{% endif %}{% if record.line %}:{{ record.line }}{% endif %}
 
-**Original request:** {{ record.description }}
+{{ record.description }}
 
-**Audit evidence:** {{ record.status_explanation }}
+{% if record.status_explanation %}
+**Status evidence:** {{ record.status_explanation }}
+{% else %}
+**Status evidence:** No additional evidence recorded.
+{% endif %}
 {% endfor %}
 {% endif %}
 {% if review.model_used %}
