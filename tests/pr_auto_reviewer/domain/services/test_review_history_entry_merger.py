@@ -51,3 +51,36 @@ class TestReviewHistoryEntryMerger:
 
         assert len(result) == 1
         assert result[0].id != "reserved"
+    def test_suppresses_dismissed_duplicate(self) -> None:
+        dismissed = _item(
+            item_id="dismissed",
+            description="Not actionable",
+            status=ReviewFindingStatus.DISMISSED,
+        )
+
+        result = ReviewHistoryEntryMerger().merge(
+            entries=[_item(item_id="new", description="Not actionable")],
+            audited=(dismissed,),
+            reserved=set(),
+            include_keys=False,
+        )
+
+        assert result == []
+
+    def test_allows_resolved_recurrence_with_new_identity(self) -> None:
+        resolved = _item(
+            item_id="resolved",
+            description="Fixed issue",
+            status=ReviewFindingStatus.RESOLVED,
+        )
+
+        result = ReviewHistoryEntryMerger().merge(
+            entries=[_item(item_id="new", description="Fixed issue")],
+            audited=(resolved,),
+            reserved=set(),
+            include_keys=False,
+        )
+
+        assert len(result) == 1
+        assert result[0].status is ReviewFindingStatus.CREATED
+        assert result[0].id != "resolved"
