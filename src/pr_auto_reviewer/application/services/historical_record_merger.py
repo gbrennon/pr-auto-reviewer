@@ -6,6 +6,9 @@ from dataclasses import replace
 
 from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.value_objects.code_review import CodeReview
+from pr_auto_reviewer.domain.value_objects.review_finding_status import (
+    ReviewFindingStatus,
+)
 from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
 from pr_auto_reviewer.domain.value_objects.sub_review_guardrails import (
     SubReviewGuardrails,
@@ -51,7 +54,7 @@ class HistoricalRecordMerger:
         resolved_keys: set[tuple[str | None, str]],
     ) -> list[ReviewFinding]:
         return [
-            item
+            self._prepare_fresh(item)
             for item in current
             if self._record_key(item) not in item_keys
             and self._content_key(item) not in resolved_keys
@@ -62,7 +65,7 @@ class HistoricalRecordMerger:
     ) -> list[ReviewFinding]:
         suggestion_keys = self._record_keys(historical)
         return historical + [
-            item
+            self._prepare_fresh(item)
             for item in current
             if self._record_key(item) not in suggestion_keys
         ]
@@ -71,6 +74,17 @@ class HistoricalRecordMerger:
         self, items: list[ReviewFinding]
     ) -> set[tuple[str | None, str | None, str]]:
         return {self._record_key(item) for item in items}
+
+    def _prepare_fresh(self, item: ReviewFinding) -> ReviewFinding:
+        if item.status is not ReviewFindingStatus.OPEN:
+            return item
+        return replace(
+            item,
+            status=ReviewFindingStatus.CREATED,
+            status_explanation=(
+                item.status_explanation or "First appearance in review"
+            ),
+        )
 
     def _record_key(
         self, item: ReviewFinding
