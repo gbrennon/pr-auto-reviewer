@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from typing import Any
 
 from pr_auto_reviewer.application.dtos.agent_conversation_conversation_context import (
@@ -28,6 +29,7 @@ from pr_auto_reviewer.application.services.conversation_budget_session import (
 from pr_auto_reviewer.application.services.pr_identifier_service import (
     PRIdentifierService,
 )
+from pr_auto_reviewer.application.services.review_telemetry import ReviewTelemetry
 from pr_auto_reviewer.application.services.turn_metadata_recorder import (
     TurnMetadataRecorder,
 )
@@ -79,6 +81,7 @@ class ConversationTurnProcessor:
         self._tool_handler = tool_handler
         self._verdict_handler = verdict_handler
         self._recorder = recorder
+        self._telemetry = ReviewTelemetry(dependencies.logger)
         self._metadata_recorder = TurnMetadataRecorder()
         self._prompt_renderer: ConversationPromptRendererPort = (
             dependencies.prompt_renderer
@@ -91,10 +94,16 @@ class ConversationTurnProcessor:
     ) -> tuple[bool, Any]:
         """Process one response and return continuation plus optional result."""
         command = context.command
-        if state.turn_state.current is ConversationTurnState.RESULT_DELIVERED or state.turn_state.current is ConversationTurnState.REPROMPTING:
+        if (
+            state.turn_state.current is ConversationTurnState.RESULT_DELIVERED
+            or state.turn_state.current is ConversationTurnState.REPROMPTING
+        ):
             state.turn_state = state.turn_state.transition(
                 ConversationTurnState.AWAITING_MODEL_TURN
             )
+        history_messages = len(state.messages)
+        history_tokens = self._telemetry.estimate_history_tokens(state.messages)
+        started_at = time.monotonic()
         content = self._dependencies.chat_port.send(
             state.messages,
             purpose=command.purpose,
@@ -104,10 +113,41 @@ class ConversationTurnProcessor:
                 command.purpose,
             ),
         )
+        transport_duration = time.monotonic() - started_at
         state.guardrails = state.guardrails.advance_turn()
         if not content:
+            self._record_peer(
+                command,
+                state,
+                history_messages,
+                history_tokens,
+                0,
+                "empty",
+                transport_duration,
+            )
             return self.empty_response(state)
-        parsed = self._dispatch_response(content, state, context)
+        try:
+            parsed = self._dispatch_response(content, state, context)
+        except Exception as exc:
+            self._record_peer(
+                command,
+                state,
+                history_messages,
+                history_tokens,
+                self._response_chars(content),
+                type(exc).__name__,
+                transport_duration,
+            )
+            raise
+        self._record_peer(
+            command,
+            state,
+            history_messages,
+            history_tokens,
+            self._response_chars(content),
+            parsed.kind.value,
+            transport_duration,
+        )
         if parsed.kind is TurnKind.UNPARSEABLE:
             return self.unparseable_response(state)
         state.guardrails = state.guardrails.mark_consecutive_success()
@@ -119,6 +159,34 @@ class ConversationTurnProcessor:
             )
         )
         return self.route_parsed(parsed, state, context)
+
+    def _record_peer(
+        self,
+        command: Any,
+        state: ConversationLoopState,
+        history_messages: int,
+        history_tokens: int,
+        response_chars: int,
+        parse_kind: str,
+        duration_seconds: float,
+    ) -> None:
+        self._telemetry.record_peer_llm_turn(
+            review_session=command.review_session,
+            phase_name=command.phase_name,
+            phase_index=command.phase_index,
+            turn=state.guardrails.turn,
+            history_messages=history_messages,
+            estimated_history_tokens=history_tokens,
+            response_chars=response_chars,
+            parse_kind=parse_kind,
+            duration_seconds=duration_seconds,
+            verdict_nudged=state.verdict_nudged,
+            purpose=str(command.purpose),
+        )
+
+    @staticmethod
+    def _response_chars(content: object) -> int:
+        return len(content) if isinstance(content, str) else 0
 
     def empty_response(self, state: ConversationLoopState) -> tuple[bool, Any]:
         """Record an empty response and append its bounded reprompt."""
@@ -138,7 +206,10 @@ class ConversationTurnProcessor:
     ) -> tuple[bool, Any]:
         """Record an unparseable response and append its bounded reprompt."""
         decision, state.guardrails = state.guardrails.record_unparseable_response()
-        if decision is ConversationDecision.EXCEEDED_UNPARSEABLE:
+        if (
+            decision is ConversationDecision.EXCEEDED_UNPARSEABLE
+            or state.verdict_nudged
+        ):
             raise UnparseableReviewResponseError(
                 f"LLM returned unparseable response "
                 f"{state.guardrails.consecutive_unparseable} consecutive "
