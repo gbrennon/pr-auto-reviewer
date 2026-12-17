@@ -24,6 +24,19 @@ from pr_auto_reviewer.domain.value_objects.turn_kind import TurnKind
 class DaemonRuntimeStateEventHandler:
     """Consumes domain events to keep daemon telemetry synchronized."""
 
+    _SENSITIVE_PARTS = (
+        "access_key",
+        "api_key",
+        "authorization",
+        "credential",
+        "password",
+        "private_key",
+        "prompt",
+        "secret",
+        "token",
+    )
+    _MAX_TOOL_ARGS_LENGTH = 100
+
     def __init__(self, state_port: DaemonRuntimeStatePort) -> None:
         self._state_port = state_port
 
@@ -48,6 +61,12 @@ class DaemonRuntimeStateEventHandler:
                 status,
                 current_review=updated_review,
                 updated_at=datetime.now(UTC).isoformat(),
+                cycle_overrun=False,
+                pause_reason=None,
+                checkpoint_phase_name=None,
+                checkpoint_phase_index=None,
+                checkpoint_turn=None,
+                next_resume_cycle=None,
             )
         )
 
@@ -74,9 +93,29 @@ class DaemonRuntimeStateEventHandler:
     ) -> tuple[str, str]:
         if event.result.kind is not TurnKind.TOOL_CALL or not event.result.tool_call:
             return fallback_call, fallback_args
-        args_str = json.dumps(event.result.tool_call.arguments, default=str)
-        truncated_args = args_str if len(args_str) <= 100 else args_str[:97] + "..."
+        safe_args = cls._sanitize_tool_value(event.result.tool_call.arguments)
+        args_str = json.dumps(safe_args, default=str)
+        truncated_args = (
+            args_str
+            if len(args_str) <= cls._MAX_TOOL_ARGS_LENGTH
+            else args_str[: cls._MAX_TOOL_ARGS_LENGTH - 3] + "..."
+        )
         return event.result.tool_call.tool_name, truncated_args
+
+    @classmethod
+    def _sanitize_tool_value(cls, value: object) -> object:
+        if isinstance(value, dict):
+            return {
+                key: cls._sanitize_tool_value(item)
+                for key, item in value.items()
+                if not isinstance(key, str)
+                or not any(part in key.casefold() for part in cls._SENSITIVE_PARTS)
+            }
+        if isinstance(value, list):
+            return [cls._sanitize_tool_value(item) for item in value]
+        if isinstance(value, tuple):
+            return tuple(cls._sanitize_tool_value(item) for item in value)
+        return value
 
     def handle_turn_parsed(self, event: ReviewTurnParsedEvent) -> None:
         """Update turn number and tool call details when a turn executes."""
