@@ -513,6 +513,9 @@ class TestConversationLoopGuardrails:
             UnparseableReviewResponseError, match="unparseable response"
         ):
             service.run(_command(_StubToolExecution()))
+
+        assert mock_chat_port.send.call_count == 3
+
     def test_run_tool_call_then_verd(
         self, mock_chat_port, mock_command_bus,
     ) -> None:
@@ -947,6 +950,7 @@ class TestConversationLoopGuardrails:
         final_requests: list[str] = []
 
         def fake_send(messages, *, purpose, session_id):
+            del purpose, session_id
             if "final review verdict" in messages[-1].content:
                 final_requests.append(messages[-1].content)
                 return "final-verdict"
@@ -1016,6 +1020,11 @@ class TestConversationLoopGuardrails:
             for message in final_messages
         )
         assert nudge_count == 1
+        assert all(
+            call.kwargs.get("structured_output", False) is False
+            for call in mock_chat_port.send.call_args_list
+        )
+
     def test_tool_calls_after_budget_nudge_abort_without_execution(
         self, mock_chat_port, mock_command_bus,
     ) -> None:
