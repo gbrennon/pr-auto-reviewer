@@ -28,7 +28,7 @@ _TEMPLATE_DIR = (
 )
 
 
-def test_publisher_body_excludes_dismissed_suggestion() -> None:
+def test_publisher_body_labels_dismissed_suggestion() -> None:
     suggestion = ReviewFinding(
         id="suggestion-1",
         severity=ItemSeverity.INFO,
@@ -55,7 +55,8 @@ def test_publisher_body_excludes_dismissed_suggestion() -> None:
         review,
     )
 
-    assert "`suggestion-1`. [DISMISSED] src/example.py" not in processed.body
+    assert "`suggestion-1`. [DISMISSED] src/example.py" in processed.body
+    assert "No additional evidence recorded." in processed.body
     assert processed.comment_body is None
     assert processed.verdict_event == "APPROVED"
     assert processed.blocking_items == []
