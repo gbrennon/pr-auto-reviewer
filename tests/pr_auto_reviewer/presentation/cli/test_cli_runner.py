@@ -31,12 +31,15 @@ class MockPrLister(PrListerPort):
     def list_open(self, repository: str) -> list[OpenPullRequest]:
         self.list_open_call_count += 1
         return self._prs
+
     def get_pr(self, repository: str, pr_number: int) -> OpenPullRequest | None:
         self.get_pr_call_count += 1
         for p in self._prs:
             if p.pr_id.number == pr_number:
                 return p
         return None
+
+
 class TestCliRunner:
     """Tests for CliRunner class."""
 
@@ -188,6 +191,7 @@ class TestCliRunner:
         request = mock_review_service.execute.call_args.args[0]
         assert isinstance(request, ReviewPullRequestRequest)
         assert request.review_request_event_id == 7
+        assert request.execution_control is None
 
     def test_run_review_success_message(
         self,
@@ -229,6 +233,7 @@ class TestCliRunner:
             "Review complete for owner/repo (0m 12s)",
             "PR #1",
         )
+
     def test_run_review_pr_not_found(
         self,
         mock_review_service: MagicMock,
@@ -288,10 +293,13 @@ class TestCliRunner:
         from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
         from pr_auto_reviewer.presentation.cli.cli_runner import CliRunner
 
-        mock_review_reader.get_latest_review.return_value = "1. [security] [MAJOR] src/auth.py\n\nvulnerability"
+        mock_review_reader.get_latest_review.return_value = (
+            "1. [security] [MAJOR] src/auth.py\n\nvulnerability"
+        )
 
         mock_items = [
-            ReviewFinding(id="id-1",
+            ReviewFinding(
+                id="id-1",
                 severity=ItemSeverity.MAJOR,
                 category="security",
                 file_path="src/auth.py",
@@ -453,9 +461,7 @@ class TestCliRunner:
         )
 
         with patch("builtins.print") as mock_print:
-            runner._run_review(
-                ["--repo", "owner/repo", "--pr", "1", "--verbose"]
-            )
+            runner._run_review(["--repo", "owner/repo", "--pr", "1", "--verbose"])
             mock_print.assert_any_call(
                 "[verbose] Fetching PR #1 from repository 'owner/repo'..."
             )
@@ -586,7 +592,8 @@ class TestCliRunner:
         mock_review_reader.get_latest_review.return_value = raw_body
 
         mock_items = [
-            ReviewFinding(id="id-1",
+            ReviewFinding(
+                id="id-1",
                 severity=ItemSeverity.MAJOR,
                 category="security",
                 file_path="src/auth.py",
@@ -605,12 +612,9 @@ class TestCliRunner:
         )
 
         with patch("builtins.print") as mock_print:
-            runner._run_list_items(
-                ["--repo", "owner/repo", "--pr", "1", "--verbose"]
-            )
+            runner._run_list_items(["--repo", "owner/repo", "--pr", "1", "--verbose"])
             mock_print.assert_any_call(
-                "[verbose] Fetching review for PR #1 "
-                "from repository 'owner/repo'..."
+                "[verbose] Fetching review for PR #1 from repository 'owner/repo'..."
             )
             mock_print.assert_any_call("[verbose] Raw review body:")
             mock_print.assert_any_call(raw_body)
@@ -644,10 +648,7 @@ class TestCliRunner:
         with patch("builtins.print") as mock_print:
             runner._run_review(["--repo", "owner/repo", "--pr", "1"])
 
-        verbose_calls = [
-            c for c in mock_print.call_args_list
-            if "[verbose]" in str(c)
-        ]
+        verbose_calls = [c for c in mock_print.call_args_list if "[verbose]" in str(c)]
         assert len(verbose_calls) == 0
 
     def test_run_review_reuses_open_prs_on_invalid_pr(
