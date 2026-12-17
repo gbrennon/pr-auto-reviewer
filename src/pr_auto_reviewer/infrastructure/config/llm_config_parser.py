@@ -24,6 +24,12 @@ class LlmConfigParser:
             max_retries=max_retries,
             max_turns=max_turns,
             call_budget=call_budget,
+            max_output_tokens=int(
+                source.get(
+                    "LLM_MAX_OUTPUT_TOKENS",
+                    str(self._defaults.max_output_tokens),
+                )
+            ),
         )
 
     def _normalize_host(self, host: str) -> str:
