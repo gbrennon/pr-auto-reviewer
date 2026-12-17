@@ -17,6 +17,7 @@ logger = logging.getLogger(__name__)
 
 _MAX_FILE_BYTES = 100 * 1024
 _MAX_READ_PREVIEW_CHARS = 24 * 1024
+_MAX_SNIPPET_OUTPUT_CHARS = 24 * 1024
 _MAX_SEARCH_HITS = 50
 _MAX_DIR_ENTRIES = 200
 _SHELL_SYNTAX_PATTERN = re.compile(r"(?:[|;&<>`]|\$\(|[\r\n])")
@@ -396,6 +397,24 @@ class ExplorationToolService:
         """
         return {"status": "ok", "files": list(self._changed_files)}
 
+    @staticmethod
+    def _bounded_snippet_output(
+        output: str,
+        stream_name: str,
+    ) -> tuple[str, bool]:
+        """Bound snippet output while preserving an explicit truncation marker."""
+        if len(output) <= _MAX_SNIPPET_OUTPUT_CHARS:
+            return output, False
+        preview = output[:_MAX_SNIPPET_OUTPUT_CHARS]
+        last_newline = preview.rfind("\n")
+        if last_newline >= 0:
+            preview = preview[:last_newline]
+        message = (
+            f"{preview}\n\n... ({stream_name} truncated after "
+            + f"{len(preview)} chars; total {len(output)} chars.)"
+        )
+        return message, True
+
     def run_snippet(self, args: str) -> dict[str, Any]:
         """Execute a Python code snippet against the repo root.
 
@@ -451,10 +470,22 @@ class ExplorationToolService:
         logger.debug(
             "action=run_snippet exit_code=%d", result.returncode
         )
+        stdout, stdout_truncated = self._bounded_snippet_output(
+            result.stdout,
+            "stdout",
+        )
+        stderr, stderr_truncated = self._bounded_snippet_output(
+            result.stderr,
+            "stderr",
+        )
         return {
             "status": "ok",
-            "stdout": result.stdout,
-            "stderr": result.stderr,
+            "stdout": stdout,
+            "stderr": stderr,
+            "stdout_truncated": stdout_truncated,
+            "stderr_truncated": stderr_truncated,
+            "stdout_total_chars": len(result.stdout),
+            "stderr_total_chars": len(result.stderr),
             "exit_code": result.returncode,
         }
 
