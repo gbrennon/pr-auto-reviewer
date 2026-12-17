@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from dataclasses import replace
 
 from pr_auto_reviewer.domain.exceptions.advisor_blocked_error import AdvisorBlockedError
@@ -28,8 +29,14 @@ from pr_auto_reviewer.domain.value_objects.conversation_purpose import (
     ConversationPurpose,
 )
 from pr_auto_reviewer.domain.value_objects.phase_result import PhaseResult
+from pr_auto_reviewer.domain.value_objects.phase_sequence_checkpoint import (
+    PhaseSequenceCheckpoint,
+)
 from pr_auto_reviewer.domain.value_objects.review_execution_context import (
     ReviewExecutionContext,
+)
+from pr_auto_reviewer.domain.value_objects.review_execution_control import (
+    ReviewExecutionControl,
 )
 from pr_auto_reviewer.domain.value_objects.review_interaction_context import (
     ReviewInteractionContext,
@@ -46,6 +53,7 @@ from .phase_run_data import PhaseRunData
 from .phase_run_request import PhaseRunRequest
 from .phase_sequence_state import PhaseSequenceState
 from .review_outcome_assembler import ReviewOutcomeAssembler
+from .review_telemetry import ReviewTelemetry
 
 
 class PhaseSequenceRunner:
@@ -61,6 +69,7 @@ class PhaseSequenceRunner:
         self._dependencies = dependencies
         self._adjudicator = adjudicator or PhaseAdjudicator(dependencies)
         self._assembler = assembler or ReviewOutcomeAssembler(dependencies)
+        self._telemetry = ReviewTelemetry(dependencies.logger)
         self._started = started if started is not None else [0]
 
     def run(
@@ -71,10 +80,19 @@ class PhaseSequenceRunner:
     ):
         """Run every phase in order and assemble the resulting review."""
         state = PhaseSequenceState(plan, context, initial_feedback, self._started)
-        state.next_brief = self._initial_brief(plan, context)
+        checkpoint = (
+            context.execution_control.checkpoint
+            if context.execution_control is not None
+            else None
+        )
+        state.restore(checkpoint)
+        state.next_brief = state.next_brief or self._initial_brief(plan, context)
+        start_index = checkpoint.phase_index if checkpoint is not None else 0
         for index, phase in enumerate(plan.phases):
+            if index < start_index:
+                continue
             try:
-                result = self._run_iteration(state, index, phase)
+                result = self._run_iteration(state, index, phase, len(plan.phases))
             except ReviewBudgetExhaustedError:
                 self._dependencies.logger.warning(
                     f"Conversation budget exhausted before phase {phase.phase_name}"
@@ -96,6 +114,7 @@ class PhaseSequenceRunner:
         state: PhaseSequenceState,
         index: int,
         phase: ReviewPhase,
+        total_phases: int = 0,
     ) -> PhaseResult:
         assignment = getattr(state.plan, "manager_brief", "") or state.next_brief
         prompt = self._prompt(
@@ -111,7 +130,37 @@ class PhaseSequenceRunner:
             item.id for item in state.items if item.id
         )
         coverage = state.context.changed_files if index == 0 else ()
-        request = PhaseRunRequest(phase, prompt, state, coverage, existing_ids)
+        execution_control = state.context.execution_control
+        checkpoint = (
+            execution_control.checkpoint if execution_control is not None else None
+        )
+        if (
+            execution_control is not None
+            and checkpoint is not None
+            and checkpoint.phase_index != index
+        ):
+            execution_control = replace(execution_control, checkpoint=None)
+        sequence_checkpoint = PhaseSequenceCheckpoint(
+            phase_name=phase.phase_name,
+            phase_index=index,
+            completed_turn=0,
+            completed_phase_results=tuple(state.phase_results.values()),
+            completed_findings=tuple(state.items),
+            next_phase_brief=state.next_brief,
+            accumulated_praise=(),
+            accumulated_suggestions=(),
+        )
+        request = PhaseRunRequest(
+            phase=phase,
+            prompt=prompt,
+            state=state,
+            coverage=coverage,
+            existing_ids=existing_ids,
+            phase_index=index,
+            total_phases=total_phases,
+            execution_control=execution_control,
+            sequence_checkpoint=sequence_checkpoint,
+        )
         result = self._run_phase(request)
         rerun = lambda corrected, ids: self._run_phase(
             replace(
@@ -119,6 +168,7 @@ class PhaseSequenceRunner:
                 prompt=corrected,
                 existing_ids=request.existing_ids | ids,
                 continuation_messages=(),
+                execution_control=self._clear_checkpoint(request.execution_control),
             )
         )
         return self._adjudicator.adjudicate(
@@ -137,21 +187,77 @@ class PhaseSequenceRunner:
         tool = self._tool_for(request.state)
         for attempt in range(max(1, self._dependencies.max_retries)):
             if self._budget_exhausted(request.state):
-                raise ReviewBudgetExhaustedError(
-                    "Review conversation budget exhausted"
-                )
+                raise ReviewBudgetExhaustedError("Review conversation budget exhausted")
             request.state.started[0] += 1
+            phase_request = (
+                request
+                if attempt == 0
+                else replace(
+                    request,
+                    execution_control=self._clear_checkpoint(request.execution_control),
+                )
+            )
+            started_at = time.perf_counter()
             try:
-                return self._dispatch_phase(request, tool)
-            except (
-                MaxTurnsExceededError,
-                UnparseableReviewResponseError,
-                AdvisorBlockedError,
-            ):
+                result = self._dispatch_phase(phase_request, tool)
+            except Exception as exc:
+                self._record_attempt(
+                    request,
+                    attempt,
+                    time.perf_counter() - started_at,
+                    None,
+                    type(exc).__name__,
+                    exc,
+                )
+                if not isinstance(
+                    exc,
+                    (
+                        MaxTurnsExceededError,
+                        UnparseableReviewResponseError,
+                        AdvisorBlockedError,
+                    ),
+                ):
+                    raise
                 if attempt == self._dependencies.max_retries - 1:
                     raise
                 tool = self._tool_for(request.state)
+            else:
+                self._record_attempt(
+                    request,
+                    attempt,
+                    time.perf_counter() - started_at,
+                    result,
+                    "completed",
+                )
+                return result
         raise RuntimeError("Unreachable: max_retries must be positive")
+
+    def _record_attempt(
+        self,
+        request: PhaseRunRequest,
+        attempt: int,
+        elapsed_seconds: float,
+        result: PhaseResult | None,
+        outcome: str,
+        error: Exception | None = None,
+    ) -> None:
+        context = request.state.context
+        partial = getattr(error, "partial_metrics", ())
+        turns, read_file_calls, run_snippet_calls = (
+            partial if isinstance(partial, tuple) and len(partial) == 3
+            else (0, 0, 0)
+        )
+        self._telemetry.record_phase_attempt(
+            review_session=context.review_session,
+            phase_name=request.phase.phase_name,
+            phase_index=request.phase_index,
+            attempt=attempt + 1,
+            elapsed_seconds=elapsed_seconds,
+            turns=getattr(result, "turn_count", turns),
+            read_file_calls=getattr(result, "read_file_calls", read_file_calls),
+            run_snippet_calls=getattr(result, "run_snippet_calls", run_snippet_calls),
+            outcome=outcome,
+        )
 
     def _dispatch_phase(self, request: PhaseRunRequest, tool: object) -> PhaseResult:
         context = request.state.context
@@ -165,12 +271,23 @@ class PhaseSequenceRunner:
                 model=context.model.strip(),
                 tool_execution=tool,
                 phase_name=request.phase.phase_name,
+                phase_index=request.phase_index,
+                total_phases=request.total_phases,
                 existing_item_ids=request.existing_ids,
                 review_session=context.review_session,
                 purpose=self._purpose(request.phase),
+                execution_control=request.execution_control,
+                sequence_checkpoint=request.sequence_checkpoint,
             )
         )
 
+    @staticmethod
+    def _clear_checkpoint(
+        execution_control: ReviewExecutionControl | None,
+    ) -> ReviewExecutionControl | None:
+        if execution_control is None or execution_control.checkpoint is None:
+            return execution_control
+        return replace(execution_control, checkpoint=None)
 
     def _tool_for(self, state: PhaseSequenceState) -> object:
         return self._dependencies.tool_factory(
@@ -215,6 +332,7 @@ class PhaseSequenceRunner:
                 pr_identifier_service=state.context.pr_identifier_service,
             ),
         )
+
     @staticmethod
     def _accumulate(
         items: list,
@@ -263,11 +381,9 @@ class PhaseSequenceRunner:
             request.previous_findings or "No findings from prior phases.",
         )
 
-    def _initial_brief(
-        self, plan: ReviewPlan, context: ReviewExecutionContext
-    ) -> str:
+    def _initial_brief(self, plan: ReviewPlan, context: ReviewExecutionContext) -> str:
         manager = self._dependencies.manager
-        if manager is None or not plan.phases:
+        if manager is None or not plan.phases or plan.manager_brief:
             return ""
         phase = plan.phases[0]
         return manager.brief(
@@ -278,9 +394,12 @@ class PhaseSequenceRunner:
                 pr_identifier_service=context.pr_identifier_service,
             ),
         )
+
     @staticmethod
     def _suggestion_source(
-        plan: ReviewPlan, results: dict[str, PhaseResult], last: PhaseResult | None,
+        plan: ReviewPlan,
+        results: dict[str, PhaseResult],
+        last: PhaseResult | None,
     ) -> PhaseResult | None:
         selected = getattr(plan, "suggestions_phase_id", None)
         return results.get(selected) or last if selected else last
@@ -288,7 +407,10 @@ class PhaseSequenceRunner:
     @staticmethod
     def _findings_text(items: list) -> str:
         return json.dumps(
-            [{"file": item.file_path, "description": item.description} for item in items],
+            [
+                {"file": item.file_path, "description": item.description}
+                for item in items
+            ],
             indent=2,
         )
 
@@ -301,7 +423,9 @@ class PhaseSequenceRunner:
             return ConversationPurpose.ARCHITECT_PHASE
         return ConversationPurpose.REVIEWER_PHASE
 
-    def _publish_phase(self, phase: ReviewPhase, result: PhaseResult, total: int) -> None:
+    def _publish_phase(
+        self, phase: ReviewPhase, result: PhaseResult, total: int
+    ) -> None:
         event = PhaseCompletedEvent(
             phase_name=phase.phase_name,
             phase_result=result,
