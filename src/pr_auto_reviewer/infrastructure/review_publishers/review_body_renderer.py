@@ -7,9 +7,6 @@ import jinja2
 
 from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 from pr_auto_reviewer.domain.value_objects.code_review import CodeReview
-from pr_auto_reviewer.domain.value_objects.review_finding_status import (
-    ReviewFindingStatus,
-)
 
 logger = logging.getLogger(__name__)
 
@@ -70,7 +67,8 @@ class ReviewBodyRenderer:
             for item in items
         ]
 
-    def _numbered_audit(self,
+    def _numbered_audit(
+        self,
         records: list[ReviewFinding],
     ) -> list[dict[str, object]]:
         return [
@@ -84,8 +82,5 @@ class ReviewBodyRenderer:
                 "status_explanation": record.status_explanation,
             }
             for record in records
-            if record.status in {
-                ReviewFindingStatus.OPEN,
-                ReviewFindingStatus.RESOLVED,
-            }
+            if record.status.is_terminal
         ]
