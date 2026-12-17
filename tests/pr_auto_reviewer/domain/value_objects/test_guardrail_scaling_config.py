@@ -22,6 +22,7 @@ class TestGuardrailScalingConfig:
             min_turns_per_file=3,
             max_turns_base=5,
             max_turns_per_file=4,
+            max_turns_cap=20,
             max_tool_calls_base=6,
             max_tool_calls_per_file=2,
         )
@@ -59,7 +60,7 @@ class TestGuardrailScalingConfig:
 
         assert scaled.max_turns == 16
 
-    def test_preserves_incoming_max_turns_above_cap(self) -> None:
+    def test_caps_incoming_max_turns_above_cap(self) -> None:
         config = GuardrailScalingConfig(
             max_turns_base=5,
             max_turns_per_file=0,
@@ -71,7 +72,7 @@ class TestGuardrailScalingConfig:
             readable_file_count=0,
         )
 
-        assert scaled.exploration_budget_range() == (6, 50)
+        assert scaled.exploration_budget_range() == (6, 20)
 
     def test_clamps_minimum_to_actual_scaled_maximum(self) -> None:
         config = GuardrailScalingConfig(
