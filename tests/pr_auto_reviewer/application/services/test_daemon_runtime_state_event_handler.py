@@ -110,6 +110,47 @@ class TestDaemonRuntimeStateEventHandler:
         assert review.last_tool_call == ""
         assert review.last_tool_args == ""
 
+    def test_phase_started_clears_stale_pause_telemetry_on_resume(self) -> None:
+        state_port = MagicMock()
+        status = DaemonRuntimeStatus(
+            pid=123,
+            daemon_mode=True,
+            state=DaemonState.REVIEWING,
+            updated_at="2026-11-09T18:00:00Z",
+            poll_interval_seconds=600,
+            allowed_repositories=("owner/repo",),
+            current_review=ActiveReviewProgress(
+                repository="owner/repo",
+                pr_number=42,
+                pr_title="PR title",
+                head_sha="sha123",
+                started_at="2026-11-09T18:00:00Z",
+            ),
+            pause_reason="review_threshold_exceeded",
+            checkpoint_phase_name="old",
+            checkpoint_phase_index=2,
+            checkpoint_turn=7,
+            next_resume_cycle=4,
+        )
+        state_port.read_status.return_value = status
+        handler = DaemonRuntimeStateEventHandler(state_port)
+
+        handler.handle_phase_started(
+            ReviewPhaseStartedEvent(
+                phase_name="Resumed phase",
+                phase_index=1,
+                total_phases=2,
+                subagent_role="engineer",
+                max_turns=8,
+            )
+        )
+
+        recorded = state_port.record_status.call_args[0][0]
+        assert recorded.pause_reason is None
+        assert recorded.checkpoint_phase_name is None
+        assert recorded.checkpoint_phase_index is None
+        assert recorded.checkpoint_turn is None
+        assert recorded.next_resume_cycle is None
 
     def test_updates_turn_and_tool_on_turn_parsed_event(self) -> None:
         state_port = MagicMock()
@@ -155,3 +196,44 @@ class TestDaemonRuntimeStateEventHandler:
         assert recorded.current_review.total_phases == 4
         assert recorded.current_review.subagent_role == "engineer"
         assert recorded.current_review.max_turns == 14
+    def test_redacts_sensitive_tool_arguments_in_runtime_status(self) -> None:
+        state_port = MagicMock()
+        status = DaemonRuntimeStatus(
+            pid=123,
+            daemon_mode=True,
+            state=DaemonState.REVIEWING,
+            updated_at="2026-11-09T18:00:00Z",
+            poll_interval_seconds=600,
+            allowed_repositories=("owner/repo",),
+            current_review=ActiveReviewProgress(
+                repository="owner/repo",
+                pr_number=42,
+                pr_title="PR title",
+                head_sha="sha123",
+                started_at="2026-11-09T18:00:00Z",
+            ),
+        )
+        state_port.read_status.return_value = status
+        handler = DaemonRuntimeStateEventHandler(state_port)
+        event = ReviewTurnParsedEvent(
+            turn_number=4,
+            result=TurnParseResult(
+                kind=TurnKind.TOOL_CALL,
+                tool_call=ToolCall(
+                    tool_name="read_file",
+                    arguments={
+                        "path": "src/app.py",
+                        "token": "RAW_TOKEN",
+                        "password": "RAW_PASSWORD",
+                    },
+                ),
+            ),
+        )
+
+        handler.handle_turn_parsed(event)
+
+        recorded = state_port.record_status.call_args[0][0]
+        assert recorded.current_review.last_tool_call == "read_file"
+        assert "RAW_TOKEN" not in recorded.current_review.last_tool_args
+        assert "RAW_PASSWORD" not in recorded.current_review.last_tool_args
+        assert "src/app.py" in recorded.current_review.last_tool_args
