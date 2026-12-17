@@ -39,6 +39,9 @@ from pr_auto_reviewer.application.services.phase_result_builder import (
 from pr_auto_reviewer.application.services.pr_identifier_service import (
     PRIdentifierService,
 )
+from pr_auto_reviewer.application.services.review_timing_controller import (
+    ReviewTimingController,
+)
 from pr_auto_reviewer.application.services.verdict_turn_handler import (
     VerdictTurnHandler,
 )
@@ -89,6 +92,11 @@ class AgentConversationCommandRunner(AgentConversationCommandRunnerPort):
             turn_processor,
             verdict_handler,
             recorder,
+            (
+                ReviewTimingController(self._dependencies.clock)
+                if self._dependencies.clock is not None
+                else None
+            ),
         )
         self._guardrails_for_files = self._runner.guardrails_for_files
         self._build_phase_result = builder.build_legacy
@@ -132,7 +140,8 @@ class AgentConversationCommandRunner(AgentConversationCommandRunnerPort):
             turn_observer=values.pop("turn_observer", None),
             max_advisor_blocks=values.pop("max_advisor_blocks", 2),
             guardrail_scaling=values.pop(
-                "guardrail_scaling", GuardrailScalingConfig(),
+                "guardrail_scaling",
+                GuardrailScalingConfig(),
             ),
         )
 
