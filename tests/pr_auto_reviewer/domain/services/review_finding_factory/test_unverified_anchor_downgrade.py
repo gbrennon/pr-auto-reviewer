@@ -31,7 +31,8 @@ class TestUnverifiedAnchorDowngrade:
 
         assert len(items) == 1
         assert items[0].severity == ItemSeverity.INFO
-        assert "[anchor_unverified]" in items[0].description
+        assert "[anchor_unverified]" not in items[0].description
+        assert "Code anchor could not be verified" in items[0].status_explanation
 
     def test_verbatim_snippet_keeps_original_severity(
         self, tmp_path,
