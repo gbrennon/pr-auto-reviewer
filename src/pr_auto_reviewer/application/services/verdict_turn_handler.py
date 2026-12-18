@@ -199,11 +199,17 @@ class VerdictTurnHandler:
                 ConversationMessage(role="user", content=prompt),
             ]
             state.messages.append(request_messages[-1])
-            result = self._final_attempt(request_messages, command)
+            raw_result = self._final_attempt(request_messages, command)
+            if len(raw_result) == 3:
+                result = raw_result[:2]
+                responded = bool(raw_result[2])
+            else:
+                result = raw_result
+                responded = result[0] is not None
             candidate = self._candidate_result(result, state, context)
-            if on_completed_turn is not None:
+            if responded and on_completed_turn is not None:
                 on_completed_turn(candidate)
-            if result[0] is not None:
+            if result[0] is not None and result[1] is not None:
                 return result
         return None, None
 
@@ -318,10 +324,12 @@ class VerdictTurnHandler:
     ) -> PhaseResult | None:
         """Build a parsed final result without publishing it."""
         content, parsed = result
-        if content is None or parsed is None:
+        if content is None:
             return None
         if not state.messages or state.messages[-1].content != content:
             state.messages.append(ConversationMessage(role="assistant", content=content))
+        if parsed is None:
+            return None
         try:
             return self._result_builder.build(
                 parsed,
@@ -336,7 +344,7 @@ class VerdictTurnHandler:
         self,
         messages: list[ConversationMessage],
         command: Any,
-    ) -> tuple[str | None, TurnParseResult | None]:
+    ) -> tuple[str | None, TurnParseResult | None, bool]:
         """Send one verdict-only request and parse its response."""
         session_id = ConversationBudgetSession.for_phase(
             command.review_session, command.phase_name,
@@ -349,16 +357,16 @@ class VerdictTurnHandler:
             )
         except (StopIteration, LlmUnavailableError) as error:
             self._logger.debug(f"Final verdict attempt failed: {error}")
-            return None, None
+            return None, None, False
         if not content:
-            return None, None
+            return None, None, False
         parsed = self._dependencies.command_bus.dispatch(
             ParseReviewTurnCommand(content=content)
         )
         if getattr(parsed, "kind", None) is TurnKind.VERDICT:
-            return content, parsed
+            return content, parsed, True
         self._logger.debug("Final verdict response was not a verdict")
-        return None, None
+        return content, None, True
 
     def _optional_response(
         self,

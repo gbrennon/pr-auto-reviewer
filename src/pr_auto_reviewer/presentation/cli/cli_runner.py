@@ -253,6 +253,13 @@ class CliRunner:
                     f"PR #{args.pr}",
                 )
             return 0
+        except KeyboardInterrupt:
+            paused = True
+            print(
+                f"Review interrupted for {request.repository} PR "
+                f"#{request.pull_request_number}; checkpoint retained"
+            )
+            return 130
         except AdvisorBlockedError as e:
             failed = True
             print(f"Error: advisor blocked the review phase — {e}")

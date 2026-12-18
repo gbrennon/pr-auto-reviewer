@@ -83,6 +83,41 @@ class FakeCheckpointStore:
             self.checkpoint = None
 
 
+class AtomicFreshCheckpointStore(FakeCheckpointStore):
+    def __init__(self) -> None:
+        super().__init__()
+        self._reads = 0
+
+    def read_checkpoint(
+        self, repository: str, pr_number: int
+    ) -> ReviewCheckpoint | None:
+        self._reads += 1
+        if self._reads <= 2:
+            return None
+        return super().read_checkpoint(repository, pr_number)
+
+    def reserve_checkpoint(
+        self,
+        checkpoint: ReviewCheckpoint,
+        owner: str | None = None,
+    ) -> ReviewCheckpoint | None:
+        if self.checkpoint is not None:
+            return None
+        self.checkpoint = replace(
+            checkpoint,
+            claimed=True,
+            claim_owner=owner or checkpoint.claim_owner,
+        )
+        return self.checkpoint
+
+    def save_checkpoint(
+        self,
+        checkpoint: ReviewCheckpoint,
+        owner: str | None = None,
+    ) -> None:
+        raise AssertionError("fresh checkpoint must use atomic reservation")
+
+
 def checkpoint(*, next_resume_cycle: int = 1, head_sha: str = "sha") -> ReviewCheckpoint:
     return ReviewCheckpoint(
         checkpoint_id="checkpoint-1",
@@ -109,6 +144,8 @@ def test_manual_prepare_claims_matching_checkpoint_immediately() -> None:
     assert result.control.review_session == "session-1"
     assert result.control.active_elapsed_seconds == 4.0
     assert result.control.segment_start_time == 100.0
+    assert store.checkpoint is not None
+    assert store.checkpoint.segment_start_time == 100.0
 
 
 def test_daemon_prepare_skips_checkpoint_before_due_cycle() -> None:
@@ -146,6 +183,18 @@ def test_manual_prepare_reclaims_checkpoint_from_previous_coordinator() -> None:
     assert result.control is not None
     assert result.control.claim_owner != "previous"
 
+def test_fresh_prepare_reserves_only_one_checkpoint_concurrently() -> None:
+    store = AtomicFreshCheckpointStore()
+    first = ReviewExecutionControlService(store, FakeClock())
+    second = ReviewExecutionControlService(store, FakeClock())
+
+    first_result = first.prepare("owner/repo", 1, "sha", 1, manual=True)
+    second_result = second.prepare("owner/repo", 1, "sha", 1, manual=True)
+
+    assert first_result.control is not None
+    assert second_result.control is None
+    assert second_result.should_skip is True
+
 
 def test_finalize_retains_pause_releases_failure_and_clears_completion() -> None:
     store = FakeCheckpointStore(checkpoint())
@@ -180,3 +229,12 @@ def test_finalize_retains_pause_releases_failure_and_clears_completion() -> None
 
     assert store.released == ["checkpoint-1"]
     assert store.cleared[-1] == ("owner/repo", 1, "sha")
+
+def test_daemon_resume_advances_next_resume_cycle() -> None:
+    store = FakeCheckpointStore(checkpoint(next_resume_cycle=1))
+    service = ReviewExecutionControlService(store, FakeClock())
+
+    result = service.prepare("owner/repo", 1, "sha", 1, manual=False)
+
+    assert result.control is not None
+    assert result.control.next_resume_cycle == 2

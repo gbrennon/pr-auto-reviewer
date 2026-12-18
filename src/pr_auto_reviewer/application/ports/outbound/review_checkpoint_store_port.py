@@ -23,6 +23,13 @@ class ReviewCheckpointStorePort(Protocol):
         """Atomically claim a checkpoint for one execution owner."""
         ...
 
+    def reserve_checkpoint(
+        self,
+        checkpoint: ReviewCheckpoint,
+        owner: str | None = None,
+    ) -> ReviewCheckpoint | None:
+        """Atomically create or claim a fresh checkpoint."""
+        ...
     def save_checkpoint(
         self,
         checkpoint: ReviewCheckpoint,

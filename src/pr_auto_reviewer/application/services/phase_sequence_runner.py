@@ -5,6 +5,12 @@ from __future__ import annotations
 import json
 from dataclasses import replace
 
+from pr_auto_reviewer.application.dtos.phase_result_payload_codec import (
+    PhaseResultPayloadCodec,
+)
+from pr_auto_reviewer.application.dtos.review_finding_payload_codec import (
+    ReviewFindingPayloadCodec,
+)
 from pr_auto_reviewer.domain.exceptions.advisor_blocked_error import AdvisorBlockedError
 from pr_auto_reviewer.domain.exceptions.max_turns_exceeded_error import (
     MaxTurnsExceededError,
@@ -12,6 +18,7 @@ from pr_auto_reviewer.domain.exceptions.max_turns_exceeded_error import (
 from pr_auto_reviewer.domain.exceptions.review_budget_exhausted_error import (
     ReviewBudgetExhaustedError,
 )
+from pr_auto_reviewer.domain.exceptions.review_verdict_error import ReviewVerdictError
 from pr_auto_reviewer.domain.exceptions.unparseable_review_response_error import (
     UnparseableReviewResponseError,
 )
@@ -70,8 +77,14 @@ class PhaseSequenceRunner:
         initial_feedback: str = "",
     ):
         """Run every phase in order and assemble the resulting review."""
-        state = PhaseSequenceState(plan, context, initial_feedback, self._started)
-        state.next_brief = self._initial_brief(plan, context)
+        state = PhaseSequenceState(
+            plan,
+            context,
+            initial_feedback,
+            list(self._started),
+        )
+        self._restore_checkpoint_state(state)
+        state.next_brief = state.next_brief or self._initial_brief(plan, context)
         start_index = (
             context.execution_control.phase_index
             if context.execution_control is not None
@@ -126,6 +139,7 @@ class PhaseSequenceRunner:
             coverage,
             existing_ids,
             continuation_messages=continuation_messages,
+            phase_index=index,
         )
         result = self._run_phase(request)
         rerun = lambda corrected, ids: self._run_phase(
@@ -155,7 +169,14 @@ class PhaseSequenceRunner:
                 raise ReviewBudgetExhaustedError(
                     "Review conversation budget exhausted"
                 )
-            request.state.started[0] += 1
+            is_continuation = bool(request.continuation_messages) and (
+                request.phase_index
+                == request.state.context.execution_control.phase_index
+                if request.state.context.execution_control is not None
+                else False
+            )
+            if not is_continuation:
+                request.state.started[0] += 1
             try:
                 return self._dispatch_phase(request, tool)
             except (
@@ -180,12 +201,78 @@ class PhaseSequenceRunner:
                 model=context.model.strip(),
                 tool_execution=tool,
                 phase_name=request.phase.phase_name,
+                phase_index=request.phase_index,
+                total_phases=len(request.state.plan.phases),
+                aggregate_state=self._aggregate_state(request.state),
+                review_conversations=request.state.started[0],
                 existing_item_ids=request.existing_ids,
                 review_session=context.review_session,
                 purpose=self._purpose(request.phase),
                 execution_control=context.execution_control,
             )
         )
+
+    @staticmethod
+    def _aggregate_state(state: PhaseSequenceState) -> str:
+        return json.dumps(
+            {
+                "items": [
+                    ReviewFindingPayloadCodec.to_payload(item)
+                    for item in state.items
+                ],
+                "phase_results": {
+                    phase_id: PhaseResultPayloadCodec.to_payload(result)
+                    for phase_id, result in state.phase_results.items()
+                },
+                "next_brief": state.next_brief,
+                "previous_findings": state.previous_findings,
+            },
+            sort_keys=True,
+        )
+
+    def _restore_checkpoint_state(self, state: PhaseSequenceState) -> None:
+        control = state.context.execution_control
+        checkpoint = control.checkpoint if control is not None else None
+        if checkpoint is None:
+            return
+        counters = dict(checkpoint.counters)
+        state.started[0] = max(
+            state.started[0],
+            int(counters.get("review_conversations", 0)),
+        )
+        if not checkpoint.aggregate_state:
+            return
+        try:
+            payload = json.loads(checkpoint.aggregate_state)
+            state.items = [
+                ReviewFindingPayloadCodec.from_payload(item)
+                for item in payload.get("items", [])
+                if isinstance(item, dict)
+            ]
+            state.phase_results = {
+                phase_id: result
+                for phase_id, value in payload.get("phase_results", {}).items()
+                if isinstance(phase_id, str)
+                and (
+                    result := PhaseResultPayloadCodec.from_payload(value)
+                ) is not None
+            }
+            state.previous_findings = str(
+                payload.get("previous_findings", state.previous_findings)
+            )
+            state.next_brief = str(payload.get("next_brief", ""))
+        except (TypeError, ValueError, json.JSONDecodeError) as error:
+            raise ReviewVerdictError(
+                "Review checkpoint aggregate state is invalid."
+            ) from error
+        prior_results = [
+            state.phase_results.get(phase.phase_id)
+            for phase in state.plan.phases[: control.phase_index]
+        ]
+        prior_results = [result for result in prior_results if result is not None]
+        state.last_phase_result = prior_results[-1] if prior_results else None
+        if state.last_phase_result is not None:
+            state.suggestions_phase_result = state.last_phase_result
 
 
     def _checkpoint_messages(

@@ -26,6 +26,7 @@ class ReviewExecutionControl:
     current_turn: int = 0
     checkpoint: ReviewCheckpoint | None = None
     claim_owner: str = ""
+    resumed: bool = False
 
     @property
     def elapsed_seconds(self) -> float:

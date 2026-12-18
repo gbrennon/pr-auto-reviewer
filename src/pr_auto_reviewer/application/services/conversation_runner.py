@@ -14,6 +14,9 @@ from pr_auto_reviewer.application.dtos.agent_conversation_conversation_context i
 from pr_auto_reviewer.application.dtos.agent_conversation_loop_state import (
     ConversationLoopState,
 )
+from pr_auto_reviewer.application.dtos.phase_result_payload_codec import (
+    PhaseResultPayloadCodec,
+)
 from pr_auto_reviewer.application.ports.outbound.conversation_prompt_renderer_port import (
     ConversationPromptRendererPort,
 )
@@ -38,6 +41,7 @@ from pr_auto_reviewer.domain.exceptions.max_turns_exceeded_error import (
 from pr_auto_reviewer.domain.exceptions.review_pause_requested_error import (
     ReviewPauseRequestedError,
 )
+from pr_auto_reviewer.domain.exceptions.review_verdict_error import ReviewVerdictError
 from pr_auto_reviewer.domain.messages.commands.run_agent_conversation_command import (
     RunAgentConversationCommand,
 )
@@ -82,6 +86,12 @@ class ConversationRunner:
     def run(self, command: RunAgentConversationCommand) -> PhaseResult:
         """Run the conversation until a result or bounded exhaustion."""
         state, context = self._initial_state(command)
+        pending = self._pending_terminal_result(command)
+        if pending is not None:
+            return replace(
+                pending,
+                conversation_messages=tuple(state.messages),
+            )
         while state.guardrails.has_turns_remaining():
             should_continue, result = self._turn_processor.process(state, context)
             if result is not None:
@@ -270,19 +280,24 @@ class ConversationRunner:
             messages=tuple(
                 (message.role, message.content) for message in state.messages
             ),
-            counters=(
-                ("tool_calls", state.guardrails.tool_calls),
-                ("demands_issued", state.guardrails.demands_issued),
-                ("turn", state.guardrails.turn),
-            ),
             tool_evidence=tuple(
                 ("read_file", path)
                 for path in sorted(state.coverage.read_file_paths)
             ),
+            aggregate_state=command.aggregate_state,
+            counters=(
+                ("tool_calls", state.guardrails.tool_calls),
+                ("demands_issued", state.guardrails.demands_issued),
+                ("turn", state.guardrails.turn),
+                ("review_conversations", command.review_conversations),
+            ),
             pending_terminal_result=(
                 (
-                    ("verdict", terminal_result.llm_verdict or ""),
-                    ("summary", terminal_result.llm_summary),
+                    "payload",
+                    json.dumps(
+                        PhaseResultPayloadCodec.to_payload(terminal_result),
+                        sort_keys=True,
+                    ),
                 )
                 if terminal_result is not None
                 else ()
@@ -297,6 +312,37 @@ class ConversationRunner:
             phase_name=command.phase_name,
             completed_turn=update.current_turn,
         )
+
+    @staticmethod
+    def _pending_terminal_result(
+        command: RunAgentConversationCommand,
+    ) -> PhaseResult | None:
+        checkpoint = (
+            command.execution_control.checkpoint
+            if command.execution_control is not None
+            else None
+        )
+        if checkpoint is None or not checkpoint.pending_terminal_result:
+            return None
+        payload = dict(checkpoint.pending_terminal_result).get("payload")
+        if not isinstance(payload, str):
+            raise ReviewVerdictError(
+                "Review checkpoint pending terminal result is invalid."
+            )
+        try:
+            decoded = json.loads(payload)
+            if not isinstance(decoded, dict):
+                raise TypeError("pending result is not an object")
+            result = PhaseResultPayloadCodec.from_payload(decoded)
+        except (TypeError, ValueError, json.JSONDecodeError) as error:
+            raise ReviewVerdictError(
+                "Review checkpoint pending terminal result is invalid."
+            ) from error
+        if result is None or result.llm_verdict is None:
+            raise ReviewVerdictError(
+                "Review checkpoint pending terminal result is invalid."
+            )
+        return result
 
     def _restored_turn_state(self, checkpoint) -> ConversationTurnStateMachine:
         """Restore protocol state required for the next model turn."""
