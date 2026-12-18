@@ -109,7 +109,11 @@ class ToolTurnHandler:
             and tool_call.tool_name == "read_file"
             and changed_file_count >= _MIN_READ_FILE_REPLAY_FILES
         ):
-            state.repeated_tool_call_streak = 0
+            state.repeated_tool_call_streak += 1
+            if state.repeated_tool_call_streak >= _MAX_REPEATED_TOOL_CALLS:
+                raise ReviewBudgetExhaustedError(
+                    "Conversation made no progress after cached repeated tool calls"
+                )
             state.messages.append(
                 ConversationMessage(
                     role="user",

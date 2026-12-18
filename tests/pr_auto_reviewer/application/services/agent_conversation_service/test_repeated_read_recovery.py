@@ -1,6 +1,11 @@
 from pathlib import Path
 from unittest.mock import MagicMock
 
+import pytest
+
+from pr_auto_reviewer.domain.exceptions.review_budget_exhausted_error import (
+    ReviewBudgetExhaustedError,
+)
 from pr_auto_reviewer.domain.messages.commands.run_agent_conversation_command import (
     RunAgentConversationCommand,
 )
@@ -51,11 +56,16 @@ def test_repeated_read_file_reuses_result_after_replay_limit(
         model="test-model",
     )
 
-    result = _agent_service(
-        chat_port=mock_chat_port, command_bus=mock_command_bus,
-        max_turns=10,
-        prompt_renderer=FakeConversationPromptRenderer(),
-    ).run(command)
+    with pytest.raises(
+        ReviewBudgetExhaustedError,
+        match="cached repeated tool calls",
+    ):
+        _agent_service(
+            chat_port=mock_chat_port,
+            command_bus=mock_command_bus,
+            max_turns=10,
+            prompt_renderer=FakeConversationPromptRenderer(),
+        ).run(command)
 
-    assert result.llm_verdict == "approved"
     assert tool_execution.execute_tool.call_count == 3
+    assert mock_chat_port.send.call_count == 6
