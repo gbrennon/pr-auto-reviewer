@@ -32,6 +32,7 @@ class PhaseResultPayloadCodec:
             "read_file_calls": result.read_file_calls,
             "read_file_paths": list(result.read_file_paths),
             "run_snippet_calls": result.run_snippet_calls,
+            "tool_actions": list(result.tool_actions),
             "unread_changed_files": list(result.unread_changed_files),
             "skip_reasons": list(result.skip_reasons),
             "rejections": [
@@ -64,6 +65,7 @@ class PhaseResultPayloadCodec:
             read_file_calls=cls._integer(payload.get("read_file_calls")),
             read_file_paths=tuple(cls._texts(payload.get("read_file_paths"))),
             run_snippet_calls=cls._integer(payload.get("run_snippet_calls")),
+            tool_actions=tuple(cls._texts(payload.get("tool_actions"))),
             unread_changed_files=tuple(
                 cls._texts(payload.get("unread_changed_files"))
             ),
