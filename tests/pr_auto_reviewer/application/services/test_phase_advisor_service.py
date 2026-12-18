@@ -137,6 +137,34 @@ class TestPhaseAdvisor:
         assert event.role == "advisor"
         assert event.metadata["grade"] == "amazing"
         assert event.metadata["feedback"] == "grounded progress"
+    def test_assess_includes_ordered_tool_actions_in_evidence(self) -> None:
+        chat = MagicMock()
+        chat.send.return_value = '{"grade": "okok", "feedback": "saw actions"}'
+        advisor = PhaseAssessmentService(
+            chat_port=chat,
+            prompt_renderer=FakeContextPromptRenderer(),
+            logger=FakeLoggerPort(),
+        )
+
+        _assess(
+            advisor,
+            _phase(),
+            "assignment",
+            _phase_result(
+                tool_actions=("get_changed_files", "run_git", "read_file"),
+            ),
+            review_session="test-session",
+        )
+
+        user_message = next(
+            message
+            for message in chat.send.call_args.args[0]
+            if "Tool evidence:" in message.content
+        )
+        assert "get_changed_files, run_git, read_file" in user_message.content
+        assert "arguments" not in user_message.content
+        assert "secret" not in user_message.content
+
 
     def test_observe_publishes_exchange_with_grade_metadata(self) -> None:
         chat = MagicMock()
