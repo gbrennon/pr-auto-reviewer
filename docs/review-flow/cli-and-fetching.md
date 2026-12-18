@@ -61,3 +61,8 @@
   │  → review_service.execute(command)                            │
   └───────────────────────────────────────────────────────────────┘
 ```
+The CLI runner prepares a resumable execution control before dispatching the
+review. If the active-duration boundary is crossed after a completed model
+turn, the application returns a pause result instead of publishing a partial
+review. The runner prints the checkpoint and next eligible cycle, then retains
+the checkpoint for the daemon or a later explicit `review` command to resume.

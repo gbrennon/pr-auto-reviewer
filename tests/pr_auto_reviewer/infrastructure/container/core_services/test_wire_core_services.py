@@ -114,6 +114,26 @@ class TestWireCoreServices:
 
         assert result.llm_review._chat_client._timeout == 300
 
+    @pytest.mark.parametrize(("configured", "expected"), [(10, 10), (100, 20)])
+    def test_conversation_turn_budget_is_bounded(
+        self,
+        repo_context,
+        configured: int,
+        expected: int,
+    ) -> None:
+        config = Config(
+            env="test",
+            platform_mode=GitProvider.FORGEJO,
+            forgejo_manager_token="fj-own",
+            llm_max_turns=configured,
+        )
+
+        result = wire_core_services(config, repo_context)
+        dependencies = result.conversation_service._runner._dependencies
+
+        assert dependencies.max_turns == expected
+        assert dependencies.guardrail_scaling.max_turns_cap == expected
+
     def test_fragment_max_tokens_is_none_when_not_in_config(
         self,
         forgejo_config: Config,

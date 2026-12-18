@@ -222,6 +222,24 @@ class TestLoadConfig:
         cfg = load_config()
         assert cfg.review_max_tries == 2
 
+    def test_review_max_duration_defaults_to_ten_minutes(
+        self, monkeypatch, tmp_path: Path
+    ):
+        from pr_auto_reviewer.infrastructure.config.config import load_config
+
+        self._enter_dev_mode(tmp_path)
+        cfg = load_config()
+        assert cfg.review_max_duration_seconds == 600
+
+    def test_review_max_duration_from_environment(
+        self, monkeypatch, tmp_path: Path
+    ):
+        from pr_auto_reviewer.infrastructure.config.config import load_config
+
+        self._enter_dev_mode(tmp_path)
+        monkeypatch.setenv("REVIEW_MAX_DURATION_SECONDS", "17")
+        cfg = load_config()
+        assert cfg.review_max_duration_seconds == 17
 
     def test_github_settings(self, monkeypatch, tmp_path: Path):
         from pr_auto_reviewer.infrastructure.config.config import load_config

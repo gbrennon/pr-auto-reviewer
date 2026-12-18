@@ -58,6 +58,7 @@ _COMMAND_LINE_KEYS = {
     "PR_AUTO_REVIEWER_ENCRYPTION_KEY",
     "RUN_ONCE", "REPOS_FILTER", "REPOS_ALLOW_LIST", "FORCE_PR",
     "CLONE_PROTOCOL", "REVIEW_MAX_RETRIES", "REVIEW_MAX_TRIES",
+    "REVIEW_MAX_DURATION_SECONDS",
     "REMOTE_FAILURE_THRESHOLD", "REMOTE_FAILURE_INTERVAL_SECONDS",
     "REMOTE_FAILURE_INTERVAL_INCREMENT_SECONDS",
     "REMOTE_FAILURE_QUARANTINE_SECONDS",
@@ -209,6 +210,9 @@ class ConfigLoader:
         self._apply_runtime_environment(values)
         llm_max_retries = int(values.pop("LLM_MAX_RETRIES", 5))
         llm_max_turns = int(values.pop("LLM_MAX_TURNS", 10))
+        review_max_duration_seconds = int(
+            values.pop("REVIEW_MAX_DURATION_SECONDS", 600)
+        )
 
         advisor_max_blocks = int(values.pop("ADVISOR_MAX_BLOCKS", 2))
         review_max_conversations = int(
@@ -233,6 +237,7 @@ class ConfigLoader:
             advisor_max_blocks=advisor_max_blocks,
             review_max_conversations=review_max_conversations,
             review_max_tries=review_max_tries,
+            review_max_duration_seconds=review_max_duration_seconds,
             llm_call_budget=llm_call_budget,
             advisor_granularity=advisor_granularity,
             remote_failure_threshold=remote_failure_threshold,
@@ -269,6 +274,9 @@ class ConfigLoader:
         self._apply_runtime_environment(values)
         llm_max_retries = int(values.pop("LLM_MAX_RETRIES", 5))
         llm_max_turns = int(values.pop("LLM_MAX_TURNS", 10))
+        review_max_duration_seconds = int(
+            values.pop("REVIEW_MAX_DURATION_SECONDS", 600)
+        )
         advisor_max_blocks = int(values.pop("ADVISOR_MAX_BLOCKS", 2))
         review_max_conversations = int(
             values.pop("REVIEW_MAX_CONVERSATIONS", 48)
@@ -292,6 +300,7 @@ class ConfigLoader:
             advisor_max_blocks=advisor_max_blocks,
             review_max_conversations=review_max_conversations,
             review_max_tries=review_max_tries,
+            review_max_duration_seconds=review_max_duration_seconds,
             llm_call_budget=llm_call_budget,
             advisor_granularity=advisor_granularity,
             remote_failure_threshold=remote_failure_threshold,

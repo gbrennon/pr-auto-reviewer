@@ -41,6 +41,9 @@ from pr_auto_reviewer.application.ports.outbound.token_verifier_port import (
 from pr_auto_reviewer.application.services.pr_identifier_service import (
     PRIdentifierService,
 )
+from pr_auto_reviewer.application.services.review_execution_control_service import (
+    ReviewExecutionControlService,
+)
 from pr_auto_reviewer.domain.exceptions.advisor_blocked_error import (
     AdvisorBlockedError,
 )
@@ -77,6 +80,8 @@ class CliRunner:
         token_verifier: TokenVerifierPort | None = None,
         output_mode: str = "forgejo",
         list_allowed_repositories: ListAllowedRepositories | None = None,
+        execution_control_service: ReviewExecutionControlService | None = None,
+        current_cycle: int = 0,
     ) -> None:
         self._review_service = review_service
         self._process_commands_service = process_commands_service
@@ -88,6 +93,8 @@ class CliRunner:
         self._notifier = notifier
         self._token_verifier = token_verifier
         self._output_mode = output_mode
+        self._execution_control_service = execution_control_service
+        self._current_cycle = current_cycle
 
     def run(self, argv: list[str]) -> int:
         """Run the CLI with the given arguments."""
@@ -180,6 +187,20 @@ class CliRunner:
             )
             print("[verbose] Submitting review...")
 
+        control = None
+        if self._execution_control_service is not None:
+            preparation = self._execution_control_service.prepare(
+                pr.pr_id.repository,
+                pr.pr_id.number,
+                str(pr.head_sha),
+                self._current_cycle,
+                manual=True,
+            )
+            if preparation.should_skip:
+                print(f"Review not required for PR #{args.pr}")
+                return 0
+            control = preparation.control
+
         request = ReviewPullRequestRequest(
             repository=pr.pr_id.repository,
             pull_request_number=pr.pr_id.number,
@@ -192,12 +213,27 @@ class CliRunner:
             latest_review_id=pr.latest_review_id,
             latest_review_dismissed=pr.latest_review_dismissed,
             target_branch=pr.target_branch,
+            execution_control=control,
         )
 
         HttpRequestCounter.instance().reset()
         started_at = time.perf_counter()
+        paused = False
+        failed = False
         try:
             result = self._review_service.execute(request)
+            if result.pause is not None:
+                paused = True
+                pause = result.pause
+                duration = self._format_duration(pause.elapsed_seconds)
+                print(
+                    f"Review paused for {request.repository} PR #{args.pr} "
+                    f"phase={pause.phase_name or 'unknown'} "
+                    f"turn={pause.completed_turn} elapsed={duration} "
+                    f"checkpoint={pause.checkpoint_id} "
+                    f"next-resume-cycle={pause.next_resume_cycle}"
+                )
+                return 0
             if not result.reviewed:
                 print(f"Review not required for PR #{args.pr}")
                 return 0
@@ -218,6 +254,7 @@ class CliRunner:
                 )
             return 0
         except AdvisorBlockedError as e:
+            failed = True
             print(f"Error: advisor blocked the review phase — {e}")
             if self._notifier:
                 self._notifier.notify_error(
@@ -227,6 +264,7 @@ class CliRunner:
                 traceback.print_exc()
             return 1
         except LlmUnavailableError as e:
+            failed = True
             print("Error: LLM host unreachable — cancelling review")
             if self._notifier:
                 self._notifier.notify_error(
@@ -235,6 +273,7 @@ class CliRunner:
                 traceback.print_exc()
             return 1
         except ReviewVerdictError as e:
+            failed = True
             duration = self._format_duration(
                 e.duration_seconds
                 if e.duration_seconds is not None
@@ -250,11 +289,13 @@ class CliRunner:
                 traceback.print_exc()
             return 1
         except ReviewPublishError as e:
+            failed = True
             print(f"Error: {e}")
             if self._notifier:
                 self._notifier.notify_error("Review publish failed", e)
             return 1
         except (DomainError, requests.RequestException, RuntimeError, ValueError) as e:
+            failed = True
             print(f"Error: {e}")
             if self._notifier:
                 self._notifier.notify_error(
@@ -264,6 +305,15 @@ class CliRunner:
                 traceback.print_exc()
             return 1
         finally:
+            if self._execution_control_service is not None:
+                self._execution_control_service.finalize(
+                    control,
+                    paused=paused,
+                    failed=failed,
+                    repository=request.repository,
+                    pr_number=request.pull_request_number,
+                    head_sha=request.head_sha,
+                )
             HttpRequestCounter.instance().log_summary()
 
     def _format_duration(self, duration_seconds: float) -> str:

@@ -88,6 +88,12 @@ from pr_auto_reviewer.application.services.phase_turn_observer_service import (
 from pr_auto_reviewer.application.services.remediation_audit_service import (
     RemediationAuditService,
 )
+from pr_auto_reviewer.application.services.review_execution_control_service import (
+    ReviewExecutionControlService,
+)
+from pr_auto_reviewer.application.services.review_timing_controller import (
+    ReviewTimingController,
+)
 from pr_auto_reviewer.application.services.turn_parser_service import TurnParserService
 from pr_auto_reviewer.application.services.verification_audit_transcript_runner import (
     VerificationAuditTranscriptRunner,
@@ -318,6 +324,8 @@ def wire_core_services(
     config: Config,
     repository_context: RepositoryContextPort,
     *,
+    timing_controller: ReviewTimingController | None = None,
+    execution_control_service: ReviewExecutionControlService | None = None,
     _config_dir: Path | None = None,
 ) -> CoreServices:
     """Build and wire all core (non-platform) services."""
@@ -340,7 +348,14 @@ def wire_core_services(
     chat_client = ChatClientFactory.create(config)
     command_bus = InMemoryCommandBus()
     event_bus = InMemoryEventBus()
-    guardrail_scaling = GuardrailScalingConfig()
+    default_guardrail_scaling = GuardrailScalingConfig()
+    guardrail_scaling = GuardrailScalingConfig(
+        max_turns_cap=min(
+            config.llm_max_turns,
+            default_guardrail_scaling.max_turns_cap,
+        ),
+    )
+    effective_max_turns = guardrail_scaling.max_turns_cap
     turn_parser = TurnParserService(ReviewResponseParser())
     conversation_logger = MarkdownConversationLogger(
         base_dir=artifact_root / "conversations"
@@ -371,12 +386,14 @@ def wire_core_services(
         command_bus=command_bus,
         logger=logger_port,
         conversation_logger=conversation_logger,
-        max_turns=config.llm_max_turns,
+        max_turns=effective_max_turns,
         guardrail_scaling=guardrail_scaling,
         turn_observer=turn_observer,
         max_advisor_blocks=config.advisor_max_blocks,
         prompt_renderer=renderer,
         tool_execution_factory=conversation_tool_factory,
+        timing_controller=timing_controller,
+        execution_control_service=execution_control_service,
     )
     conversation_runner = AgentConversationCommandRunner(conversation_dependencies)
     conversation_service = AgentConversationService(
@@ -397,7 +414,7 @@ def wire_core_services(
             )
         ),
         command_bus=command_bus,
-        max_turns=config.llm_max_turns,
+        max_turns=effective_max_turns,
         prompt_renderer=renderer,
         logger=logger_port,
         guardrail_scaling=guardrail_scaling,

@@ -31,6 +31,7 @@ class TestPollingDaemonConfig:
         )
 
         assert config.poll_interval_seconds == 60
+        assert config.review_max_duration_seconds == 600
         assert config.repos_filter is None
         assert config.run_once is False
 

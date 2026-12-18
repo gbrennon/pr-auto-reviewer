@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass
 
+from pr_auto_reviewer.domain.value_objects.review_pause import ReviewPause
+
 
 @dataclass(frozen=True)
 class ReviewPullRequestResponse:
@@ -9,3 +11,4 @@ class ReviewPullRequestResponse:
 
     duration_seconds: float | None
     reviewed: bool
+    pause: ReviewPause | None = None
