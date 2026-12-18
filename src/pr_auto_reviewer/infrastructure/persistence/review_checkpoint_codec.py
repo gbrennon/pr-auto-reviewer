@@ -505,6 +505,7 @@ class ReviewCheckpointCodec:
                 if not cls._is_nonnegative_int(getattr(value, field_name)):
                     raise TypeError(f"checkpoint phase {field_name} is invalid")
             cls._require_string_tuple(value.read_file_paths)
+            cls._require_string_tuple(value.tool_actions)
             cls._require_string_tuple(value.unread_changed_files)
             cls._require_string_list(value.skip_reasons)
             if not isinstance(value.rejections, tuple) or any(
