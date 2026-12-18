@@ -35,6 +35,9 @@ from pr_auto_reviewer.application.services.verdict_turn_handler import (
 from pr_auto_reviewer.domain.exceptions.max_turns_exceeded_error import (
     MaxTurnsExceededError,
 )
+from pr_auto_reviewer.domain.exceptions.review_pause_requested_error import (
+    ReviewPauseRequestedError,
+)
 from pr_auto_reviewer.domain.messages.commands.run_agent_conversation_command import (
     RunAgentConversationCommand,
 )
@@ -45,10 +48,16 @@ from pr_auto_reviewer.domain.value_objects.conversation_message import (
     ConversationMessage,
 )
 from pr_auto_reviewer.domain.value_objects.conversation_prompt import ConversationPrompt
+from pr_auto_reviewer.domain.value_objects.conversation_turn_state import (
+    ConversationTurnState,
+)
 from pr_auto_reviewer.domain.value_objects.conversation_turn_state_machine import (
     ConversationTurnStateMachine,
 )
 from pr_auto_reviewer.domain.value_objects.phase_result import PhaseResult
+from pr_auto_reviewer.domain.value_objects.review_checkpoint_update import (
+    ReviewCheckpointUpdate,
+)
 
 
 class ConversationRunner:
@@ -80,6 +89,7 @@ class ConversationRunner:
                     result,
                     conversation_messages=tuple(state.messages),
                 )
+            self._raise_pause_if_needed(command, state, None)
             if not should_continue:
                 break
         return self._exhausted_result(state, context)
@@ -107,9 +117,23 @@ class ConversationRunner:
             command.repo_path,
             list(coverage.readable_coverage_files),
         )
+        guardrails, coverage = self._restore_checkpoint_state(
+            guardrails,
+            coverage,
+            command,
+        )
         context = ConversationContext(command, coverage, guardrails)
         file_listing = "\n  - ".join(command.changed_files) or "(none)"
-        messages = list(command.continuation_messages) or [
+        checkpoint = command.execution_control.checkpoint if command.execution_control else None
+        saved_messages = (
+            tuple(
+                ConversationMessage(role=role, content=content)
+                for role, content in checkpoint.messages
+            )
+            if checkpoint is not None
+            else ()
+        )
+        messages = list(command.continuation_messages or saved_messages) or [
             ConversationMessage(role="system", content=command.system_prompt),
             self._prompt_renderer.render(
                 ConversationPrompt.INITIAL_USER,
@@ -141,7 +165,7 @@ class ConversationRunner:
             repeated_tool_call_streak=0,
             read_file_replays={},
             last_verdict=None,
-            turn_state=ConversationTurnStateMachine.initial(),
+            turn_state=self._restored_turn_state(checkpoint),
         )
         return state, context
 
@@ -154,7 +178,15 @@ class ConversationRunner:
             self._coverage_tracker.autofill(
                 state, context, reserve_coverage=True,
             )
-        forced_result = self._verdict_handler.attempt_final(state, context)
+        forced_result = self._verdict_handler.attempt_final(
+            state,
+            context,
+            on_completed_turn=lambda result: self._raise_pause_if_needed(
+                context.command,
+                state,
+                result,
+            ),
+        )
         if forced_result is not None:
             return replace(
                 forced_result,
@@ -179,6 +211,110 @@ class ConversationRunner:
             f"Phase exceeded max turns ({state.guardrails.max_turns}) "
             f"without a verdict. Full conversation dumped to {dump_path}"
         )
+
+    def _restore_checkpoint_state(
+        self,
+        guardrails: ConversationGuardrails,
+        coverage,
+        command: RunAgentConversationCommand,
+    ) -> tuple[ConversationGuardrails, object]:
+        """Restore persisted counters and inspected-file evidence."""
+        checkpoint = command.execution_control.checkpoint if command.execution_control else None
+        if checkpoint is None:
+            return guardrails, coverage
+        counters = dict(checkpoint.counters)
+        paths = frozenset(
+            value
+            for kind, value in checkpoint.tool_evidence
+            if kind == "read_file"
+        )
+        return (
+            replace(
+                guardrails,
+                tool_calls=counters.get("tool_calls", guardrails.tool_calls),
+                demands_issued=counters.get(
+                    "demands_issued",
+                    guardrails.demands_issued,
+                ),
+                turn=counters.get("turn", guardrails.turn),
+            ),
+            replace(
+                coverage,
+                read_file_paths=paths,
+                read_file_count=len(paths),
+            ),
+        )
+
+    def _raise_pause_if_needed(
+        self,
+        command: RunAgentConversationCommand,
+        state: ConversationLoopState,
+        terminal_result: PhaseResult | None,
+    ) -> None:
+        """Checkpoint the latest turn before issuing another fallback request."""
+        control = command.execution_control
+        timing = self._dependencies.timing_controller
+        coordinator = self._dependencies.execution_control_service
+        if control is None or timing is None or coordinator is None:
+            return
+        if not timing.after_completed_turn(control):
+            return
+        update = ReviewCheckpointUpdate(
+            phase_name=command.phase_name,
+            phase_index=command.phase_index,
+            current_turn=(
+                terminal_result.turn_count
+                if terminal_result is not None
+                else state.guardrails.turn
+            ),
+            messages=tuple(
+                (message.role, message.content) for message in state.messages
+            ),
+            counters=(
+                ("tool_calls", state.guardrails.tool_calls),
+                ("demands_issued", state.guardrails.demands_issued),
+                ("turn", state.guardrails.turn),
+            ),
+            tool_evidence=tuple(
+                ("read_file", path)
+                for path in sorted(state.coverage.read_file_paths)
+            ),
+            pending_terminal_result=(
+                (
+                    ("verdict", terminal_result.llm_verdict or ""),
+                    ("summary", terminal_result.llm_summary),
+                )
+                if terminal_result is not None
+                else ()
+            ),
+            turn_state=state.turn_state.current.value,
+            completed_tool_cycles=state.turn_state.completed_tool_cycles,
+        )
+        updated_control = coordinator.checkpoint(control, update)
+        raise ReviewPauseRequestedError(
+            "Review active-duration boundary crossed; checkpoint retained.",
+            updated_control,
+            phase_name=command.phase_name,
+            completed_turn=update.current_turn,
+        )
+
+    def _restored_turn_state(self, checkpoint) -> ConversationTurnStateMachine:
+        """Restore protocol state required for the next model turn."""
+        if checkpoint is None:
+            return ConversationTurnStateMachine.initial()
+        try:
+            current = ConversationTurnState(checkpoint.turn_state)
+        except ValueError:
+            current = ConversationTurnState.AWAITING_MODEL_TURN
+        cycles = checkpoint.completed_tool_cycles
+        if (
+            current is ConversationTurnState.AWAITING_MODEL_TURN
+            and cycles == 0
+            and checkpoint.tool_evidence
+        ):
+            current = ConversationTurnState.RESULT_DELIVERED
+            cycles = 1
+        return ConversationTurnStateMachine(current, cycles)
 
     def _scaled_guardrails(
         self,

@@ -32,6 +32,9 @@ class ReviewConfigParser:
             review_max_conversations=review_max_conversations,
             review_max_retries=int(source.get("REVIEW_MAX_RETRIES", "1")),
             review_max_tries=review_max_tries,
+            review_max_duration_seconds=int(
+                source.get("REVIEW_MAX_DURATION_SECONDS", "600")
+            ),
             advisor_granularity=granularity,
             poll_interval=int(source.get("POLL_INTERVAL", "60")),
             run_once=source.get("RUN_ONCE", "").lower() in ("true", "1", "yes"),

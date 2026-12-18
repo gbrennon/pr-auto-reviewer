@@ -19,6 +19,12 @@ from pr_auto_reviewer.application.ports.outbound.phase_turn_observer_port import
 from pr_auto_reviewer.application.ports.outbound.tool_execution_factory_port import (
     ToolExecutionFactoryPort,
 )
+from pr_auto_reviewer.application.services.review_execution_control_service import (
+    ReviewExecutionControlService,
+)
+from pr_auto_reviewer.application.services.review_timing_controller import (
+    ReviewTimingController,
+)
 from pr_auto_reviewer.domain.ports.logger_port import LoggerPort
 from pr_auto_reviewer.domain.value_objects.conversation_guardrails import (
     ConversationGuardrails,
@@ -46,6 +52,8 @@ class AgentConversationDependencies:
     guardrail_scaling: GuardrailScalingConfig = field(
         default_factory=GuardrailScalingConfig,
     )
+    timing_controller: ReviewTimingController | None = None
+    execution_control_service: ReviewExecutionControlService | None = None
 
     def build_guardrails(self) -> ConversationGuardrails:
         """Build immutable base guardrails for one conversation."""

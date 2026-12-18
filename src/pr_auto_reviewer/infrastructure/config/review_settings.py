@@ -17,6 +17,7 @@ class ReviewSettings:
     review_max_conversations: int
     review_max_retries: int
     review_max_tries: int
+    review_max_duration_seconds: int
     advisor_granularity: AdvisorGranularity
     poll_interval: int
     run_once: bool

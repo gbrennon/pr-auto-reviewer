@@ -9,6 +9,9 @@ from pr_auto_reviewer.domain.entities.pull_request import PullRequest
 from pr_auto_reviewer.domain.exceptions.review_budget_exhausted_error import (
     ReviewBudgetExhaustedError,
 )
+from pr_auto_reviewer.domain.exceptions.review_pause_requested_error import (
+    ReviewPauseRequestedError,
+)
 from pr_auto_reviewer.domain.exceptions.review_verdict_error import ReviewVerdictError
 from pr_auto_reviewer.domain.messages.commands.review_pull_request_command import (
     ReviewPullRequestCommand,
@@ -18,6 +21,7 @@ from pr_auto_reviewer.domain.value_objects.pull_request_diff import PullRequestD
 from pr_auto_reviewer.domain.value_objects.review_execution_result import (
     ReviewExecutionResult,
 )
+from pr_auto_reviewer.domain.value_objects.review_pause import ReviewPause
 from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
 
 from ...domain.services.blocking_review_policy import BlockingReviewPolicy
@@ -74,6 +78,19 @@ class ReviewExecution:
                 raise ReviewVerdictError(
                     "Review completed without findings; no publishable review exists."
                 )
+        except ReviewPauseRequestedError as exc:
+            control = exc.control
+            return ReviewExecutionResult(
+                reviewed=False,
+                duration_seconds=control.active_elapsed_seconds,
+                pause=ReviewPause(
+                    checkpoint_id=control.checkpoint_id,
+                    phase_name=exc.phase_name,
+                    completed_turn=exc.completed_turn,
+                    elapsed_seconds=control.active_elapsed_seconds,
+                    next_resume_cycle=control.next_resume_cycle,
+                ),
+            )
         except ReviewBudgetExhaustedError as exc:
             raise ReviewVerdictError(
                 "Review budget exhausted without a publishable verdict.",

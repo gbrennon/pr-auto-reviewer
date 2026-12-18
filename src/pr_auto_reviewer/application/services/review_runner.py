@@ -84,11 +84,16 @@ class ReviewRunner:
                 repo_path=repo_path,
                 changed_files=changed_files,
                 model=self._model_name(),
-                review_session=datetime.now(UTC).strftime("%Y%m%d_%H%M%S"),
+                review_session=(
+                    command.execution_control.review_session
+                    if command.execution_control is not None
+                    else datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
+                ),
                 base_sha=base_sha,
                 existing_item_ids=self._history_policy.historical_ids(pr),
                 prior_items=list(prior.items),
                 prior_suggestions=list(prior.suggestions),
+                execution_control=command.execution_control,
             )
         )
 

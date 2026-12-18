@@ -31,6 +31,9 @@ from pr_auto_reviewer.application.ports.outbound.pull_request_repository_port im
 from pr_auto_reviewer.application.services.pr_identifier_service import (
     PRIdentifierService,
 )
+from pr_auto_reviewer.application.services.review_execution_control_service import (
+    ReviewExecutionControlService,
+)
 from pr_auto_reviewer.domain.entities.pull_request import PullRequest
 from pr_auto_reviewer.domain.exceptions.empty_diff_error import EmptyDiffError
 from pr_auto_reviewer.domain.exceptions.llm_unavailable_error import LlmUnavailableError
@@ -101,6 +104,7 @@ class PollingDaemon:
         runtime_state: DaemonRuntimeStatePort | None = None,
         config_reloader: ConfigReloaderPort | None = None,
         command_failure_backoff: RemoteHostBackoff | None = None,
+        execution_control_service: ReviewExecutionControlService | None = None,
     ) -> None:
         self._config = config
         self._repo_lister = repo_lister
@@ -122,6 +126,11 @@ class PollingDaemon:
             if command_failure_backoff is not None
             else RemoteHostBackoff()
         )
+        self._execution_control_service = execution_control_service
+        if self._execution_control_service is not None:
+            self._execution_control_service.update_review_time_policy(
+                config.review_time_policy
+            )
         self._force_pr = getattr(config, "force_pr", None)
         self._llm_retry_at = 0.0
         self._current_cycle = 0
@@ -176,11 +185,16 @@ class PollingDaemon:
         new_daemon_config = replace(
             self._config,
             poll_interval_seconds=new_config.poll_interval,
+            review_max_duration_seconds=new_config.review_max_duration_seconds,
             repos_allow_list=new_config.repos_allow_list,
             repos_filter=new_config.repos_filter or None,
         )
         holder = self.__dict__
         holder["_config"] = new_daemon_config
+        if self._execution_control_service is not None:
+            self._execution_control_service.update_review_time_policy(
+                new_daemon_config.review_time_policy
+            )
         holder["_repository_allow_list"] = RepositoryAllowList.from_entries(
             new_config.repos_allow_list
         )
@@ -258,6 +272,20 @@ class PollingDaemon:
         )
         self._record_runtime_status(DaemonState.REVIEWING, current_review=active)
 
+        control = None
+        if self._execution_control_service is not None and not self._config.run_once:
+            preparation = self._execution_control_service.prepare(
+                pr.pr_id.repository,
+                pr.pr_id.number,
+                str(pr.head_sha),
+                self._current_cycle,
+                manual=False,
+            )
+            if preparation.should_skip:
+                self._record_runtime_status(DaemonState.IDLE)
+                return
+            control = preparation.control
+
         request = ReviewPullRequestRequest(
             repository=pr.pr_id.repository,
             pull_request_number=pr.pr_id.number,
@@ -270,12 +298,30 @@ class PollingDaemon:
             latest_review_id=pr.latest_review_id,
             latest_review_dismissed=pr.latest_review_dismissed,
             target_branch=pr.target_branch,
+            execution_control=control,
         )
 
         HttpRequestCounter.instance().reset()
         failure_error: str | None = None
+        paused = False
+        failed = False
         try:
             result = self._review_service.execute(request)
+            if result.pause is not None:
+                paused = True
+                pause = result.pause
+                logger.info(
+                    "Review paused for PR #%d in %s at phase=%s turn=%d "
+                    "elapsed=%ss checkpoint=%s next_resume_cycle=%d",
+                    pr.pr_id.number,
+                    pr.pr_id.repository,
+                    pause.phase_name or "unknown",
+                    pause.completed_turn,
+                    int(pause.elapsed_seconds),
+                    pause.checkpoint_id,
+                    pause.next_resume_cycle,
+                )
+                return
             if not result.reviewed:
                 return
             logger.info("Reviewed PR #%d in %s", pr.pr_id.number, pr.pr_id.repository)
@@ -296,6 +342,7 @@ class PollingDaemon:
         except EmptyDiffError:
             logger.warning("Empty diff, skipping PR #%d", pr.pr_id.number)
         except RepositoryFetchError as e:
+            failed = True
             failure_error = self._exception_message(e)
             self._cycle_error = failure_error
             logger.warning(
@@ -303,6 +350,7 @@ class PollingDaemon:
                 pr.pr_id.number, pr.pr_id.repository, e,
             )
         except LlmUnavailableError as e:
+            failed = True
             failure_error = self._exception_message(e)
             self._cycle_error = failure_error
             self._llm_retry_at = (
@@ -316,10 +364,12 @@ class PollingDaemon:
                 )
             raise
         except ReviewPublishError as e:
+            failed = True
             failure_error = self._exception_message(e)
             self._cycle_error = failure_error
             logger.error("Publish failed for PR #%d: %s", pr.pr_id.number, e)
         except ReviewVerdictError as e:
+            failed = True
             failure_error = self._review_failure_message(pr, e)
             self._cycle_error = failure_error
             duration = (
@@ -339,10 +389,20 @@ class PollingDaemon:
             if self._notifier:
                 self._notifier.notify_error(message, e)
         except Exception as e:
+            failed = True
             failure_error = self._exception_message(e)
             self._cycle_error = failure_error
             logger.exception("Unexpected error processing PR #%d", pr.pr_id.number)
         finally:
+            if self._execution_control_service is not None:
+                self._execution_control_service.finalize(
+                    control,
+                    paused=paused,
+                    failed=failed,
+                    repository=request.repository,
+                    pr_number=request.pull_request_number,
+                    head_sha=request.head_sha,
+                )
             self._record_runtime_status(
                 DaemonState.ERROR if failure_error is not None else DaemonState.IDLE,
                 error=failure_error,

@@ -7,6 +7,8 @@ from pathlib import Path
 
 from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
 
+from .review_execution_control import ReviewExecutionControl
+
 
 @dataclass(frozen=True)
 class ReviewExecutionContext:
@@ -16,6 +18,7 @@ class ReviewExecutionContext:
     changed_files: tuple[str, ...]
     model: str
     review_session: str = ""
+    execution_control: ReviewExecutionControl | None = None
     base_sha: str = ""
     existing_item_ids: frozenset[str] = frozenset()
     pr_identifier_service: str = ""

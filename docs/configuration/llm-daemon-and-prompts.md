@@ -5,9 +5,12 @@
 | `LLM_HOST` | — | LLM API endpoint; must be explicitly configured |
 | `LLM_MODEL` | — | Model name |
 | `LLM_TIMEOUT` | `120` | Seconds before a generation request times out |
+| `LLM_MAX_TURNS` | `10` | Maximum conversation turns per phase; use `20` as the bounded live-review setting |
 | `MAX_CONTEXT_TOKENS` | `24000` | Maximum chat history tokens sent to the LLM |
 | `LLM_MAX_RETRIES` | `5` | Max retries on transient LLM errors |
 | `REVIEW_MAX_RETRIES` | `1` | Max complete review attempts after a failed review |
+| `REVIEW_MAX_DURATION_SECONDS` | `600` | Active seconds allowed per review segment before pausing |
+
 
 ## Guardrail scaling
 

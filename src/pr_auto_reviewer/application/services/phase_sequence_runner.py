@@ -72,7 +72,14 @@ class PhaseSequenceRunner:
         """Run every phase in order and assemble the resulting review."""
         state = PhaseSequenceState(plan, context, initial_feedback, self._started)
         state.next_brief = self._initial_brief(plan, context)
+        start_index = (
+            context.execution_control.phase_index
+            if context.execution_control is not None
+            else 0
+        )
         for index, phase in enumerate(plan.phases):
+            if index < start_index:
+                continue
             try:
                 result = self._run_iteration(state, index, phase)
             except ReviewBudgetExhaustedError:
@@ -111,7 +118,15 @@ class PhaseSequenceRunner:
             item.id for item in state.items if item.id
         )
         coverage = state.context.changed_files if index == 0 else ()
-        request = PhaseRunRequest(phase, prompt, state, coverage, existing_ids)
+        continuation_messages = self._checkpoint_messages(state, index)
+        request = PhaseRunRequest(
+            phase,
+            prompt,
+            state,
+            coverage,
+            existing_ids,
+            continuation_messages=continuation_messages,
+        )
         result = self._run_phase(request)
         rerun = lambda corrected, ids: self._run_phase(
             replace(
@@ -168,9 +183,28 @@ class PhaseSequenceRunner:
                 existing_item_ids=request.existing_ids,
                 review_session=context.review_session,
                 purpose=self._purpose(request.phase),
+                execution_control=context.execution_control,
             )
         )
 
+
+    def _checkpoint_messages(
+        self,
+        state: PhaseSequenceState,
+        index: int,
+    ):
+        """Return saved messages when resuming the paused phase."""
+        control = state.context.execution_control
+        if control is None or control.phase_index != index or control.checkpoint is None:
+            return ()
+        from pr_auto_reviewer.domain.value_objects.conversation_message import (
+            ConversationMessage,
+        )
+
+        return tuple(
+            ConversationMessage(role=role, content=content)
+            for role, content in control.checkpoint.messages
+        )
 
     def _tool_for(self, state: PhaseSequenceState) -> object:
         return self._dependencies.tool_factory(

@@ -6,6 +6,7 @@ from .api_access_capability_query_port import ApiAccessCapabilityQueryPort
 from .api_access_capability_store_port import ApiAccessCapabilityStorePort
 from .audit_transcript_runner_port import AuditTranscriptRunner
 from .changeset_fetcher_port import ChangesetFetcherPort
+from .clock_port import ClockPort
 from .command_bus_port import CommandBusPort
 from .comment_publisher_port import CommentPublisherPort
 from .comment_reader_port import CommentReaderPort
@@ -31,6 +32,7 @@ from .pull_request_repository_port import PullRequestRepositoryPort
 from .reason_factory_port import ReasonFactoryPort
 from .repository_context_port import RepositoryContextPort
 from .response_parser_port import ResponseParserPort
+from .review_checkpoint_store_port import ReviewCheckpointStorePort
 from .review_publisher_port import ReviewPublisherPort
 from .review_reader_port import ReviewReaderPort
 from .service_log_reader_port import ServiceLogReaderPort
@@ -45,6 +47,7 @@ __all__ = [
     "ApiAccessCapabilityStorePort",
     "AuditTranscriptRunner",
     "ChangesetFetcherPort",
+    "ClockPort",
     "CommandBusPort",
     "CommentPublisherPort",
     "CommentReaderPort",
@@ -68,6 +71,7 @@ __all__ = [
     "ReasonFactoryPort",
     "RepositoryContextPort",
     "ResponseParserPort",
+    "ReviewCheckpointStorePort",
     "ReviewPublisherPort",
     "ReviewReaderPort",
     "ServiceLogReaderPort",
