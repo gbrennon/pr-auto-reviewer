@@ -7,6 +7,9 @@ from pr_auto_reviewer.application.services.phase_adjudication_request import (
     PhaseAdjudicationRequest,
 )
 from pr_auto_reviewer.application.services.phase_adjudicator import PhaseAdjudicator
+from pr_auto_reviewer.application.services.phase_assessment_service import (
+    PhaseAssessmentService,
+)
 from pr_auto_reviewer.domain.entities.engineer_agent import EngineerAgent
 from pr_auto_reviewer.domain.value_objects.advisor_directive import AdvisorDirective
 from pr_auto_reviewer.domain.value_objects.phase_result import PhaseResult
@@ -15,6 +18,7 @@ from pr_auto_reviewer.domain.value_objects.review_execution_context import (
 )
 from pr_auto_reviewer.domain.value_objects.review_phase import ReviewPhase
 from pr_auto_reviewer.domain.value_objects.sub_agent_grade import SubAgentGrade
+from tests.fakes import FakeContextPromptRenderer
 from tests.pr_auto_reviewer.application.services.fake_logger import FakeLoggerPort
 
 
@@ -33,6 +37,19 @@ class RecordingManager:
     def brief(self, *, findings_summary: str, **_: object) -> str:
         self.calls.append(findings_summary)
         return "simplified assignment"
+
+
+class EvidenceAwareAdvisorChat:
+    def __init__(self) -> None:
+        self.prompts: list[str] = []
+
+    def send(self, messages: list[object], **_: object) -> str:
+        prompt = messages[-1].content
+        self.prompts.append(prompt)
+        required = ("get_changed_files", "run_git", "read_file")
+        if all(action in prompt for action in required):
+            return '{"grade": "acceptable", "feedback": "all required tools are evidenced"}'
+        return '{"grade": "dont_do_this", "feedback": "missing required tools"}'
 
 
 class TestPhaseAdjudicator:
@@ -69,6 +86,53 @@ class TestPhaseAdjudicator:
             rerun=rerun,
         )
         return PhaseAdjudicator(dependencies), request
+
+    def test_action_evidence_prevents_false_missing_tool_correction(self) -> None:
+        chat = EvidenceAwareAdvisorChat()
+        advisor = PhaseAssessmentService(
+            chat_port=chat,
+            prompt_renderer=FakeContextPromptRenderer(),
+            logger=FakeLoggerPort(),
+        )
+        dependencies = MultiPhaseReviewDependencies(
+            command_bus=object(),
+            tool_factory=lambda *_: object(),
+            logger=FakeLoggerPort(),
+            advisor=advisor,
+        )
+        phase_result = PhaseResult(
+            tool_actions=("get_changed_files", "run_git", "read_file"),
+        )
+        rerun_calls: list[str] = []
+        request = PhaseAdjudicationRequest(
+            phase_result=phase_result,
+            context=ReviewExecutionContext(
+                repo_path=Path("."),
+                changed_files=("src/example.py",),
+                model="test-model",
+                review_session="test-session",
+            ),
+            prompt="inspect the diff",
+            assignment="find bugs",
+            rerun=lambda prompt, _: (rerun_calls.append(prompt) or PhaseResult()),
+        )
+
+        result = PhaseAdjudicator(dependencies).adjudicate(
+            ReviewPhase(
+                phase_id="engineer",
+                phase_name="Engineer Review",
+                system_prompt="review",
+                role=EngineerAgent(),
+            ),
+            request,
+        )
+
+        assert result == phase_result
+        assert rerun_calls == []
+        assert all(
+            action in chat.prompts[0]
+            for action in ("get_changed_files", "run_git", "read_file")
+        )
 
     def test_replans_d_grade_until_subagent_is_acceptable(self) -> None:
         manager = RecordingManager()
