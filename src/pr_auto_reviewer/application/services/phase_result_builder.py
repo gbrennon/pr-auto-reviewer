@@ -96,6 +96,7 @@ class PhaseResultBuilder:
             read_file_calls=evidence.read_file_calls,
             read_file_paths=evidence.read_file_paths,
             run_snippet_calls=evidence.run_snippet_calls,
+            tool_actions=evidence.tool_actions,
             unread_changed_files=evidence.unread_changed_files,
             skip_reasons=data.skip_reasons,
             rejections=data.rejections,
@@ -117,6 +118,7 @@ class PhaseResultBuilder:
             read_file_calls=values.get("read_file_calls", 0),
             read_file_paths=values.get("read_file_paths", ()),
             run_snippet_calls=values.get("run_snippet_calls", 0),
+            tool_actions=values.get("tool_actions", ()),
             unread_changed_files=values.get("unread_changed_files", ()),
             accumulated_praise=tuple(values.get("accumulated_praise") or ()),
             accumulated_suggestions=tuple(
