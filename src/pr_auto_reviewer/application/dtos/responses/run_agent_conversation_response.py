@@ -25,3 +25,4 @@ class RunAgentConversationResponse:
     skip_reasons: tuple[str, ...]
     rejections: tuple[JsonObject, ...]
     coverage_gaps: tuple[str, ...]
+    tool_actions: tuple[str, ...] = ()
