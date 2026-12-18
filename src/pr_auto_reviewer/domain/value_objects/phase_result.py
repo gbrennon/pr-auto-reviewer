@@ -20,6 +20,7 @@ class PhaseResult:
     Carries LLM-extracted verdict, reason, summary, suggestions, and
     praise alongside the validated ReviewFinding list. File-level read evidence
     records which readable changed files were inspected before the verdict.
+    Tool-action evidence records bounded tool names in conversation order.
     """
 
     items: list[ReviewFinding] = field(default_factory=list)
@@ -32,6 +33,7 @@ class PhaseResult:
     read_file_calls: int = 0
     read_file_paths: tuple[str, ...] = ()
     run_snippet_calls: int = 0
+    tool_actions: tuple[str, ...] = ()
     unread_changed_files: tuple[str, ...] = ()
     skip_reasons: list[str] = field(default_factory=list)
     rejections: tuple[ReviewFindingRejection, ...] = ()
