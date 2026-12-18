@@ -22,3 +22,4 @@ class PhaseRunRequest:
     coverage: tuple[str, ...]
     existing_ids: frozenset[str]
     continuation_messages: tuple[ConversationMessage, ...] = ()
+    phase_index: int = 0

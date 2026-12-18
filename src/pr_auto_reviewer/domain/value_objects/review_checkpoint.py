@@ -25,6 +25,7 @@ class ReviewCheckpoint:
     messages: tuple[tuple[str, str], ...] = ()
     counters: tuple[tuple[str, int], ...] = ()
     tool_evidence: tuple[tuple[str, str], ...] = ()
+    aggregate_state: str = ""
     pending_terminal_result: tuple[tuple[str, str], ...] = ()
     claimed: bool = False
     claim_owner: str = ""

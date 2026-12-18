@@ -126,6 +126,50 @@ class JsonDaemonRuntimeStateStore(DaemonRuntimeStatePort, ReviewCheckpointStoreP
             finally:
                 fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
 
+    def reserve_checkpoint(
+        self,
+        checkpoint: ReviewCheckpoint,
+        owner: str | None = None,
+    ) -> ReviewCheckpoint | None:
+        """Atomically reserve one fresh checkpoint for a pull request."""
+        self._checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
+        with self._checkpoint_lock_path.open("a+", encoding="utf-8") as lock:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+            try:
+                data = self._checkpoint_data()
+                stale_ids = {
+                    checkpoint_id
+                    for checkpoint_id, value in data.items()
+                    if value.get("repository") == checkpoint.repository
+                    and int(value.get("pr_number", -1)) == checkpoint.pr_number
+                    and value.get("head_sha") != checkpoint.head_sha
+                }
+                for checkpoint_id in stale_ids:
+                    del data[checkpoint_id]
+                for value in data.values():
+                    if (
+                        value.get("repository") != checkpoint.repository
+                        or int(value.get("pr_number", -1)) != checkpoint.pr_number
+                        or value.get("head_sha") != checkpoint.head_sha
+                    ):
+                        continue
+                    current_owner = str(value.get("claim_owner", ""))
+                    if value.get("claimed", False) and current_owner != (owner or ""):
+                        return None
+                    claimed = dict(value)
+                    claimed["claimed"] = True
+                    claimed["claim_owner"] = owner or current_owner
+                    data[str(claimed["checkpoint_id"])] = claimed
+                    self._write_checkpoint_data(data)
+                    return self._deserialize_checkpoint(claimed)
+                data[checkpoint.checkpoint_id] = self._serialize_checkpoint(
+                    checkpoint
+                )
+                self._write_checkpoint_data(data)
+                return self._deserialize_checkpoint(data[checkpoint.checkpoint_id])
+            finally:
+                fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
+
     def save_checkpoint(
         self,
         checkpoint: ReviewCheckpoint,
@@ -252,6 +296,7 @@ class JsonDaemonRuntimeStateStore(DaemonRuntimeStatePort, ReviewCheckpointStoreP
             "messages": [list(value) for value in checkpoint.messages],
             "counters": [list(value) for value in checkpoint.counters],
             "tool_evidence": [list(value) for value in checkpoint.tool_evidence],
+            "aggregate_state": checkpoint.aggregate_state,
             "pending_terminal_result": [
                 list(value) for value in checkpoint.pending_terminal_result
             ],
@@ -282,6 +327,7 @@ class JsonDaemonRuntimeStateStore(DaemonRuntimeStatePort, ReviewCheckpointStoreP
             tool_evidence=tuple(
                 tuple(value) for value in data.get("tool_evidence", [])
             ),
+            aggregate_state=str(data.get("aggregate_state", "")),
             pending_terminal_result=tuple(
                 tuple(value) for value in data.get("pending_terminal_result", [])
             ),

@@ -1,9 +1,13 @@
+import json
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
 
+from pr_auto_reviewer.application.dtos.phase_result_payload_codec import (
+    PhaseResultPayloadCodec,
+)
 from pr_auto_reviewer.application.services.agent_conversation_command_runner import (
     AgentConversationCommandRunner,
 )
@@ -28,6 +32,8 @@ from pr_auto_reviewer.domain.value_objects.conversation_message import (
 from pr_auto_reviewer.domain.value_objects.guardrail_scaling_config import (
     GuardrailScalingConfig,
 )
+from pr_auto_reviewer.domain.value_objects.phase_result import PhaseResult
+from pr_auto_reviewer.domain.value_objects.review_checkpoint import ReviewCheckpoint
 from pr_auto_reviewer.domain.value_objects.review_time_policy import ReviewTimePolicy
 from pr_auto_reviewer.domain.value_objects.tool_call import ToolCall
 from pr_auto_reviewer.domain.value_objects.tool_result import ToolResult
@@ -184,3 +190,72 @@ class TestConversationPauseResume:
             head_sha="sha-proof",
         )
         assert store.read_checkpoint("owner/repo", 1) is None
+
+    def test_pending_terminal_result_is_consumed_without_model_request(
+        self, tmp_path: Path,
+    ) -> None:
+        result_payload = PhaseResultPayloadCodec.to_payload(
+            PhaseResult(
+                llm_verdict="approved",
+                llm_reason="No issue",
+                llm_summary="Everything is sound.",
+                llm_suggestions=[{"title": "Improve docs"}],
+                llm_praise=[{"title": "Clear code"}],
+                turn_count=5,
+                read_file_calls=2,
+                read_file_paths=("src/example.py",),
+                conversation_messages=(
+                    ConversationMessage(role="assistant", content="verdict"),
+                ),
+            )
+        )
+        store = JsonDaemonRuntimeStateStore(tmp_path / "daemon-status.json")
+        store.save_checkpoint(
+            ReviewCheckpoint(
+                checkpoint_id="checkpoint-pending",
+                repository="owner/repo",
+                pr_number=1,
+                head_sha="sha-pending",
+                review_session="session-pending",
+                review_start_time=1.0,
+                active_elapsed_seconds=4.0,
+                segment_start_time=4.0,
+                threshold_seconds=600,
+                next_resume_cycle=1,
+                phase_name="branch",
+                phase_index=0,
+                messages=(("assistant", "verdict"),),
+                pending_terminal_result=(
+                    ("payload", json.dumps(result_payload, sort_keys=True)),
+                ),
+            )
+        )
+        clock = SimpleNamespace(value=5.0)
+        clock.now = lambda: clock.value
+        coordinator = ReviewExecutionControlService(
+            store,
+            clock,
+            ReviewTimePolicy(poll_interval_seconds=1, threshold_seconds=600),
+        )
+        prepared = coordinator.prepare(
+            "owner/repo", 1, "sha-pending", 1, manual=True,
+        )
+        assert prepared.control is not None
+        chat = MagicMock()
+        bus = MagicMock()
+        runner = AgentConversationCommandRunner(
+            self._dependencies(chat, bus, clock, coordinator, 1)
+        )
+
+        result = runner.run(self._command(tmp_path, prepared.control))
+
+        assert result.llm_verdict == "approved"
+        assert result.llm_reason == "No issue"
+        assert result.llm_summary == "Everything is sound."
+        assert result.llm_suggestions == [{"title": "Improve docs"}]
+        assert result.llm_praise == [{"title": "Clear code"}]
+        assert result.conversation_messages == (
+            ConversationMessage(role="assistant", content="verdict"),
+        )
+        chat.send.assert_not_called()
+        bus.dispatch.assert_not_called()

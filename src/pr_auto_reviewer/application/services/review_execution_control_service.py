@@ -61,16 +61,44 @@ class ReviewExecutionControlService:
         checkpoint = self._matching_checkpoint(repository, pr_number, head_sha)
         if self._is_not_due(checkpoint, current_cycle, manual):
             return ReviewExecutionPreparation(control=None, should_skip=True)
-        checkpoint = (
-            self._resume_checkpoint(checkpoint, manual)
-            if checkpoint
-            else self._new_checkpoint(repository, pr_number, head_sha, current_cycle)
-        )
+        resumed = checkpoint is not None
+        if checkpoint:
+            checkpoint = self._resume_checkpoint(
+                checkpoint,
+                manual,
+                current_cycle,
+            )
+        else:
+            fresh = self._new_checkpoint(
+                repository,
+                pr_number,
+                head_sha,
+                current_cycle,
+            )
+            reserve = getattr(self._checkpoint_store, "reserve_checkpoint", None)
+            if callable(reserve):
+                checkpoint = reserve(fresh, self._claim_owner)
+            else:
+                self._checkpoint_store.save_checkpoint(
+                    fresh,
+                    self._claim_owner,
+                )
+                checkpoint = fresh
+            resumed = checkpoint is not None and (
+                checkpoint.checkpoint_id != fresh.checkpoint_id
+            )
         if checkpoint is None:
             return ReviewExecutionPreparation(control=None, should_skip=True)
-        self._checkpoint_store.save_checkpoint(checkpoint, self._claim_owner)
+        if resumed:
+            self._checkpoint_store.save_checkpoint(
+                checkpoint,
+                self._claim_owner,
+            )
         return ReviewExecutionPreparation(
-            control=self._control_from_checkpoint(checkpoint),
+            control=replace(
+                self._control_from_checkpoint(checkpoint),
+                resumed=resumed,
+            ),
             should_skip=False,
         )
 
@@ -120,6 +148,7 @@ class ReviewExecutionControlService:
             messages=update.messages,
             counters=update.counters,
             tool_evidence=update.tool_evidence,
+            aggregate_state=update.aggregate_state,
             pending_terminal_result=update.pending_terminal_result,
             claimed=True,
             claim_owner=control.claim_owner or self._claim_owner,
@@ -171,11 +200,21 @@ class ReviewExecutionControlService:
         self,
         checkpoint: ReviewCheckpoint,
         reclaim: bool,
+        current_cycle: int,
     ) -> ReviewCheckpoint | None:
         claimed = self._claim_checkpoint(checkpoint, reclaim)
         if claimed is None:
             return None
-        return replace(claimed, segment_start_time=self._now(), claimed=True)
+        next_cycle = max(
+            claimed.next_resume_cycle,
+            current_cycle + 1,
+        )
+        return replace(
+            claimed,
+            segment_start_time=self._now(),
+            next_resume_cycle=next_cycle,
+            claimed=True,
+        )
 
     def _new_checkpoint(
         self,
@@ -221,6 +260,7 @@ class ReviewExecutionControlService:
             phase_index=control.phase_index,
             current_turn=control.current_turn,
             claimed=True,
+            aggregate_state="",
         )
 
     def _control_from_checkpoint(

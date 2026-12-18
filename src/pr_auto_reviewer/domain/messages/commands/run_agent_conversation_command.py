@@ -30,6 +30,8 @@ class RunAgentConversationCommand:
     phase_name: str = ""
     phase_index: int = 0
     total_phases: int = 0
+    aggregate_state: str = ""
+    review_conversations: int = 0
     subagent_role: str = ""
     purpose: ConversationPurpose = ConversationPurpose.REVIEWER_PHASE
     existing_item_ids: frozenset[str] = frozenset()

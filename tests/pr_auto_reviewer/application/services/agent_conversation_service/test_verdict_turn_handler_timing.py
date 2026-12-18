@@ -23,7 +23,7 @@ def test_final_fallback_pause_callback_stops_second_model_request() -> None:
     handler = object.__new__(VerdictTurnHandler)
     model_calls: list[int] = []
     handler._final_attempt = lambda messages, command: (
-        model_calls.append(1) or (None, None)
+        model_calls.append(1) or ("unparseable response", None, True)
     )
     state = SimpleNamespace(
         messages=[ConversationMessage(role="system", content="system")],
@@ -60,3 +60,33 @@ def test_final_fallback_pause_callback_stops_second_model_request() -> None:
         )
 
     assert model_calls == [1]
+    assert state.messages[-1].content == "unparseable response"
+
+def test_final_fallback_does_not_time_empty_or_unavailable_response() -> None:
+    handler = object.__new__(VerdictTurnHandler)
+    model_calls: list[int] = []
+    completed: list[object] = []
+    handler._final_attempt = lambda messages, command: (
+        model_calls.append(1) or (None, None, False)
+    )
+    state = SimpleNamespace(
+        messages=[ConversationMessage(role="system", content="system")],
+        coverage=SimpleNamespace(read_file_paths=set()),
+    )
+    context = SimpleNamespace(
+        command=SimpleNamespace(
+            review_session="session-1",
+            phase_name="branch",
+            purpose=ConversationPurpose.REVIEWER_PHASE,
+        )
+    )
+
+    result = handler.request_final(
+        state,
+        context,
+        on_completed_turn=completed.append,
+    )
+
+    assert result == (None, None)
+    assert model_calls == [1, 1]
+    assert completed == []

@@ -311,6 +311,60 @@ class TestCliRunner:
             head_sha="abc123",
         )
 
+    def test_keyboard_interrupt_retains_claimed_checkpoint(
+        self,
+        mock_review_service: MagicMock,
+        mock_process_commands_service: MagicMock,
+        mock_review_reader: MagicMock,
+        mock_review_finding_parser: MagicMock,
+    ) -> None:
+        open_pr = OpenPullRequest(
+            pr_id=PullRequestId(repository="owner/repo", number=1),
+            head_sha=CommitSha("abc123"),
+            title="Fix bug",
+            is_draft=False,
+        )
+        control = ReviewExecutionControl(
+            checkpoint_id="checkpoint-1",
+            repository="owner/repo",
+            pr_number=1,
+            head_sha="abc123",
+            review_session="session-1",
+            review_start_time=1.0,
+            active_elapsed_seconds=2.0,
+            segment_start_time=3.0,
+            threshold_seconds=600,
+            next_resume_cycle=2,
+        )
+        coordinator = MagicMock()
+        coordinator.prepare.return_value = ReviewExecutionPreparation(
+            control=control,
+            should_skip=False,
+        )
+        mock_review_service.execute.side_effect = KeyboardInterrupt
+        runner = CliRunner(
+            review_service=mock_review_service,
+            process_commands_service=mock_process_commands_service,
+            review_reader=mock_review_reader,
+            pr_lister=MockPrLister([open_pr]),
+            review_finding_parser=mock_review_finding_parser,
+            execution_control_service=coordinator,
+        )
+
+        result = runner._run_review(
+            ["--repo", "owner/repo", "--pr", "1", "--force"]
+        )
+
+        assert result == 130
+        coordinator.finalize.assert_called_once_with(
+            control,
+            paused=True,
+            failed=False,
+            repository="owner/repo",
+            pr_number=1,
+            head_sha="abc123",
+        )
+
     def test_run_review_pr_not_found(
         self,
         mock_review_service: MagicMock,
