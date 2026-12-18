@@ -99,6 +99,7 @@ class TestJsonDaemonRuntimeStateStore:
                     read_file_calls=1,
                     read_file_paths=("src/app.py",),
                     run_snippet_calls=1,
+                    tool_actions=("read_file",),
                     unread_changed_files=(),
                     skip_reasons=[],
                     rejections=(),
@@ -536,6 +537,8 @@ class TestJsonDaemonRuntimeStateStore:
         assert loaded_message.tool_call.arguments == {"path": "src/app.py"}
         assert loaded_message.tool_result is not None
         assert loaded_message.tool_result.data == {"content": "safe result"}
+        loaded_phase = loaded.completed_phase_results[0].completed_phase_results[0]
+        assert loaded_phase.tool_actions == ("read_file",)
 
     def test_checkpoint_json_redacts_sensitive_payloads_deeply(
         self,
