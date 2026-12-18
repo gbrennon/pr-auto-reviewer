@@ -173,10 +173,12 @@ class PhaseAssessmentService(PhaseAssessmentPort):
     @staticmethod
     def _format_tool_evidence(phase_result: PhaseResult) -> str:
         """Format tool-use evidence as a concise summary string."""
+        actions = ", ".join(phase_result.tool_actions) or "(none)"
         return (
             f"turns: {phase_result.turn_count}, "
             f"read_file: {phase_result.read_file_calls}, "
-            f"run_snippet: {phase_result.run_snippet_calls}"
+            f"run_snippet: {phase_result.run_snippet_calls}, "
+            f"tool_actions: {actions}"
         )
 
     def _cap_unevidenced_grade(
