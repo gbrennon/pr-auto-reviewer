@@ -1,5 +1,10 @@
 import json
 
+from pr_auto_reviewer.domain.value_objects.tool_call import ToolCall
+from pr_auto_reviewer.infrastructure.llm.exploration_tool_service import (
+    ExplorationToolService,
+)
+
 from ._helpers import *
 
 
@@ -352,3 +357,50 @@ class TestTurnParserService:
 
         assert result.kind == TurnKind.TOOL_CALL.value
         assert "echo hello" in self._tool_call(result).arguments["args"]
+        assert result.kind == TurnKind.TOOL_CALL.value
+        assert "echo hello" in self._tool_call(result).arguments["args"]
+
+    def test_run_snippet_tool_call_executes_parsed_snippet(self, tmp_path) -> None:
+        content = (
+            '```json\n{"action": "run_snippet", '
+            '"args": {"snippet": "print(1 + 1)"}}\n```'
+        )
+
+        result = TurnParserService(ReviewResponseParser()).execute(
+            ParseReviewTurnRequest(content=content)
+        )
+        tool_call = self._tool_call(result)
+
+        execution = ExplorationToolService(tmp_path).execute_tool(
+            ToolCall(
+                tool_name=tool_call.tool_name,
+                arguments=tool_call.arguments,
+            )
+        )
+
+        assert execution.status == "ok"
+        assert execution.data is not None
+        assert execution.data["stdout"] == "2\n"
+
+    def test_run_snippet_tool_call_preserves_failures(self, tmp_path) -> None:
+        content = (
+            "```json\n{\"action\": \"run_snippet\", "
+            "\"args\": {\"code\": \"raise RuntimeError('boom')\"}}\n```"
+        )
+
+        result = TurnParserService(ReviewResponseParser()).execute(
+            ParseReviewTurnRequest(content=content)
+        )
+        tool_call = self._tool_call(result)
+
+        execution = ExplorationToolService(tmp_path).execute_tool(
+            ToolCall(
+                tool_name=tool_call.tool_name,
+                arguments=tool_call.arguments,
+            )
+        )
+
+        assert execution.status == "ok"
+        assert execution.data is not None
+        assert execution.data["exit_code"] != 0
+        assert "RuntimeError" in execution.data["stderr"]
