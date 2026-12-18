@@ -127,9 +127,9 @@ class OpenAiCompatibleChatClient(BaseChatClient):
         }
         if self._model:
             payload["model"] = self._model
+        payload["max_tokens"] = self._max_output_tokens
         logger.debug("Structured JSON response mode: %s", structured_output)
         if structured_output:
-            payload["max_tokens"] = self._max_output_tokens
             payload["response_format"] = {
                 "type": "json_object",
                 "schema": self._FINAL_REVIEW_SCHEMA,
