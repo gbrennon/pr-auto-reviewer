@@ -188,7 +188,7 @@ class VerdictTurnHandler:
         for prompt in prompts:
             request_messages = [
                 final_system,
-                *state.messages[1:2],
+                *state.messages[1:],
                 ConversationMessage(role="user", content=prompt),
             ]
             state.messages.append(request_messages[-1])
@@ -306,7 +306,9 @@ class VerdictTurnHandler:
     ) -> tuple[str | None, TurnParseResult | None]:
         """Send one verdict-only request and parse its response."""
         session_id = ConversationBudgetSession.for_phase(
-            command.review_session, command.phase_name,
+            command.review_session,
+            command.phase_name,
+            command.subagent_role,
         )
         try:
             content = self._dependencies.chat_port.send(
@@ -335,7 +337,9 @@ class VerdictTurnHandler:
         """Send and parse the optional metadata request."""
         command = context.command
         session_id = ConversationBudgetSession.for_phase(
-            command.review_session, command.phase_name,
+            command.review_session,
+            command.phase_name,
+            command.subagent_role,
         )
         try:
             content = self._dependencies.chat_port.send(

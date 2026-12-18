@@ -83,7 +83,9 @@ class PhaseAssessmentService(PhaseAssessmentPort):
                 messages,
                 purpose=ConversationPurpose.ADVISOR_PHASE,
                 session_id=ConversationBudgetSession.for_phase(
-                    interaction.review_session, phase.phase_name,
+                    interaction.review_session,
+                    phase.phase_name,
+                    SubAgentRole.ADVISOR.value,
                 ),
             )
         except LlmUnavailableError:

@@ -69,6 +69,30 @@ class TestChatClientBudgetScope:
                 session_id="reviewer-a",
             )
 
+    def test_call_budget_is_independent_per_subagent_role(self) -> None:
+        """Advisor and peer calls do not consume each other's phase budget."""
+        client = self._client(max_llm_calls=1)
+        engineer_session = "review:phase:diff:role:engineer"
+        advisor_session = "review:phase:diff:role:advisor"
+
+        client.send(
+            self._messages(),
+            purpose=ConversationPurpose.REVIEWER_PHASE,
+            session_id=engineer_session,
+        )
+        client.send(
+            self._messages(),
+            purpose=ConversationPurpose.REVIEWER_PHASE,
+            session_id=advisor_session,
+        )
+
+        with pytest.raises(ReviewBudgetExhaustedError):
+            client.send(
+                self._messages(),
+                purpose=ConversationPurpose.REVIEWER_PHASE,
+                session_id=engineer_session,
+            )
+
     def test_call_budget_rejects_second_call_in_same_context(self) -> None:
         """A finite budget rejects a second call without sending it."""
         client = self._client(max_llm_calls=1)

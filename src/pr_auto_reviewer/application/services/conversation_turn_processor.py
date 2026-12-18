@@ -111,6 +111,7 @@ class ConversationTurnProcessor:
                 command.review_session,
                 command.phase_name,
                 command.purpose,
+                command.subagent_role,
             ),
         )
         transport_duration = time.monotonic() - started_at
@@ -225,10 +226,14 @@ class ConversationTurnProcessor:
         review_session: str,
         phase_name: str,
         purpose: ConversationPurpose,
+        role: str = "",
     ) -> str:
-        """Scope each model agent budget to its phase."""
-        del self, purpose
-        return ConversationBudgetSession.for_phase(review_session, phase_name)
+        """Scope each model agent budget to its phase and role."""
+        effective_role = role or ConversationBudgetSession.role_for_purpose(purpose)
+        del self
+        return ConversationBudgetSession.for_phase(
+            review_session, phase_name, effective_role,
+        )
 
     def route_parsed(
         self,

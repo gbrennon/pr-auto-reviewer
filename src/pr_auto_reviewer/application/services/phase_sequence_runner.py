@@ -273,6 +273,9 @@ class PhaseSequenceRunner:
                 phase_name=request.phase.phase_name,
                 phase_index=request.phase_index,
                 total_phases=request.total_phases,
+                subagent_role=(
+                    request.phase.role.role if request.phase.role is not None else ""
+                ),
                 existing_item_ids=request.existing_ids,
                 review_session=context.review_session,
                 purpose=self._purpose(request.phase),

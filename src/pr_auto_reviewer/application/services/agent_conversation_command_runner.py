@@ -118,10 +118,14 @@ class AgentConversationCommandRunner(AgentConversationCommandRunnerPort):
         review_session: str,
         phase_name: str,
         purpose: ConversationPurpose,
+        role: str = "",
     ) -> str:
-        """Scope each model agent budget to its phase."""
-        del cls, purpose
-        return ConversationBudgetSession.for_phase(review_session, phase_name)
+        """Scope each model agent budget to its phase and role."""
+        effective_role = role or ConversationBudgetSession.role_for_purpose(purpose)
+        del cls
+        return ConversationBudgetSession.for_phase(
+            review_session, phase_name, effective_role,
+        )
 
     def _legacy_dependencies(
         self,

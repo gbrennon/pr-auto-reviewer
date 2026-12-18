@@ -1,3 +1,6 @@
+from dataclasses import replace
+from itertools import cycle
+
 import pytest
 
 from pr_auto_reviewer.domain.exceptions.max_turns_exceeded_error import (
@@ -15,6 +18,9 @@ from pr_auto_reviewer.domain.value_objects.conversation_guardrails import (
 )
 from pr_auto_reviewer.domain.value_objects.conversation_purpose import (
     ConversationPurpose,
+)
+from pr_auto_reviewer.domain.value_objects.guardrail_scaling_config import (
+    GuardrailScalingConfig,
 )
 
 from ._helpers import *
@@ -39,7 +45,25 @@ class TestConversationLoopGuardrails:
             "review-1", "bug-hunt-diff", purpose,
         )
 
-        assert session_id == "review-1:phase:bug-hunt-diff"
+        expected_role = {
+            ConversationPurpose.REVIEWER_PHASE: "reviewer",
+            ConversationPurpose.ENGINEER_PHASE: "engineer",
+            ConversationPurpose.ARCHITECT_PHASE: "architect",
+            ConversationPurpose.ADVISOR_TURN: "advisor",
+            ConversationPurpose.ADVISOR_PHASE: "advisor",
+            ConversationPurpose.MANAGER_BRIEF: "manager",
+        }[purpose]
+        assert session_id == (
+            f"review-1:phase:bug-hunt-diff:role:{expected_role}"
+        )
+
+    def test_agent_budget_session_is_scoped_to_role(self) -> None:
+        session_id = AgentConversationCommandRunner._budget_session_id(
+            "review-1", "bug-hunt-diff", ConversationPurpose.ENGINEER_PHASE,
+            "engineer",
+        )
+
+        assert session_id == "review-1:phase:bug-hunt-diff:role:engineer"
 
     def test_verdict_without_tools_is_demanded_then_accepted_after_tool_call(
         self, mock_chat_port, mock_command_bus,
@@ -58,9 +82,17 @@ class TestConversationLoopGuardrails:
             max_turns=10,
             prompt_renderer=FakeContextPromptRenderer(),
         )
-        result = service.run(_command(_StubToolExecution()))
+        command = replace(
+            _command(_StubToolExecution()),
+            subagent_role="engineer",
+        )
+        result = service.run(command)
 
         assert result.llm_verdict == "approved"
+        assert {
+            call.kwargs["session_id"]
+            for call in mock_chat_port.send.call_args_list
+        } == {"test-session:phase:phase:role:engineer"}
         assert mock_chat_port.send.call_count == 4
         second_messages = mock_chat_port.send.call_args_list[1][0][0]
         demand_seen = any(
@@ -543,6 +575,54 @@ class TestConversationLoopGuardrails:
 
         assert result.llm_verdict == "approved"
 
+    def test_exhaustion_final_request_keeps_tool_result_evidence(
+        self, mock_chat_port, mock_command_bus,
+    ) -> None:
+        tool_execution = MagicMock()
+        tool_execution.execute_tool.return_value = ToolResult(
+            status="success", data={"path": "first.py", "content": "observed"}
+        )
+        mock_chat_port.send.side_effect = ["tool_call", None, "verdict"]
+        mock_command_bus.dispatch.side_effect = [
+            _tool_parse(),
+            None,
+            _verdict_parse(),
+            None,
+            None,
+        ]
+
+        service = _agent_service(
+            chat_port=mock_chat_port, command_bus=mock_command_bus,
+            max_turns=2,
+            prompt_renderer=FakeContextPromptRenderer(),
+            guardrail_scaling=GuardrailScalingConfig(
+                min_turns_base=0,
+                min_turns_per_file=0,
+                max_turns_base=2,
+                max_turns_per_file=0,
+                max_turns_cap=2,
+                max_tool_calls_base=1,
+                max_tool_calls_per_file=0,
+            ),
+        )
+
+        command = replace(
+            _command(tool_execution),
+            subagent_role="engineer",
+        )
+        result = service.run(command)
+
+        assert result.llm_verdict == "approved"
+        assert mock_chat_port.send.call_args_list[-1].kwargs["session_id"] == (
+            "test-session:phase:phase:role:engineer"
+        )
+        final_messages = mock_chat_port.send.call_args_list[-1].args[0]
+        assert any(
+            message.tool_result is not None
+            and message.tool_result.data["path"] == "first.py"
+            for message in final_messages
+        )
+
     def test_run_max_turns_exhausted(
         self, mock_chat_port, mock_command_bus,
     ) -> None:
@@ -562,6 +642,52 @@ class TestConversationLoopGuardrails:
             assert False, "Expected LlmUnavailableError"
         except LlmUnavailableError as e:
             assert "max turns" in str(e).lower() or "exceeded" in str(e).lower()
+
+    def test_fifteen_file_phase_stops_at_scaled_turn_cap(
+        self, mock_chat_port, mock_command_bus, tmp_path,
+    ) -> None:
+        changed_files = [f"file_{index}.py" for index in range(15)]
+        for file_name in changed_files:
+            (tmp_path / file_name).write_text("value = True\n")
+        tool_execution = MagicMock()
+        tool_execution.execute_tool.return_value = ToolResult(
+            status="success", data={"ok": True}
+        )
+        mock_chat_port.send.side_effect = ["tool_call"] * 30
+        mock_command_bus.dispatch.side_effect = cycle(
+            [
+                TurnParseResult(
+                    kind=TurnKind.TOOL_CALL,
+                    tool_call=ToolCall(
+                        tool_name="read_file",
+                        arguments={"file": file_name},
+                    ),
+                )
+                for file_name in changed_files
+            ]
+        )
+        command = RunAgentConversationCommand(
+            system_prompt="Review the changes.",
+            repo_path=tmp_path,
+            changed_files=changed_files,
+            tool_execution=tool_execution,
+            phase_name="phase",
+            review_session="test-session",
+            model="test-model",
+        )
+        service = _agent_service(
+            chat_port=mock_chat_port,
+            command_bus=mock_command_bus,
+            max_turns=100,
+            prompt_renderer=FakeContextPromptRenderer(),
+            guardrail_scaling=GuardrailScalingConfig(),
+        )
+
+        with pytest.raises(MaxTurnsExceededError) as error:
+            service.run(command)
+
+        assert error.value.partial_metrics[0] == 20
+        assert mock_chat_port.send.call_count == 22
 
     def test_build_phase_result_with_items(
         self, mock_chat_port, mock_command_bus,

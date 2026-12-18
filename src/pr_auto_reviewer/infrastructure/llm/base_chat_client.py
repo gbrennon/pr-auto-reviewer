@@ -246,7 +246,9 @@ class BaseChatClient(AgentChatPort, ABC):
     def _phase_name(self, session_id: str) -> str:
         """Extract the phase name from the scoped chat session."""
         parts = session_id.split(":phase:", 1)
-        return parts[1] if len(parts) == 2 else ""
+        if len(parts) != 2:
+            return ""
+        return parts[1].split(":role:", 1)[0]
 
     def _describe_call(self, call_index: int) -> str:
         """Render the budget-aware label used in call log lines."""

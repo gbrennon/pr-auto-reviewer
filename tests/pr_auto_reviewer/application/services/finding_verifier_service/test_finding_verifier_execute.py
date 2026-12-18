@@ -1,4 +1,8 @@
 
+import pytest
+
+from pr_auto_reviewer.domain.exceptions.review_verdict_error import ReviewVerdictError
+
 from ._helpers import *
 
 
@@ -40,14 +44,13 @@ class TestFindingVerifierExecute:
             mock_chat_port, mock_tool_factory, ["", "", ""]
         )
 
-        result = _execute(verifier,
-            VerifyFindingsCommand(
-                items=items, repo_path=Path("."), changed_files=[],
-                review_session="test-session",
+        with pytest.raises(ReviewVerdictError, match="verification exhausted"):
+            _execute(verifier,
+                VerifyFindingsCommand(
+                    items=items, repo_path=Path("."), changed_files=[],
+                    review_session="test-session",
+                )
             )
-        )
-
-        assert result == [minor]
 
     def test_drops_blocking_when_verification_aborts_on_unparseable(
         self, mock_chat_port, mock_tool_factory,
@@ -60,14 +63,13 @@ class TestFindingVerifierExecute:
             ["garbage", "garbage", "garbage"],
         )
 
-        result = _execute(verifier,
-            VerifyFindingsCommand(
-                items=items, repo_path=Path("."), changed_files=[],
-                review_session="test-session",
+        with pytest.raises(ReviewVerdictError, match="verification exhausted"):
+            _execute(verifier,
+                VerifyFindingsCommand(
+                    items=items, repo_path=Path("."), changed_files=[],
+                    review_session="test-session",
+                )
             )
-        )
-
-        assert result == [minor]
 
     def test_drops_refuted_and_keeps_verified_items(
         self, mock_chat_port, mock_tool_factory,
