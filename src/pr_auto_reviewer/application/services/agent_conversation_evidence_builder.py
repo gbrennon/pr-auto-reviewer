@@ -28,6 +28,11 @@ class ConversationEvidenceBuilder:
                 - state.coverage.read_file_paths
             )
         )
+        tool_actions = tuple(
+            message.tool_call.tool_name
+            for message in state.messages
+            if message.tool_call is not None
+        )[: max(0, state.guardrails.max_tool_calls)]
         return PhaseResultEvidence(
             repo_path=context.repo_path,
             changed_files=context.changed_files,
@@ -35,6 +40,7 @@ class ConversationEvidenceBuilder:
             read_file_calls=state.coverage.read_file_count,
             read_file_paths=tuple(sorted(state.coverage.read_file_paths)),
             run_snippet_calls=state.run_snippet_count,
+            tool_actions=tool_actions,
             unread_changed_files=unread,
             accumulated_praise=tuple(state.accumulated_praise),
             accumulated_suggestions=tuple(state.accumulated_suggestions),
