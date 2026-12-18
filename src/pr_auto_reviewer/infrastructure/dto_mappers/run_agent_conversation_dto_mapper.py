@@ -83,6 +83,7 @@ class RunAgentConversationDtoMapper(RunAgentConversationDtoMapperPort):
                 self._rejection_json(item) for item in result.rejections
             ),
             coverage_gaps=tuple(result.coverage_gaps),
+            tool_actions=tuple(result.tool_actions),
         )
 
     def to_result(self, response: RunAgentConversationResponse) -> PhaseResult:
@@ -112,6 +113,7 @@ class RunAgentConversationDtoMapper(RunAgentConversationDtoMapperPort):
                 if (item := self._rejection_domain(value)) is not None
             ),
             coverage_gaps=tuple(response.coverage_gaps),
+            tool_actions=tuple(response.tool_actions),
         )
 
     def _rejection_json(self, rejection: ReviewFindingRejection) -> JsonObject:
