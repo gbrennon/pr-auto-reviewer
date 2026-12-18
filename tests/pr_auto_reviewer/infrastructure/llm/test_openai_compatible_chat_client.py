@@ -237,6 +237,31 @@ class TestOpenAiCompatibleChatClient:
 
         assert "model" not in payloads[0]
 
+    def test_unstructured_output_uses_configured_max_tokens(self) -> None:
+        payloads: list[dict[str, Any]] = []
+
+        def fake_post(*_args: Any, **kwargs: Any) -> _FakeStreamingResponse:
+            payloads.append(kwargs["json"])
+            return _FakeStreamingResponse(["data: [DONE]"])
+
+        client = OpenAiCompatibleChatClient(
+            ChatClientSettings(
+                model="qwen3",
+                host="http://localhost:11434",
+                timeout=120,
+                max_retries=1,
+                max_llm_calls=None,
+                max_context_tokens=24_000,
+                max_output_tokens=1_234,
+            ),
+            http_post=fake_post,
+        )
+
+        client.send([ConversationMessage(role="user", content="return prose")])
+
+        assert payloads[0]["max_tokens"] == 1_234
+        assert "response_format" not in payloads[0]
+
     def test_structured_output_requests_json_object(self) -> None:
         payloads: list[dict[str, Any]] = []
 
@@ -252,6 +277,7 @@ class TestOpenAiCompatibleChatClient:
                 max_retries=1,
                 max_llm_calls=None,
                 max_context_tokens=24_000,
+                max_output_tokens=1_234,
             ),
             http_post=fake_post,
         )
@@ -262,7 +288,7 @@ class TestOpenAiCompatibleChatClient:
         )
 
         response_format = payloads[0]["response_format"]
-        assert payloads[0]["max_tokens"] == 8_192
+        assert payloads[0]["max_tokens"] == 1_234
         assert response_format["type"] == "json_object"
         assert response_format["schema"]["required"] == [
             "verdict",
