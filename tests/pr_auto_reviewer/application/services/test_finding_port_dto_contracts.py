@@ -81,6 +81,7 @@ _PHASE_PAYLOAD: JsonObject = {
     "read_file_calls": 2,
     "read_file_paths": ["src/secret.py"],
     "run_snippet_calls": 1,
+    "tool_actions": [],
     "rejections": [
         {
             "raw_item_id": "candidate-1",
