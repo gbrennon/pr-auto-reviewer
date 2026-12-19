@@ -96,3 +96,10 @@ class TestGuardrailScalingConfig:
         )
 
         assert scaled.exploration_budget_range() == (20, 20)
+    def test_default_tool_budget_reserves_finalization_room(self) -> None:
+        scaled = GuardrailScalingConfig().apply(
+            ConversationGuardrails(max_tool_calls=0),
+            readable_file_count=2,
+        )
+
+        assert scaled.max_tool_calls == 26

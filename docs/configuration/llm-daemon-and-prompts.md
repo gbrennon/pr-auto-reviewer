@@ -7,6 +7,7 @@
 | `LLM_TIMEOUT` | `120` | Seconds before a generation request times out |
 | `LLM_MAX_TURNS` | `10` | Maximum conversation turns per phase; use `20` as the bounded live-review setting |
 | `MAX_CONTEXT_TOKENS` | `24000` | Maximum chat history tokens sent to the LLM |
+| `LLM_ENABLE_THINKING` | unset | Optional llama.cpp `chat_template_kwargs.enable_thinking` override |
 | `LLM_MAX_RETRIES` | `5` | Max retries on transient LLM errors |
 | `REVIEW_MAX_RETRIES` | `1` | Max complete review attempts after a failed review |
 | `REVIEW_MAX_DURATION_SECONDS` | `600` | Active seconds allowed per review segment before pausing |
@@ -23,7 +24,7 @@ files. The shared `GuardrailScalingConfig` owns the file-count parameters:
 | `min_turns_per_file` | `1` | Additional minimum turns per readable file |
 | `max_turns_base` | `12` | Maximum turn budget floor |
 | `max_turns_per_file` | `2` | Additional maximum turns per readable file |
-| `max_tool_calls_base` | `8` | Maximum tool-call budget floor |
+| `max_tool_calls_base` | `24` | Maximum tool-call budget floor, reserving room for setup, validation, and finalization |
 | `max_tool_calls_per_file` | `1` | Additional tool calls per readable file |
 
 Existing `max_turns`, `max_empty_responses`, and
@@ -34,6 +35,9 @@ in a conversation implementation.
 
 `MAX_CONTEXT_TOKENS` limits the conversation history sent with each LLM request.
 The default is `24000`, which is a conservative value for local model servers.
+`LLM_ENABLE_THINKING=false` asks compatible llama.cpp chat templates to return
+the final answer in the content channel instead of emitting only reasoning text.
+Leave it unset for models that require reasoning-only responses.
 It is separate from the model server's advertised context window: a larger
 server window does not guarantee that the host has enough memory to process a
 large request safely.

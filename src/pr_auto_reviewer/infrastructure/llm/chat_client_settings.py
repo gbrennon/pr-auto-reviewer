@@ -15,3 +15,4 @@ class ChatClientSettings:
     max_retries: int
     max_llm_calls: int | None
     max_context_tokens: int
+    enable_thinking: bool | None = None

@@ -3,6 +3,9 @@ from pathlib import Path
 
 import pytest
 
+from pr_auto_reviewer.domain.exceptions.review_budget_exhausted_error import (
+    ReviewBudgetExhaustedError,
+)
 from pr_auto_reviewer.domain.messages.events.findings_aggregated_event import (
     FindingsAggregatedEvent,
 )
@@ -376,7 +379,9 @@ class TestMultiPhaseReviewOrchestrator:
         assert prompts[0].startswith("MANAGER BRIEF TEXT")
         assert "Your role: engineer" in prompts[0]
 
-    def test_conversation_budget_salvages_completed_phase(self, tmp_path: Path) -> None:
+    def test_conversation_budget_fails_closed_without_partial_review(
+        self, tmp_path: Path,
+    ) -> None:
         source_file = tmp_path / "src" / "main.py"
         source_file.parent.mkdir()
         source_file.write_text("print('ok')\n")
@@ -405,9 +410,8 @@ class TestMultiPhaseReviewOrchestrator:
         self._register_review_handlers(bus)
         runner = self._wired_runner(bus, max_conversations=1)
 
-        result = runner.run(self._command(plan, repo_path=tmp_path))
-
-        assert [review_finding.description for review_finding in result.items] == ["budget item"]
+        with pytest.raises(ReviewBudgetExhaustedError):
+            runner.run(self._command(plan, repo_path=tmp_path))
 
     def test_suggestions_and_praise_aggregate_all_phases(self) -> None:
         plan = ReviewPlan(

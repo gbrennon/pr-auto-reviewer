@@ -99,6 +99,7 @@ class ConfigBuilder:
             review_max_tries=review.review_max_tries,
             review_max_duration_seconds=review_max_duration_seconds,
             llm_call_budget=llm.call_budget,
+            llm_enable_thinking=llm.enable_thinking,
             advisor_granularity=review.advisor_granularity,
             poll_interval=review.poll_interval,
             remote_failure_threshold=remote_failure_threshold,
