@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+
 from pr_auto_reviewer.application.ports.outbound.clock_port import ClockPort
 from pr_auto_reviewer.domain.value_objects.review_execution_control import (
     ReviewExecutionControl,
@@ -26,8 +28,10 @@ class ReviewTimingController:
             return False
         elapsed = elapsed_seconds
         if elapsed is None:
-            elapsed = max(
-                0.0, float(self._clock.now()) - control.segment_start_time
+            now = self._clock.now()
+            now_seconds = (
+                now.timestamp() if isinstance(now, datetime) else float(now)
             )
+            elapsed = max(0.0, now_seconds - control.segment_start_time)
         threshold = control.threshold_seconds
         return elapsed > threshold

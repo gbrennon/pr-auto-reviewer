@@ -1,4 +1,5 @@
 from dataclasses import replace
+from datetime import UTC, datetime
 
 import pytest
 
@@ -36,6 +37,13 @@ def control(threshold_seconds: int = 600) -> ReviewExecutionControl:
 
 def test_after_completed_turn_uses_control_threshold() -> None:
     timing = ReviewTimingController(FakeClock(701.0), ReviewTimePolicy(60, 600))
+
+    assert timing.after_completed_turn(control()) is True
+
+
+def test_after_completed_turn_accepts_datetime_clock_values() -> None:
+    clock = FakeClock(datetime.fromtimestamp(701.0, UTC))
+    timing = ReviewTimingController(clock, ReviewTimePolicy(60, 600))
 
     assert timing.after_completed_turn(control()) is True
 
