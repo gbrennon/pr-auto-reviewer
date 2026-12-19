@@ -5,7 +5,7 @@
 | `LLM_HOST` | — | LLM API endpoint; must be explicitly configured |
 | `LLM_MODEL` | — | Model name |
 | `LLM_TIMEOUT` | `120` | Seconds before a generation request times out |
-| `LLM_MAX_TURNS` | `10` | Maximum conversation turns per phase; use `20` as the bounded live-review setting |
+| `LLM_MAX_TURNS` | `10` | Maximum conversation turns per phase; use `30` for large bounded live reviews |
 | `MAX_CONTEXT_TOKENS` | `24000` | Maximum chat history tokens sent to the LLM |
 | `LLM_ENABLE_THINKING` | unset | Optional llama.cpp `chat_template_kwargs.enable_thinking` override |
 | `LLM_MAX_RETRIES` | `5` | Max retries on transient LLM errors |
