@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pr_auto_reviewer.domain.exceptions.advisor_blocked_error import AdvisorBlockedError
 from pr_auto_reviewer.domain.value_objects.advisor_directive import AdvisorDirective
 from pr_auto_reviewer.domain.value_objects.conversation_prompt import (
     ConversationPrompt,
@@ -39,11 +40,10 @@ class PhaseAdjudicator:
                 return current.phase_result
             current = self._restart(phase, current, directive)
             if attempt == retry_limit - 1:
-                self._dependencies.logger.warning(
-                    f"Advisor exhausted correction attempts for {phase.phase_name}; "
-                    "continuing with the manager-corrected phase result"
+                raise AdvisorBlockedError(
+                    f"Advisor blocked phase {phase.phase_name} after "
+                    f"{retry_limit} bounded correction attempt(s)."
                 )
-                return current.phase_result
         raise RuntimeError("Unreachable: max_retries must be positive")
 
     def _assess(
@@ -70,7 +70,7 @@ class PhaseAdjudicator:
         directive: AdvisorDirective,
     ) -> PhaseAdjudicationRequest:
         correction = self._correction(request, directive)
-        manager_replan = self._manager_replan(phase, request, directive)
+        manager_replan = ""
         corrected_prompt = self._corrected_prompt(
             request.prompt, correction, manager_replan
         )
@@ -119,41 +119,6 @@ class PhaseAdjudicator:
         return (
             f"{prompt}\n\nADVISOR CORRECTION — {correction}"
             f"\n\n{manager_replan}"
-        )
-
-    def _manager_replan(
-        self,
-        phase: ReviewPhase,
-        request: PhaseAdjudicationRequest,
-        directive: AdvisorDirective,
-    ) -> str:
-        manager = self._dependencies.manager
-        if manager is None:
-            return ""
-        findings_summary = self._manager_input(request, directive)
-        return manager.brief(
-            phase=phase,
-            findings_summary=findings_summary,
-            interaction=ReviewInteractionContext(
-                review_session=request.context.review_session,
-                pr_identifier_service=request.context.pr_identifier_service,
-            ),
-        )
-    @staticmethod
-    def _manager_input(
-        request: PhaseAdjudicationRequest,
-        directive: AdvisorDirective,
-    ) -> str:
-        evidence = PhaseAdjudicator._evidence(
-            request.prompt, request.assignment, request.phase_result
-        )
-        feedback = directive.feedback or "phase drifted off its task"
-        return (
-            f"Advisor grade: {directive.grade}.\n"
-            f"Advisor feedback: {feedback}\n"
-            "Analyze the failed response and simplify the assignment for the "
-            "same sub-agent. Preserve only the original task's essential goal.\n"
-            f"Failed response evidence:\n{evidence}"
         )
 
     @staticmethod

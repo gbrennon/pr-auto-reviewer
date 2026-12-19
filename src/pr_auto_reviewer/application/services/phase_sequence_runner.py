@@ -93,13 +93,7 @@ class PhaseSequenceRunner:
         for index, phase in enumerate(plan.phases):
             if index < start_index:
                 continue
-            try:
-                result = self._run_iteration(state, index, phase)
-            except ReviewBudgetExhaustedError:
-                self._dependencies.logger.warning(
-                    f"Conversation budget exhausted before phase {phase.phase_name}"
-                )
-                break
+            result = self._run_iteration(state, index, phase)
             self._record_phase(state, index, phase, result)
         data = PhaseRunData(
             items=tuple(state.items),
@@ -179,8 +173,20 @@ class PhaseSequenceRunner:
                 request.state.started[0] += 1
             try:
                 return self._dispatch_phase(request, tool)
+            except MaxTurnsExceededError as error:
+                if attempt == self._dependencies.max_retries - 1:
+                    raise
+                if error.conversation_messages:
+                    request = replace(
+                        request,
+                        continuation_messages=error.conversation_messages,
+                        continuation_turn=error.turn,
+                        continuation_tool_calls=error.tool_calls,
+                        continuation_demands_issued=error.demands_issued,
+                        continuation_read_file_paths=error.read_file_paths,
+                    )
+                tool = self._tool_for(request.state)
             except (
-                MaxTurnsExceededError,
                 UnparseableReviewResponseError,
                 AdvisorBlockedError,
             ):
@@ -208,6 +214,10 @@ class PhaseSequenceRunner:
                 existing_item_ids=request.existing_ids,
                 review_session=context.review_session,
                 purpose=self._purpose(request.phase),
+                continuation_turn=request.continuation_turn,
+                continuation_tool_calls=request.continuation_tool_calls,
+                continuation_demands_issued=request.continuation_demands_issued,
+                continuation_read_file_paths=request.continuation_read_file_paths,
                 execution_control=context.execution_control,
             )
         )

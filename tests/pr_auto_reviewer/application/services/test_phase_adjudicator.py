@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 from pr_auto_reviewer.application.services.multi_phase_review_dependencies import (
     MultiPhaseReviewDependencies,
 )
@@ -8,6 +10,9 @@ from pr_auto_reviewer.application.services.phase_adjudication_request import (
 )
 from pr_auto_reviewer.application.services.phase_adjudicator import PhaseAdjudicator
 from pr_auto_reviewer.domain.entities.engineer_agent import EngineerAgent
+from pr_auto_reviewer.domain.exceptions.advisor_blocked_error import (
+    AdvisorBlockedError,
+)
 from pr_auto_reviewer.domain.value_objects.advisor_directive import AdvisorDirective
 from pr_auto_reviewer.domain.value_objects.phase_result import PhaseResult
 from pr_auto_reviewer.domain.value_objects.review_execution_context import (
@@ -70,7 +75,7 @@ class TestPhaseAdjudicator:
         )
         return PhaseAdjudicator(dependencies), request
 
-    def test_replans_d_grade_until_subagent_is_acceptable(self) -> None:
+    def test_retries_d_grade_with_advisor_correction(self) -> None:
         manager = RecordingManager()
         adjudicator, request = self._request(
             SequencedAdvisor(
@@ -97,11 +102,37 @@ class TestPhaseAdjudicator:
         )
 
         assert result.items == ["corrected finding"]
-        assert len(manager.calls) == 1
-        assert "Advisor grade: whatever" in manager.calls[0]
-        assert "narrow the task" in manager.calls[0]
-        assert "original prompt" in manager.calls[0]
-        assert "Analyze the failed response" in manager.calls[0]
+        assert manager.calls == []
+
+    def test_improved_prompt_skips_redundant_manager_replan(self) -> None:
+        manager = RecordingManager()
+        adjudicator, request = self._request(
+            SequencedAdvisor(
+                [
+                    AdvisorDirective(
+                        grade=SubAgentGrade.DONT_DO_THIS,
+                        feedback="read the high-risk files first",
+                        improved_prompt="Read the control and parser files first.",
+                    ),
+                    AdvisorDirective(grade=SubAgentGrade.ACCEPTABLE),
+                ]
+            ),
+            manager,
+            [PhaseResult(items=["corrected finding"])],
+        )
+
+        result = adjudicator.adjudicate(
+            ReviewPhase(
+                phase_id="engineer",
+                phase_name="Engineer Review",
+                system_prompt="review",
+                role=EngineerAgent(),
+            ),
+            request,
+        )
+
+        assert result.items == ["corrected finding"]
+        assert manager.calls == []
 
     def test_continues_after_bounded_bad_grades(self) -> None:
         manager = RecordingManager()
@@ -117,15 +148,15 @@ class TestPhaseAdjudicator:
             max_retries=2,
         )
 
-        result = adjudicator.adjudicate(
-            ReviewPhase(
-                phase_id="engineer",
-                phase_name="Engineer Review",
-                system_prompt="review",
-                role=EngineerAgent(),
-            ),
-            request,
-        )
+        with pytest.raises(AdvisorBlockedError):
+            adjudicator.adjudicate(
+                ReviewPhase(
+                    phase_id="engineer",
+                    phase_name="Engineer Review",
+                    system_prompt="review",
+                    role=EngineerAgent(),
+                ),
+                request,
+            )
 
-        assert result.items == []
-        assert len(manager.calls) == 2
+        assert manager.calls == []

@@ -191,6 +191,142 @@ class TestConversationPauseResume:
         )
         assert store.read_checkpoint("owner/repo", 1) is None
 
+    def test_terminal_verdict_crossing_boundary_is_checkpointed(
+        self, tmp_path: Path,
+    ) -> None:
+        store = JsonDaemonRuntimeStateStore(tmp_path / "daemon-status.json")
+        clock = SimpleNamespace(value=100.0)
+        clock.now = lambda: clock.value
+        policy = ReviewTimePolicy(poll_interval_seconds=1, threshold_seconds=1)
+        coordinator = ReviewExecutionControlService(store, clock, policy)
+        prepared = coordinator.prepare(
+            "owner/repo", 1, "sha-terminal", 0, manual=True,
+        )
+        assert prepared.control is not None
+
+        chat = MagicMock()
+        responses = iter(["tool-response", "verdict", "metadata"])
+
+        def send(*_args, **_kwargs):
+            response = next(responses)
+            if response == "verdict":
+                clock.value = 102.0
+            return response
+
+        chat.send.side_effect = send
+        bus = MagicMock()
+        parsed_results = iter(
+            [
+                TurnParseResult(
+                    kind=TurnKind.TOOL_CALL,
+                    tool_call=ToolCall(
+                        tool_name="search_codebase", arguments={"query": "x"},
+                    ),
+                ),
+                TurnParseResult(
+                    kind=TurnKind.VERDICT,
+                    raw_items=[],
+                    metadata={
+                        "verdict": "approved",
+                        "reason": "LGTM",
+                        "summary": "No issues found.",
+                        "suggestions": [],
+                        "praise": [],
+                    },
+                ),
+            ]
+        )
+
+        def dispatch(event):
+            if event.__class__.__name__ == "ParseReviewTurnCommand":
+                return next(parsed_results, None)
+            return None
+
+        bus.dispatch.side_effect = dispatch
+        runner = AgentConversationCommandRunner(
+            self._dependencies(chat, bus, clock, coordinator, 3)
+        )
+
+        with pytest.raises(ReviewPauseRequestedError):
+            runner.run(self._command(tmp_path, prepared.control))
+
+        checkpoint = store.read_checkpoint("owner/repo", 1)
+        assert checkpoint is not None
+        assert checkpoint.pending_terminal_result
+        assert chat.send.call_count == 2
+
+        resumed_coordinator = ReviewExecutionControlService(
+            store, clock, policy,
+        )
+        resumed = resumed_coordinator.prepare(
+            "owner/repo", 1, "sha-terminal", 1, manual=True,
+        )
+        assert resumed.control is not None
+        resumed_chat = MagicMock()
+        resumed_bus = MagicMock()
+        resumed_runner = AgentConversationCommandRunner(
+            self._dependencies(
+                resumed_chat,
+                resumed_bus,
+                clock,
+                resumed_coordinator,
+                3,
+            )
+        )
+
+        resumed_result = resumed_runner.run(
+            self._command(tmp_path, resumed.control),
+        )
+
+        assert resumed_result.llm_verdict == "approved"
+        resumed_chat.send.assert_not_called()
+        resumed_bus.dispatch.assert_not_called()
+
+    def test_unparseable_boundary_crossing_pauses_before_fail_closed_error(
+        self, tmp_path: Path,
+    ) -> None:
+        store = JsonDaemonRuntimeStateStore(tmp_path / "daemon-status.json")
+        clock = SimpleNamespace(value=100.0)
+        clock.now = lambda: clock.value
+        policy = ReviewTimePolicy(poll_interval_seconds=1, threshold_seconds=1)
+        coordinator = ReviewExecutionControlService(store, clock, policy)
+        prepared = coordinator.prepare(
+            "owner/repo", 1, "sha-unparseable", 0, manual=True,
+        )
+        assert prepared.control is not None
+
+        chat = MagicMock()
+        response_count = 0
+
+        def send(*_args, **_kwargs):
+            nonlocal response_count
+            response_count += 1
+            if response_count == 3:
+                clock.value = 102.0
+            return f"unparseable-{response_count}"
+
+        chat.send.side_effect = send
+        bus = MagicMock()
+        bus.dispatch.return_value = TurnParseResult(kind=TurnKind.UNPARSEABLE)
+        dependencies = self._dependencies(
+            chat, bus, clock, coordinator, 10,
+        )
+        runner = AgentConversationCommandRunner(dependencies)
+
+        with pytest.raises(ReviewPauseRequestedError):
+            runner.run(self._command(tmp_path, prepared.control))
+
+        checkpoint = store.read_checkpoint("owner/repo", 1)
+        assert checkpoint is not None
+        assert checkpoint.phase_name == "branch"
+        assert checkpoint.current_turn == 3
+        assert dict(checkpoint.counters)["turn"] == 3
+        assert chat.send.call_count == 3
+        assert any(
+            "review_turn_unparseable" in call.args[0]
+            for call in dependencies.logger.warning.call_args_list
+        )
+
     def test_pending_terminal_result_is_consumed_without_model_request(
         self, tmp_path: Path,
     ) -> None:
@@ -226,7 +362,8 @@ class TestConversationPauseResume:
                 phase_index=0,
                 messages=(("assistant", "verdict"),),
                 pending_terminal_result=(
-                    ("payload", json.dumps(result_payload, sort_keys=True)),
+                    tuple("payload"),
+                    tuple(json.dumps(result_payload, sort_keys=True)),
                 ),
             )
         )

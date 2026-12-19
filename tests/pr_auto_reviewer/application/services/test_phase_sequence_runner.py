@@ -2,14 +2,23 @@ import json
 from pathlib import Path
 from unittest.mock import MagicMock
 
+import pytest
+
 from pr_auto_reviewer.application.services.multi_phase_review_dependencies import (
     MultiPhaseReviewDependencies,
 )
+from pr_auto_reviewer.application.services.phase_run_request import PhaseRunRequest
 from pr_auto_reviewer.application.services.phase_sequence_runner import (
     PhaseSequenceRunner,
 )
 from pr_auto_reviewer.application.services.phase_sequence_state import (
     PhaseSequenceState,
+)
+from pr_auto_reviewer.domain.exceptions.max_turns_exceeded_error import (
+    MaxTurnsExceededError,
+)
+from pr_auto_reviewer.domain.exceptions.review_budget_exhausted_error import (
+    ReviewBudgetExhaustedError,
 )
 from pr_auto_reviewer.domain.value_objects.advisor_directive import AdvisorDirective
 from pr_auto_reviewer.domain.value_objects.conversation_message import (
@@ -245,18 +254,106 @@ class TestPhaseSequenceRunner:
         )
         runner = PhaseSequenceRunner(dependencies, assembler=assembler)
 
-        runner.run(
-            ReviewPlan(
-                phases=(phase_one, phase_two),
-                methodology="inspect and verify",
-            ),
-            ReviewExecutionContext(
-                repo_path=Path("."),
-                changed_files=(),
-                model="test-model",
-                review_session="session-1",
-                execution_control=control,
-            ),
-        )
+        with pytest.raises(ReviewBudgetExhaustedError):
+            runner.run(
+                ReviewPlan(
+                    phases=(phase_one, phase_two),
+                    methodology="inspect and verify",
+                ),
+                ReviewExecutionContext(
+                    repo_path=Path("."),
+                    changed_files=(),
+                    model="test-model",
+                    review_session="session-1",
+                    execution_control=control,
+                ),
+            )
 
         command_bus.dispatch.assert_not_called()
+        assembler.assemble.assert_not_called()
+
+    def test_phase_budget_exhaustion_does_not_assemble_partial_review(self) -> None:
+        dependencies = MultiPhaseReviewDependencies(
+            command_bus=MagicMock(),
+            tool_factory=lambda *_: object(),
+            logger=FakeLoggerPort(),
+        )
+        assembler = MagicMock()
+        runner = PhaseSequenceRunner(dependencies, assembler=assembler)
+        runner._run_iteration = MagicMock(
+            side_effect=ReviewBudgetExhaustedError("budget exhausted")
+        )
+        phase = ReviewPhase(
+            phase_id="engineer",
+            phase_name="Engineer Review",
+            system_prompt="review",
+        )
+
+        try:
+            runner.run(
+                ReviewPlan(phases=(phase,), methodology="inspect"),
+                ReviewExecutionContext(
+                    repo_path=Path("."),
+                    changed_files=(),
+                    model="test-model",
+                ),
+            )
+        except ReviewBudgetExhaustedError:
+            pass
+        else:
+            raise AssertionError("budget exhaustion must propagate")
+
+        assembler.assemble.assert_not_called()
+
+    def test_max_turn_retry_preserves_transcript_and_evidence(self) -> None:
+        phase = ReviewPhase(
+            phase_id="engineer",
+            phase_name="Engineer Review",
+            system_prompt="review",
+        )
+        plan = ReviewPlan(phases=(phase,), methodology="inspect")
+        context = ReviewExecutionContext(
+            repo_path=Path("."),
+            changed_files=(),
+            model="test-model",
+        )
+        state = PhaseSequenceState(plan, context)
+        request = PhaseRunRequest(
+            phase=phase,
+            prompt="review",
+            state=state,
+            coverage=(),
+            existing_ids=frozenset(),
+        )
+        messages = (
+            ConversationMessage(role="assistant", content="unfinished"),
+        )
+        command_bus = MagicMock()
+        command_bus.dispatch.side_effect = [
+            MaxTurnsExceededError(
+                "turn budget exhausted",
+                conversation_messages=messages,
+                turn=17,
+                tool_calls=6,
+                demands_issued=2,
+                read_file_paths=("src/a.py",),
+            ),
+            PhaseResult(llm_verdict="approved"),
+        ]
+        dependencies = MultiPhaseReviewDependencies(
+            command_bus=command_bus,
+            tool_factory=lambda *_: object(),
+            logger=FakeLoggerPort(),
+            max_retries=2,
+        )
+        runner = PhaseSequenceRunner(dependencies)
+
+        result = runner._run_phase(request)
+
+        assert result.llm_verdict == "approved"
+        retry_request = command_bus.dispatch.call_args_list[1].args[0]
+        assert retry_request.continuation_messages == messages
+        assert retry_request.continuation_turn == 17
+        assert retry_request.continuation_tool_calls == 6
+        assert retry_request.continuation_demands_issued == 2
+        assert retry_request.continuation_read_file_paths == ("src/a.py",)

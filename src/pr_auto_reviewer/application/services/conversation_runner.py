@@ -42,6 +42,9 @@ from pr_auto_reviewer.domain.exceptions.review_pause_requested_error import (
     ReviewPauseRequestedError,
 )
 from pr_auto_reviewer.domain.exceptions.review_verdict_error import ReviewVerdictError
+from pr_auto_reviewer.domain.exceptions.unparseable_review_response_error import (
+    UnparseableReviewResponseError,
+)
 from pr_auto_reviewer.domain.messages.commands.run_agent_conversation_command import (
     RunAgentConversationCommand,
 )
@@ -93,8 +96,21 @@ class ConversationRunner:
                 conversation_messages=tuple(state.messages),
             )
         while state.guardrails.has_turns_remaining():
-            should_continue, result = self._turn_processor.process(state, context)
+            try:
+                should_continue, result = self._turn_processor.process(
+                    state, context,
+                )
+            except UnparseableReviewResponseError:
+                self._dependencies.logger.warning(
+                    "review_turn_unparseable "
+                    f"phase={command.phase_name or 'unknown'} "
+                    f"turn={state.guardrails.turn} "
+                    f"consecutive={state.guardrails.consecutive_unparseable}"
+                )
+                self._raise_pause_if_needed(command, state, None)
+                raise
             if result is not None:
+                self._raise_pause_if_needed(command, state, result)
                 return replace(
                     result,
                     conversation_messages=tuple(state.messages),
@@ -219,7 +235,12 @@ class ConversationRunner:
             )
         raise MaxTurnsExceededError(
             f"Phase exceeded max turns ({state.guardrails.max_turns}) "
-            f"without a verdict. Full conversation dumped to {dump_path}"
+            f"without a verdict. Full conversation dumped to {dump_path}",
+            conversation_messages=tuple(state.messages),
+            turn=state.guardrails.turn,
+            tool_calls=state.guardrails.tool_calls,
+            demands_issued=state.guardrails.demands_issued,
+            read_file_paths=tuple(sorted(state.coverage.read_file_paths)),
         )
 
     def _restore_checkpoint_state(
@@ -230,16 +251,14 @@ class ConversationRunner:
     ) -> tuple[ConversationGuardrails, object]:
         """Restore persisted counters and inspected-file evidence."""
         checkpoint = command.execution_control.checkpoint if command.execution_control else None
-        if checkpoint is None:
-            return guardrails, coverage
-        counters = dict(checkpoint.counters)
-        paths = frozenset(
-            value
-            for kind, value in checkpoint.tool_evidence
-            if kind == "read_file"
-        )
-        return (
-            replace(
+        if checkpoint is not None:
+            counters = dict(checkpoint.counters)
+            paths = frozenset(
+                value
+                for kind, value in checkpoint.tool_evidence
+                if kind == "read_file"
+            )
+            guardrails = replace(
                 guardrails,
                 tool_calls=counters.get("tool_calls", guardrails.tool_calls),
                 demands_issued=counters.get(
@@ -247,13 +266,34 @@ class ConversationRunner:
                     guardrails.demands_issued,
                 ),
                 turn=counters.get("turn", guardrails.turn),
-            ),
-            replace(
+            )
+            coverage = replace(
                 coverage,
                 read_file_paths=paths,
                 read_file_count=len(paths),
-            ),
-        )
+            )
+        if command.continuation_turn is not None:
+            guardrails = replace(
+                guardrails,
+                tool_calls=(
+                    command.continuation_tool_calls
+                    if command.continuation_tool_calls is not None
+                    else guardrails.tool_calls
+                ),
+                demands_issued=(
+                    command.continuation_demands_issued
+                    if command.continuation_demands_issued is not None
+                    else guardrails.demands_issued
+                ),
+                turn=command.continuation_turn,
+            )
+            continuation_paths = frozenset(command.continuation_read_file_paths)
+            coverage = replace(
+                coverage,
+                read_file_paths=continuation_paths,
+                read_file_count=len(continuation_paths),
+            )
+        return guardrails, coverage
 
     def _raise_pause_if_needed(
         self,
@@ -293,10 +333,12 @@ class ConversationRunner:
             ),
             pending_terminal_result=(
                 (
-                    "payload",
-                    json.dumps(
-                        PhaseResultPayloadCodec.to_payload(terminal_result),
-                        sort_keys=True,
+                    (
+                        "payload",
+                        json.dumps(
+                            PhaseResultPayloadCodec.to_payload(terminal_result),
+                            sort_keys=True,
+                        ),
                     ),
                 )
                 if terminal_result is not None
@@ -324,7 +366,21 @@ class ConversationRunner:
         )
         if checkpoint is None or not checkpoint.pending_terminal_result:
             return None
-        payload = dict(checkpoint.pending_terminal_result).get("payload")
+        raw_pending = checkpoint.pending_terminal_result
+        normalized_pending: tuple[tuple[str, str], ...]
+        if len(raw_pending) == 2 and all(
+            isinstance(value, str) for value in raw_pending
+        ):
+            normalized_pending = (("payload", raw_pending[1]),)
+        elif len(raw_pending) == 2 and all(
+            isinstance(value, tuple) for value in raw_pending
+        ):
+            normalized_pending = (
+                ("".join(raw_pending[0]), "".join(raw_pending[1])),
+            )
+        else:
+            normalized_pending = raw_pending
+        payload = dict(normalized_pending).get("payload")
         if not isinstance(payload, str):
             raise ReviewVerdictError(
                 "Review checkpoint pending terminal result is invalid."

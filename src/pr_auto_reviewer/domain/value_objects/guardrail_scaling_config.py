@@ -16,7 +16,7 @@ class GuardrailScalingConfig:
     max_turns_base: int = 12
     max_turns_per_file: int = 2
     max_turns_cap: int = 20
-    max_tool_calls_base: int = 8
+    max_tool_calls_base: int = 24
     max_tool_calls_per_file: int = 1
 
     def apply(

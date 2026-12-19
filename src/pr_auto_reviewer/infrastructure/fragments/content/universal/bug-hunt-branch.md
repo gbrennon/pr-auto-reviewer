@@ -30,14 +30,24 @@ __PREVIOUS_FINDINGS__
 
 ## METHODOLOGY
 
-1. Inspect the changed files across the repository using `read_file` and `search_codebase`, tracing their callers and importers across modules
-2. For multi-file pull requests, inspect the modified implementation modules, their configuration/wiring, and their tests
-3. Search for all importers of modified symbols
-4. Check that shared interfaces/contracts are honored by all implementations
-5. Inspect test files for coverage gaps on changed behavior
-6. Verify configuration and wiring paths for new or modified code
+1. Use the recorded findings and one `get_changed_files`/diff map; do not repeat
+   files already covered unless tracing a direct contract boundary
+2. Select at most twelve high-risk integration files spanning state, ports,
+   adapters, and composition wiring; inspect each selected file once
+3. Search only direct importers and implementations needed to validate those
+   boundaries; do not perform a repository-wide symbol sweep
+4. Verify contracts, configuration, wiring, and one concrete runtime edge where
+   it can distinguish a real defect from speculation
+5. After the selected files and runtime edge are complete, finalize immediately
+   with a grounded verdict and explicit empty list fields when no defect is
+   proven; never continue exploratory reads after the tool-budget nudge
 
 ## OUTPUT FORMAT
+
+Keep the final JSON compact enough for the model response limit: when `items`
+is empty, use a reason of at most 25 words, a summary of at most 40 words, and
+no caveats or unreviewed-scope essay. When findings exist, keep each required
+field to one concise sentence and never repeat the full exploration narrative.
 
 While exploring, respond with a tool call:
 

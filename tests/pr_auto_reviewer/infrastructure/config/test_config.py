@@ -104,6 +104,16 @@ class TestLoadConfig:
 
         assert cfg.llm_context_tokens == 131072
 
+    def test_llm_thinking_toggle_from_env(self, monkeypatch, tmp_path: Path):
+        from pr_auto_reviewer.infrastructure.config.config import load_config
+
+        self._enter_dev_mode(tmp_path)
+        monkeypatch.setenv("LLM_ENABLE_THINKING", "false")
+
+        cfg = load_config()
+
+        assert cfg.llm_enable_thinking is False
+
     def test_llm_context_tokens_default(self, tmp_path: Path):
         from pr_auto_reviewer.infrastructure.config.config import load_config
 
@@ -222,7 +232,7 @@ class TestLoadConfig:
         cfg = load_config()
         assert cfg.review_max_tries == 2
 
-    def test_review_max_duration_defaults_to_ten_minutes(
+    def test_review_max_duration_defaults_to_thirty_minutes(
         self, monkeypatch, tmp_path: Path
     ):
         from pr_auto_reviewer.infrastructure.config.config import load_config

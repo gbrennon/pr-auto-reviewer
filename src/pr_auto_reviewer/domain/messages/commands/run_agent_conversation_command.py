@@ -39,4 +39,8 @@ class RunAgentConversationCommand:
     """Files that must be read before this phase may accept a verdict."""
     continuation_messages: tuple[ConversationMessage, ...] = ()
     """Prior messages to continue after manager/advisor intervention."""
+    continuation_turn: int | None = None
+    continuation_tool_calls: int | None = None
+    continuation_demands_issued: int | None = None
+    continuation_read_file_paths: tuple[str, ...] = ()
     execution_control: ReviewExecutionControl | None = None

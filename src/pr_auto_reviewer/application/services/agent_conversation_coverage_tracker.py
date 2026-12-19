@@ -27,7 +27,6 @@ from pr_auto_reviewer.domain.value_objects.conversation_turn_state import (
 )
 from pr_auto_reviewer.domain.value_objects.tool_call import ToolCall
 
-_MAX_COVERAGE_FILES = 15
 _LOCKFILE_NAMES = frozenset(
     {
         "Cargo.lock",
@@ -193,7 +192,7 @@ class CoverageTracker:
             for path in paths
             if Path(path).name not in _LOCKFILE_NAMES
             and self._is_readable(repo_path, path)
-        )[:_MAX_COVERAGE_FILES]
+        )
 
     def _is_readable(self, repo_path: Path, file_path: str) -> bool:
         """Return whether a changed path is a readable text file."""

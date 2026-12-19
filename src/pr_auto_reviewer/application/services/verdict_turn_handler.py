@@ -52,6 +52,9 @@ from pr_auto_reviewer.domain.value_objects.conversation_message import (
     ConversationMessage,
 )
 from pr_auto_reviewer.domain.value_objects.conversation_prompt import ConversationPrompt
+from pr_auto_reviewer.domain.value_objects.conversation_purpose import (
+    ConversationPurpose,
+)
 from pr_auto_reviewer.domain.value_objects.conversation_turn_state import (
     ConversationTurnState,
 )
@@ -106,7 +109,8 @@ class VerdictTurnHandler:
             state.turn_state = state.turn_state.transition(
                 ConversationTurnState.COMPLETED
             )
-            self.collect_optional_metadata(state, context)
+            if context.command.purpose is ConversationPurpose.ARCHITECT_PHASE:
+                self.collect_optional_metadata(state, context)
             return False, self.finish_final(parsed, state, context)
         if decision is ConversationDecision.REFUSED_EXPLORATION:
             raise MaxTurnsExceededError(
