@@ -114,7 +114,7 @@ class TestWireCoreServices:
 
         assert result.llm_review._chat_client._timeout == 300
 
-    @pytest.mark.parametrize(("configured", "expected"), [(10, 10), (100, 20)])
+    @pytest.mark.parametrize(("configured", "expected"), [(10, 10), (100, 30)])
     def test_conversation_turn_budget_is_bounded(
         self,
         repo_context,
