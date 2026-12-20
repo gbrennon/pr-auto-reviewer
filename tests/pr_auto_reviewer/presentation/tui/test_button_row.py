@@ -20,10 +20,13 @@ class ButtonRowTests:
     async def test_row_contains_buttons_in_declared_order(self) -> None:
         async with ButtonRowApp().run_test() as pilot:
             row = pilot.app.query_one("#actions", TuiButtonRow)
-            assert [button.id for button in row.query(Button)] == [
-                "first",
-                "second",
-                "third",
+            direct_children = list(row.children)
+            assert all(isinstance(child, Button) for child in direct_children)
+            buttons = [child for child in direct_children if isinstance(child, Button)]
+            assert [(button.id, str(button.label)) for button in buttons] == [
+                ("first", "First"),
+                ("second", "Second"),
+                ("third", "Third"),
             ]
             assert "width: 1fr" in TuiButtonRow.DEFAULT_CSS
             assert "width: 100%" in TuiButtonRow.DEFAULT_CSS
