@@ -8,7 +8,7 @@ from pr_auto_reviewer.presentation.tui.settings_models import SettingsSnapshot
 
 
 class GeneralSettingsPort(Protocol):
-    """Read and write non-credential settings."""
+    """Read and write non-credential settings through the shared snapshot model."""
 
     def snapshot(self) -> SettingsSnapshot:
         """Return visible settings and secret names."""
