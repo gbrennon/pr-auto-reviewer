@@ -16,3 +16,4 @@ class LlmSettings:
     max_retries: int
     max_turns: int
     call_budget: int
+    enable_thinking: bool | None = None

@@ -6,6 +6,9 @@ from pr_auto_reviewer.domain.services.review_eligibility import ReviewEligibilit
 from pr_auto_reviewer.domain.value_objects.code_review import CodeReview
 from pr_auto_reviewer.domain.value_objects.commit_sha import CommitSha
 from pr_auto_reviewer.domain.value_objects.pull_request_id import PullRequestId
+from pr_auto_reviewer.domain.value_objects.review_execution_control import (
+    ReviewExecutionControl,
+)
 from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
 
 
@@ -52,3 +55,25 @@ class TestReviewEligibility:
 
     def test_reviewed_same_sha_without_override_is_skipped(self) -> None:
         assert not ReviewEligibility().check(_command(), _pr())
+
+    def test_matching_checkpoint_resumes_same_sha_without_force(self) -> None:
+        control = ReviewExecutionControl(
+            checkpoint_id="checkpoint-1",
+            repository="forgejo:owner/repo",
+            pr_number=1,
+            head_sha="abc123",
+            review_session="session-1",
+            review_start_time=1.0,
+            active_elapsed_seconds=2.0,
+            segment_start_time=3.0,
+            threshold_seconds=600,
+            next_resume_cycle=2,
+            resumed=True,
+        )
+        command = ReviewPullRequestCommand(
+            pr_id=PullRequestId("forgejo:owner/repo", 1),
+            head_sha=CommitSha("abc123"),
+            title="Test",
+            execution_control=control,
+        )
+        assert ReviewEligibility().check(command, _pr()) is True

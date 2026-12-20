@@ -1,6 +1,12 @@
 """Tests for ForgejoReviewPublisher publish comment/formal routing."""
 
+from types import SimpleNamespace
+
+import pytest
+import requests
+
 from pr_auto_reviewer.domain.entities.review_finding import ReviewFinding
+from pr_auto_reviewer.domain.exceptions.review_publish_error import ReviewPublishError
 from pr_auto_reviewer.domain.value_objects.code_review import CodeReview
 from pr_auto_reviewer.domain.value_objects.item_severity import ItemSeverity
 from pr_auto_reviewer.domain.value_objects.pull_request_id import PullRequestId
@@ -48,6 +54,107 @@ class TestForgejoReviewPublisher:
 
         assert reviewer.verify_calls == [pr_id]
         assert any("/reviews" in path for path, _ in reviewer.post_calls)
+
+    def test_self_approval_rejection_posts_review_body_as_comment(
+        self, integration_data: dict, monkeypatch,
+    ) -> None:
+        reviewer = SpyClient(
+            FixtureHttpClient(integration_data["private"], "private"),
+        )
+        owner = SpyClient(
+            FixtureHttpClient(integration_data["private"], "private"),
+        )
+        comment_payloads: list[dict] = []
+
+        def reject_approval(path, body, *, repo=None):
+            if "/reviews" in path:
+                raise requests.HTTPError(
+                    "422 Client Error",
+                    response=SimpleNamespace(
+                        text="approve your own pull is not allowed",
+                    ),
+                )
+            comment_payloads.append(body)
+            return {"id": 99}
+
+        monkeypatch.setattr(reviewer, "post", reject_approval)
+        adapter = ForgejoReviewPublisher(
+            body_renderer=_BODY,
+            client=reviewer,
+            manager_client=owner,
+        )
+
+        adapter.publish(
+            PullRequestId(repository="my-org/my-repo", number=7),
+            _review(ReviewVerdict.APPROVED),
+        )
+
+    def test_self_rejection_posts_review_body_as_comment(
+        self, integration_data: dict, monkeypatch,
+    ) -> None:
+        reviewer = SpyClient(
+            FixtureHttpClient(integration_data["private"], "private"),
+        )
+        owner = SpyClient(
+            FixtureHttpClient(integration_data["private"], "private"),
+        )
+        comment_payloads: list[dict] = []
+
+        def reject_review(path, body, *, repo=None):
+            if "/reviews" in path:
+                raise requests.HTTPError(
+                    "422 Client Error",
+                    response=SimpleNamespace(
+                        text="reject your own pull is not allowed",
+                    ),
+                )
+            comment_payloads.append(body)
+            return {"id": 99}
+
+        monkeypatch.setattr(reviewer, "post", reject_review)
+        adapter = ForgejoReviewPublisher(
+            body_renderer=_BODY,
+            client=reviewer,
+            manager_client=owner,
+        )
+
+        adapter.publish(
+            PullRequestId(repository="my-org/my-repo", number=7),
+            _review(ReviewVerdict.CHANGES_REQUESTED),
+        )
+
+        assert len(comment_payloads) == 1
+        assert "ok" in comment_payloads[0]["body"]
+
+        assert len(comment_payloads) == 1
+        assert "ok" in comment_payloads[0]["body"]
+
+    def test_self_approval_comment_failure_is_not_suppressed(
+        self, integration_data: dict, monkeypatch,
+    ) -> None:
+        reviewer = SpyClient(
+            FixtureHttpClient(integration_data["private"], "private"),
+        )
+        owner = SpyClient(
+            FixtureHttpClient(integration_data["private"], "private"),
+        )
+
+        def reject_everything(path, body, *, repo=None):
+            raise requests.RequestException("comment endpoint unavailable")
+
+        monkeypatch.setattr(reviewer, "post", reject_everything)
+        adapter = ForgejoReviewPublisher(
+            body_renderer=_BODY,
+            client=reviewer,
+            manager_client=owner,
+        )
+
+        with pytest.raises(ReviewPublishError, match="comment"):
+            adapter.publish(
+                PullRequestId(repository="my-org/my-repo", number=7),
+                _review(ReviewVerdict.APPROVED),
+            )
+
     def test_publish_mixed_review_posts_one_formal_review(
         self, integration_data: dict, monkeypatch,
     ) -> None:

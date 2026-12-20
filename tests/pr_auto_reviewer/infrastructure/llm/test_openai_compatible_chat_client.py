@@ -31,15 +31,33 @@ class _FakeStreamingResponse:
     def __init__(self, lines: list[str]) -> None:
         self._lines = lines
         self.encoding: str | None = None
+        self.closed = False
 
     def raise_for_status(self) -> None:
         return None
 
-    def iter_lines(self, decode_unicode: bool = True) -> list[str]:
-        return self._lines
+    def close(self) -> None:
+        self.closed = True
+
+    def iter_content(
+        self,
+        chunk_size: int = 1024,
+        decode_unicode: bool = True,
+    ) -> list[str]:
+        return [f"{line}\n" for line in self._lines]
 
 
+class _ChunkedStreamingResponse(_FakeStreamingResponse):
+    def __init__(self, chunks: list[str]) -> None:
+        super().__init__([])
+        self._chunks = chunks
 
+    def iter_content(
+        self,
+        chunk_size: int = 1024,
+        decode_unicode: bool = True,
+    ) -> list[str]:
+        return self._chunks
 
 
 class TestOpenAiCompatibleChatClient:
@@ -212,6 +230,116 @@ class TestOpenAiCompatibleChatClient:
         assert calls[0][1]["model"] == "qwen3"
         assert calls[0][2] is True
 
+    def test_send_closes_stream_response(self) -> None:
+        response = _FakeStreamingResponse(["data: [DONE]"])
+
+        def fake_post(*_args: Any, **_kwargs: Any) -> _FakeStreamingResponse:
+            return response
+
+        client = OpenAiCompatibleChatClient(
+            ChatClientSettings(
+                model="qwen3",
+                host="http://localhost:11434",
+                timeout=120,
+                max_retries=1,
+                max_llm_calls=None,
+                max_context_tokens=24_000,
+            ),
+            http_post=fake_post,
+        )
+
+        client.send([ConversationMessage(role="user", content="hi")])
+
+        assert response.closed is True
+
+    def test_send_accumulates_sse_frames_split_across_chunks(self) -> None:
+        chunks = [
+            'data: {"choices": [{"delta": {"content": "Hello"}}]}',
+            '\n\ndata: {"choices": [{"delta": {"content": " world"}}]}\n',
+            "data: [DONE]\n",
+        ]
+
+        def fake_post(*_args: Any, **_kwargs: Any) -> _ChunkedStreamingResponse:
+            return _ChunkedStreamingResponse(chunks)
+
+        client = OpenAiCompatibleChatClient(
+            ChatClientSettings(
+                model="qwen3",
+                host="http://localhost:11434",
+                timeout=120,
+                max_retries=1,
+                max_llm_calls=None,
+                max_context_tokens=24_000,
+            ),
+            http_post=fake_post,
+        )
+
+        assert client.send(
+            [ConversationMessage(role="user", content="hi")]
+        ) == "Hello world"
+
+    def test_send_enforces_deadline_when_stream_has_no_newline(
+        self,
+    ) -> None:
+        chunks = ["data: " + "x" * 100]
+
+        def fake_post(*_args: Any, **_kwargs: Any) -> _ChunkedStreamingResponse:
+            return _ChunkedStreamingResponse(chunks)
+
+        client = OpenAiCompatibleChatClient(
+            ChatClientSettings(
+                model="qwen3",
+                host="http://localhost:11434",
+                timeout=120,
+                max_retries=1,
+                max_llm_calls=None,
+                max_context_tokens=24_000,
+            ),
+            http_post=fake_post,
+        )
+
+        with (
+            patch(
+                "pr_auto_reviewer.infrastructure.llm.openai_compatible_chat_client.time.monotonic",
+                side_effect=(0.0, 121.0),
+            ),
+            pytest.raises(LlmUnavailableError, match="absolute deadline"),
+        ):
+            client.send(
+                [ConversationMessage(role="user", content="hi")]
+            )
+
+    def test_send_retries_within_one_absolute_deadline(self) -> None:
+        attempts = 0
+
+        def fake_post(*_args: Any, **_kwargs: Any) -> _FakeStreamingResponse:
+            nonlocal attempts
+            attempts += 1
+            raise requests.Timeout("timed out")
+
+        client = OpenAiCompatibleChatClient(
+            ChatClientSettings(
+                model="qwen3",
+                host="http://localhost:11434",
+                timeout=10,
+                max_retries=5,
+                max_llm_calls=None,
+                max_context_tokens=24_000,
+            ),
+            http_post=fake_post,
+        )
+
+        with (
+            patch(
+                "pr_auto_reviewer.infrastructure.llm.base_chat_client.time.monotonic",
+                side_effect=(0.0, 0.0, 10.0),
+            ),
+            pytest.raises(LlmUnavailableError, match="absolute"),
+        ):
+            client.send([ConversationMessage(role="user", content="hi")])
+
+        assert attempts == 1
+
     def test_send_omits_model_when_not_configured(self) -> None:
         payloads: list[dict[str, Any]] = []
 
@@ -235,6 +363,30 @@ class TestOpenAiCompatibleChatClient:
 
         assert "model" not in payloads[0]
 
+    def test_send_disables_thinking_when_configured(self) -> None:
+        payloads: list[dict[str, Any]] = []
+
+        def fake_post(*_args: Any, **kwargs: Any) -> _FakeStreamingResponse:
+            payloads.append(kwargs["json"])
+            return _FakeStreamingResponse(["data: [DONE]"])
+
+        client = OpenAiCompatibleChatClient(
+            ChatClientSettings(
+                model="qwen4",
+                host="http://localhost:11434",
+                timeout=120,
+                max_retries=1,
+                max_llm_calls=None,
+                max_context_tokens=24_000,
+                enable_thinking=False,
+            ),
+            http_post=fake_post,
+        )
+
+        client.send([ConversationMessage(role="user", content="hi")])
+
+        assert payloads[0]["chat_template_kwargs"] == {"enable_thinking": False}
+
     def test_streaming_response_has_a_total_deadline(self) -> None:
         def fake_post(*_args: Any, **_kwargs: Any) -> _FakeStreamingResponse:
             return _FakeStreamingResponse(
@@ -253,10 +405,16 @@ class TestOpenAiCompatibleChatClient:
             http_post=fake_post,
         )
 
+        clock_values = iter((0.0, 0.0, 0.0, 11.0))
+        clock = lambda: next(clock_values, 11.0)
         with (
             patch(
+                "pr_auto_reviewer.infrastructure.llm.base_chat_client.time.monotonic",
+                side_effect=clock,
+            ),
+            patch(
                 "pr_auto_reviewer.infrastructure.llm.openai_compatible_chat_client.time.monotonic",
-                side_effect=[0.0, 0.0, 11.0, 11.0, 11.0, 11.0],
+                side_effect=clock,
             ),
             pytest.raises(LlmUnavailableError),
         ):

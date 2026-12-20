@@ -91,6 +91,7 @@ _PHASE_PAYLOAD: JsonObject = {
     "coverage_gaps": [],
     "unread_changed_files": [],
     "skip_reasons": ["candidate lacked an anchor"],
+    "conversation_messages": [],
 }
 def _domain_item() -> ReviewFinding:
     return ReviewFinding(

@@ -63,6 +63,10 @@ class OpenAiCompatibleChatClient(BaseChatClient):
         }
         if self._model:
             payload["model"] = self._model
+        if self._enable_thinking is not None:
+            payload["chat_template_kwargs"] = {
+                "enable_thinking": self._enable_thinking
+            }
         return payload
 
     def _decode_line(self, line: str | bytes) -> str:
@@ -132,8 +136,8 @@ class OpenAiCompatibleChatClient(BaseChatClient):
         reasoning = delta.get("reasoning_content") or delta.get("thinking")
         self._append_fragment(reasoning, reasoning_parts)
 
-    def _stream_timed_out(self, started_at: float) -> bool:
-        return self._timeout > 0 and time.monotonic() - started_at >= self._timeout
+    def _stream_timed_out(self, started_at: float, timeout: float) -> bool:
+        return timeout > 0 and time.monotonic() - started_at >= timeout
 
     def _append_stream_line(
         self,
@@ -151,35 +155,60 @@ class OpenAiCompatibleChatClient(BaseChatClient):
             )
 
     def _accumulate_stream(
-        self, response: requests.Response, attempt: int
+        self, response: requests.Response, attempt: int, timeout: float
     ) -> str:
         """Accumulate content from an SSE response, falling back to reasoning."""
         content_parts: list[str] = []
         reasoning_parts: list[str] = []
         started_at = time.monotonic()
-        for line in response.iter_lines(decode_unicode=True):
-            if self._stream_timed_out(started_at):
+        pending = ""
+        for chunk in response.iter_content(
+            chunk_size=1,
+            decode_unicode=True,
+        ):
+            if self._stream_timed_out(started_at, timeout):
                 raise requests.Timeout(
-                    f"Streaming response exceeded {self._timeout}-second deadline"
+                    f"Streaming response exceeded {timeout}-second deadline"
                 )
+            if not chunk:
+                continue
+            pending += self._decode_line(chunk)
+            lines = pending.split("\n")
+            pending = lines.pop()
+            for line in lines:
+                self._append_stream_line(
+                    line, attempt, content_parts, reasoning_parts
+                )
+        if pending:
             self._append_stream_line(
-                line, attempt, content_parts, reasoning_parts
+                pending, attempt, content_parts, reasoning_parts
+            )
+        if self._stream_timed_out(started_at, timeout):
+            raise requests.Timeout(
+                f"Streaming response exceeded {timeout}-second deadline"
             )
         return "".join(content_parts) or "".join(reasoning_parts)
 
     def _send_attempt(
-        self, url: str, payload: dict[str, Any], attempt: int
+        self,
+        url: str,
+        payload: dict[str, Any],
+        attempt: int,
+        timeout: float,
     ) -> str:
         """Send one streaming request and return its accumulated text."""
         post_fn = self._http_post or requests.post
         response = post_fn(
             url,
             json=payload,
-            timeout=self._timeout,
+            timeout=timeout,
             stream=True,
         )
         try:
             response.raise_for_status()
+            if hasattr(response, "encoding"):
+                response.encoding = "utf-8"
+            return self._accumulate_stream(response, attempt, timeout)
         except requests.HTTPError:
             logger.error(
                 "LLM chat request rejected with HTTP %s: %.1000s",
@@ -187,6 +216,5 @@ class OpenAiCompatibleChatClient(BaseChatClient):
                 response.text,
             )
             raise
-        if hasattr(response, "encoding"):
-            response.encoding = "utf-8"
-        return self._accumulate_stream(response, attempt)
+        finally:
+            response.close()

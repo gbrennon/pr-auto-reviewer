@@ -260,6 +260,7 @@ class TurnParserService(ParseReviewTurnPort):
             "list_directory": ["path", "directory_path"],
             "search_codebase": ["pattern"],
             "run_git": ["command"],
+            "run_snippet": ["snippet", "code", "args"],
         }
         _METADATA_KEYS: ClassVar[tuple[str, ...]] = (
             "verdict",

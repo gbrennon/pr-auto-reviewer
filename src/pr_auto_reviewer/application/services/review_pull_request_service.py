@@ -82,9 +82,11 @@ class ReviewPullRequestService(ReviewPullRequestPort):
             review_request_event_id=request.review_request_event_id,
             latest_review_id=request.latest_review_id,
             latest_review_dismissed=request.latest_review_dismissed,
+            execution_control=request.execution_control,
         )
         result = self._execution.run(command)
         return ReviewPullRequestResponse(
             reviewed=result.reviewed,
             duration_seconds=result.duration_seconds,
+            pause=result.pause,
         )

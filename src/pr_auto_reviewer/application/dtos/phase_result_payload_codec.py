@@ -6,6 +6,9 @@ from pr_auto_reviewer.application.dtos.primitive_json import JsonObject, JsonVal
 from pr_auto_reviewer.application.dtos.review_finding_payload_codec import (
     ReviewFindingPayloadCodec,
 )
+from pr_auto_reviewer.domain.value_objects.conversation_message import (
+    ConversationMessage,
+)
 from pr_auto_reviewer.domain.value_objects.phase_result import PhaseResult
 from pr_auto_reviewer.domain.value_objects.review_finding_rejection import (
     ReviewFindingRejection,
@@ -43,6 +46,10 @@ class PhaseResultPayloadCodec:
                 for rejection in result.rejections
             ],
             "coverage_gaps": list(result.coverage_gaps),
+            "conversation_messages": [
+                {"role": message.role, "content": message.content}
+                for message in result.conversation_messages
+            ],
         }
 
     @classmethod
@@ -70,6 +77,13 @@ class PhaseResultPayloadCodec:
             skip_reasons=cls._texts(payload.get("skip_reasons")),
             rejections=cls._rejections(payload.get("rejections")),
             coverage_gaps=tuple(cls._texts(payload.get("coverage_gaps"))),
+            conversation_messages=tuple(
+                ConversationMessage(
+                    role=cls._text(entry.get("role")),
+                    content=cls._text(entry.get("content")),
+                )
+                for entry in cls._objects(payload.get("conversation_messages"))
+            ),
         )
 
     @classmethod

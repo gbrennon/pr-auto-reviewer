@@ -34,7 +34,13 @@ _SETTING_DEFINITIONS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] =
     ("LLM_MAX_RETRIES", ("llm", "max_retries"), ()),
     ("LLM_MAX_TURNS", ("llm", "max_turns"), ()),
     ("LLM_CALL_BUDGET", ("llm", "call_budget"), ()),
+    ("LLM_ENABLE_THINKING", ("llm", "enable_thinking"), ()),
     ("POLL_INTERVAL", ("daemon", "poll_interval"), ()),
+    (
+        "REVIEW_MAX_DURATION_SECONDS",
+        ("review", "max_duration_seconds"),
+        (),
+    ),
     ("RUN_ONCE", ("daemon", "run_once"), ()),
     ("DEBUG", ("daemon", "debug"), ()),
     ("REVIEW_MAX_CONVERSATIONS", ("review", "max_conversations"), ()),
