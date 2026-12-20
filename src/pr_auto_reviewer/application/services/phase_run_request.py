@@ -22,3 +22,8 @@ class PhaseRunRequest:
     coverage: tuple[str, ...]
     existing_ids: frozenset[str]
     continuation_messages: tuple[ConversationMessage, ...] = ()
+    continuation_turn: int | None = None
+    continuation_tool_calls: int | None = None
+    continuation_demands_issued: int | None = None
+    continuation_read_file_paths: tuple[str, ...] = ()
+    phase_index: int = 0

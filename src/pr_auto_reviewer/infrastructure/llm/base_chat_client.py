@@ -45,6 +45,7 @@ class BaseChatClient(AgentChatPort, ABC):
         self._max_retries = settings.max_retries
         self._max_llm_calls = settings.max_llm_calls
         self._max_context_tokens = settings.max_context_tokens
+        self._enable_thinking = settings.enable_thinking
         self._calls_started: dict[tuple[str, ConversationPurpose], int] = {}
 
     @property
@@ -200,9 +201,22 @@ class BaseChatClient(AgentChatPort, ABC):
                 messages_count=len(bounded_messages),
             )
             try:
-                return self._execute_attempt_with_logging(request)
+                remaining_timeout = self._timeout - (
+                    time.monotonic() - started_at
+                )
+                if remaining_timeout <= 0:
+                    raise LlmUnavailableError(
+                        "LLM chat call exceeded its absolute deadline"
+                    )
+                return self._execute_attempt_with_logging(
+                    request, remaining_timeout
+                )
             except requests.RequestException as exc:
-                self._handle_attempt_failure(exc, request)
+                self._handle_attempt_failure(
+                    exc,
+                    request,
+                    deadline=started_at + self._timeout,
+                )
         raise LlmUnavailableError("All chat requests exhausted")
 
     def reset_budget(self) -> None:
@@ -250,15 +264,21 @@ class BaseChatClient(AgentChatPort, ABC):
 
     @abstractmethod
     def _send_attempt(
-        self, url: str, payload: dict[str, Any], attempt: int
+        self,
+        url: str,
+        payload: dict[str, Any],
+        attempt: int,
+        timeout: float,
     ) -> str:
         """Send a single HTTP request attempt and return the accumulated string."""
         ...
 
-    def _execute_attempt_with_logging(self, request: ChatAttempt) -> str:
+    def _execute_attempt_with_logging(
+        self, request: ChatAttempt, timeout: float
+    ) -> str:
         """Execute one attempt and log success."""
         result = self._send_attempt(
-            request.url, request.payload, request.attempt
+            request.url, request.payload, request.attempt, timeout
         )
         elapsed = time.monotonic() - request.started_at
         logger.info(
@@ -272,19 +292,24 @@ class BaseChatClient(AgentChatPort, ABC):
         return result
 
     def _handle_attempt_failure(
-        self, exc: requests.RequestException, request: ChatAttempt
+        self,
+        exc: requests.RequestException,
+        request: ChatAttempt,
+        deadline: float,
     ) -> None:
         """Log attempt failure and sleep or raise if attempts are exhausted."""
-        elapsed = time.monotonic() - request.started_at
+        now = time.monotonic()
+        elapsed = now - request.started_at
         logger.info(
             "LLM chat call %s failed after %.1fs",
             self._describe_call(request.call_index),
             elapsed,
         )
-        if request.attempt == self._max_retries - 1:
+        if request.attempt == self._max_retries - 1 or now >= deadline:
             raise LlmUnavailableError(
-                f"Chat request to {request.url} failed after "
-                f"{self._max_retries} attempts: {exc}"
+                f"Chat request to {request.url} exceeded its absolute "
+                f"{self._timeout}-second deadline after "
+                f"{request.attempt + 1} attempts: {exc}"
             ) from exc
         logger.warning(
             "Chat attempt %d/%d failed (%s), retrying...",

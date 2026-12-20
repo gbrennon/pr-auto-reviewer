@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import pytest
 
 from pr_auto_reviewer.domain.exceptions.max_turns_exceeded_error import (
@@ -80,13 +82,55 @@ class TestConversationLoopGuardrails:
         result = service.run(_command(_StubToolExecution()))
 
         assert result.llm_verdict == "approved"
-        assert mock_chat_port.send.call_count == 4
+        assert mock_chat_port.send.call_count == 3
         second_messages = mock_chat_port.send.call_args_list[1][0][0]
         demand_seen = any(
             EXPLORATION_DEMAND in message.content
             for message in second_messages
         )
         assert demand_seen
+
+
+    def test_architect_verdict_requests_optional_metadata_turn(
+        self, mock_chat_port, mock_command_bus, tmp_path,
+    ) -> None:
+        first_file = tmp_path / "first.py"
+        first_file.write_text("first = True\n")
+        first_tool = ToolCall(
+            tool_name="read_file", arguments={"file": "first.py"}
+        )
+        command = RunAgentConversationCommand(
+            system_prompt="Review the changes.",
+            repo_path=tmp_path,
+            changed_files=["first.py"],
+            tool_execution=MagicMock(),
+            phase_name="phase",
+            review_session="test-session",
+            model="test-model",
+            purpose=ConversationPurpose.ARCHITECT_PHASE,
+        )
+        command.tool_execution.execute_tool.return_value = ToolResult(
+            status="ok", data={"path": "first.py"}
+        )
+        mock_chat_port.send.side_effect = ["tool", "verdict", "metadata"]
+        mock_command_bus.dispatch.side_effect = [
+            TurnParseResult(kind=TurnKind.TOOL_CALL, tool_call=first_tool),
+            None,
+            _verdict_parse(),
+            None,
+            _verdict_parse(),
+            None,
+        ]
+
+        result = _agent_service(
+            chat_port=mock_chat_port,
+            command_bus=mock_command_bus,
+            max_turns=4,
+            prompt_renderer=FakeContextPromptRenderer(),
+        ).run(command)
+
+        assert result.llm_verdict == "approved"
+        assert mock_chat_port.send.call_count == 3
 
     def test_changes_requested_verdict_is_conclusive_with_partial_coverage(
         self, mock_chat_port, mock_command_bus, tmp_path,
@@ -289,7 +333,7 @@ class TestConversationLoopGuardrails:
         result = service.run(_command(tool_execution))
 
         assert result.llm_verdict == "approved"
-        assert mock_chat_port.send.call_count == 3
+        assert mock_chat_port.send.call_count == 2
         follow_up_messages = mock_chat_port.send.call_args_list[1].args[0]
         tool_messages = [
             message for message in follow_up_messages
@@ -484,7 +528,7 @@ class TestConversationLoopGuardrails:
         result = service.run(_command(_StubToolExecution()))
 
         assert result.llm_verdict == "approved"
-        assert mock_chat_port.send.call_count == 4
+        assert mock_chat_port.send.call_count == 3
 
     def test_run_unparseable_response_then_verd(
         self, mock_chat_port, mock_command_bus,
@@ -505,7 +549,7 @@ class TestConversationLoopGuardrails:
         )
         result = service.run(_command(_StubToolExecution()))
         assert result.llm_verdict == "approved"
-        assert mock_chat_port.send.call_count == 4
+        assert mock_chat_port.send.call_count == 3
 
     def test_run_unparseable_exhaustion_preserves_typed_failure(
         self, mock_chat_port, mock_command_bus,
@@ -1275,7 +1319,12 @@ class TestConversationLoopGuardrails:
             None,
         ]
 
-        result = service.run(_command(tool_execution))
+        result = service.run(
+            replace(
+                _command(tool_execution),
+                purpose=ConversationPurpose.ARCHITECT_PHASE,
+            )
+        )
 
         assert result.llm_verdict == "approved"
         assert len(result.llm_praise) == 1

@@ -36,9 +36,12 @@ class GithubReviewPublisher(ReviewPublisherPort):
         client: GitPlatformHttpClient,
         manager_client: GitPlatformHttpClient,
         review_mode: str = "formal",
+        reviewer_username: str = "",
     ) -> None:
         self._review_mode = review_mode
-        self._publishing = ReviewPublishingService(client, manager_client)
+        self._publishing = ReviewPublishingService(
+            client, manager_client, reviewer_username,
+        )
         self._processor = ReviewPublisherProcessor(
             body_renderer,
             GithubVerdictEventMapper(),
@@ -46,6 +49,7 @@ class GithubReviewPublisher(ReviewPublisherPort):
 
     def publish(self, pr_id: PullRequestId, review: CodeReview, diff: PullRequestDiff | None = None) -> None:
         self._publishing.verify_tokens(pr_id)
+        self._publishing.request_reviewer(pr_id)
 
         processed = self._processor.process(pr_id, review)
 

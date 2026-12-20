@@ -24,7 +24,21 @@ class LlmConfigParser:
             max_retries=max_retries,
             max_turns=max_turns,
             call_budget=call_budget,
+            enable_thinking=self._parse_optional_bool(
+                source.get("LLM_ENABLE_THINKING")
+            ),
         )
+
+    def _parse_optional_bool(self, value: str | None) -> bool | None:
+        """Parse an optional boolean environment setting."""
+        if value is None:
+            return None
+        normalized = value.strip().lower()
+        if normalized in {"1", "true", "yes", "on"}:
+            return True
+        if normalized in {"0", "false", "no", "off"}:
+            return False
+        raise ValueError("LLM_ENABLE_THINKING must be a boolean")
 
     def _normalize_host(self, host: str) -> str:
         cleaned = host.strip().rstrip("/")

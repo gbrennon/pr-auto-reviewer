@@ -32,6 +32,13 @@ from pr_auto_reviewer.domain.exceptions.repository_fetch_error import (
 from pr_auto_reviewer.domain.value_objects.comment_id import CommentId
 from pr_auto_reviewer.domain.value_objects.commit_sha import CommitSha
 from pr_auto_reviewer.domain.value_objects.pull_request_id import PullRequestId
+from pr_auto_reviewer.domain.value_objects.review_execution_control import (
+    ReviewExecutionControl,
+)
+from pr_auto_reviewer.domain.value_objects.review_execution_preparation import (
+    ReviewExecutionPreparation,
+)
+from pr_auto_reviewer.domain.value_objects.review_pause import ReviewPause
 from pr_auto_reviewer.infrastructure.client.remote_host_backoff import (
     RemoteHostBackoff,
 )
@@ -488,6 +495,127 @@ class TestPollingDaemon:
 
         mock_review_service.execute.assert_not_called()
 
+    def test_processes_pr_with_shared_execution_control(
+        self, mock_review_service: MagicMock
+    ) -> None:
+        config = PollingDaemonConfig(
+            poll_interval_seconds=1,
+            repos_filter=None,
+            run_once=False,
+        )
+        open_pr = OpenPullRequest(
+            pr_id=PullRequestId(repository="owner/repo1", number=1),
+            head_sha=CommitSha("abc123"),
+            title="Fix bug",
+            is_draft=False,
+        )
+        coordinator = MagicMock()
+        control = ReviewExecutionControl(
+            checkpoint_id="checkpoint-1",
+            repository="owner/repo1",
+            pr_number=1,
+            head_sha="abc123",
+            review_session="session-1",
+            review_start_time=1.0,
+            active_elapsed_seconds=2.0,
+            segment_start_time=3.0,
+            threshold_seconds=600,
+            next_resume_cycle=2,
+        )
+        coordinator.prepare.return_value = ReviewExecutionPreparation(
+            control=control,
+            should_skip=False,
+        )
+        mock_review_service.execute.return_value = ReviewPullRequestResponse(
+            reviewed=True,
+            duration_seconds=1.0,
+        )
+        daemon = PollingDaemon(
+            config=config,
+            repo_lister=MockRepoLister([RepoInfo("owner/repo1")]),
+            pr_lister=MockPrLister([open_pr]),
+            review_service=mock_review_service,
+            execution_control_service=coordinator,
+        )
+        daemon._current_cycle = 1
+
+        daemon._process_pr(open_pr)
+
+        request = mock_review_service.execute.call_args.args[0]
+        assert request.execution_control == control
+        coordinator.prepare.assert_called_once_with(
+            "owner/repo1", 1, "abc123", 1, manual=False
+        )
+        coordinator.finalize.assert_called_once_with(
+            control,
+            paused=False,
+            failed=False,
+            repository="owner/repo1",
+            pr_number=1,
+            head_sha="abc123",
+        )
+
+    def test_pause_retains_shared_execution_control(
+        self, mock_review_service: MagicMock
+    ) -> None:
+        config = PollingDaemonConfig(
+            poll_interval_seconds=1,
+            repos_filter=None,
+            run_once=False,
+        )
+        open_pr = OpenPullRequest(
+            pr_id=PullRequestId(repository="owner/repo1", number=1),
+            head_sha=CommitSha("abc123"),
+            title="Fix bug",
+            is_draft=False,
+        )
+        coordinator = MagicMock()
+        control = ReviewExecutionControl(
+            checkpoint_id="checkpoint-1",
+            repository="owner/repo1",
+            pr_number=1,
+            head_sha="abc123",
+            review_session="session-1",
+            review_start_time=1.0,
+            active_elapsed_seconds=602.0,
+            segment_start_time=3.0,
+            threshold_seconds=600,
+            next_resume_cycle=2,
+        )
+        coordinator.prepare.return_value = ReviewExecutionPreparation(
+            control=control,
+            should_skip=False,
+        )
+        mock_review_service.execute.return_value = ReviewPullRequestResponse(
+            reviewed=False,
+            duration_seconds=602.0,
+            pause=ReviewPause(
+                checkpoint_id="checkpoint-1",
+                phase_name="branch",
+                completed_turn=4,
+                elapsed_seconds=602.0,
+                next_resume_cycle=2,
+            ),
+        )
+        daemon = PollingDaemon(
+            config=config,
+            repo_lister=MockRepoLister([RepoInfo("owner/repo1")]),
+            pr_lister=MockPrLister([open_pr]),
+            review_service=mock_review_service,
+            execution_control_service=coordinator,
+        )
+
+        daemon._process_pr(open_pr)
+
+        coordinator.finalize.assert_called_once_with(
+            control,
+            paused=True,
+            failed=False,
+            repository="owner/repo1",
+            pr_number=1,
+            head_sha="abc123",
+        )
+
     def test_processes_open_pr(
         self, config: PollingDaemonConfig, mock_review_service: MagicMock
     ) -> None:
@@ -500,6 +628,11 @@ class TestPollingDaemon:
         )
         repo_lister = MockRepoLister([RepoInfo("owner/repo1")])
         pr_lister = MockPrLister([open_pr])
+        mock_review_service.execute.return_value = ReviewPullRequestResponse(
+            reviewed=True,
+            duration_seconds=1.0,
+        )
+
         daemon = PollingDaemon(
             config=config,
             repo_lister=repo_lister,

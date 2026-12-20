@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import replace
 from typing import Any
 
@@ -51,6 +52,9 @@ from pr_auto_reviewer.domain.value_objects.conversation_message import (
     ConversationMessage,
 )
 from pr_auto_reviewer.domain.value_objects.conversation_prompt import ConversationPrompt
+from pr_auto_reviewer.domain.value_objects.conversation_purpose import (
+    ConversationPurpose,
+)
 from pr_auto_reviewer.domain.value_objects.conversation_turn_state import (
     ConversationTurnState,
 )
@@ -105,7 +109,8 @@ class VerdictTurnHandler:
             state.turn_state = state.turn_state.transition(
                 ConversationTurnState.COMPLETED
             )
-            self.collect_optional_metadata(state, context)
+            if context.command.purpose is ConversationPurpose.ARCHITECT_PHASE:
+                self.collect_optional_metadata(state, context)
             return False, self.finish_final(parsed, state, context)
         if decision is ConversationDecision.REFUSED_EXPLORATION:
             raise MaxTurnsExceededError(
@@ -141,11 +146,16 @@ class VerdictTurnHandler:
         self,
         state: ConversationLoopState,
         context: ConversationContext,
+        on_completed_turn: Callable[[PhaseResult | None], None] | None = None,
     ) -> PhaseResult | None:
         """Request a tool-free verdict after turn exhaustion."""
         if state.guardrails.tool_calls <= 0:
             return None
-        final_content, final_parsed = self.request_final(state, context)
+        final_content, final_parsed = self.request_final(
+            state,
+            context,
+            on_completed_turn=on_completed_turn,
+        )
         if final_content is None or final_parsed is None:
             if state.last_verdict is None:
                 return None
@@ -161,6 +171,7 @@ class VerdictTurnHandler:
         self,
         state: ConversationLoopState,
         context: ConversationContext,
+        on_completed_turn: Callable[[PhaseResult | None], None] | None = None,
     ) -> tuple[str | None, TurnParseResult | None]:
         """Send up to two verdict-only prompts and parse the first verdict."""
         original_system = state.messages[0].content if state.messages else ""
@@ -192,8 +203,17 @@ class VerdictTurnHandler:
                 ConversationMessage(role="user", content=prompt),
             ]
             state.messages.append(request_messages[-1])
-            result = self._final_attempt(request_messages, command)
-            if result[0] is not None:
+            raw_result = self._final_attempt(request_messages, command)
+            if len(raw_result) == 3:
+                result = raw_result[:2]
+                responded = bool(raw_result[2])
+            else:
+                result = raw_result
+                responded = result[0] is not None
+            candidate = self._candidate_result(result, state, context)
+            if responded and on_completed_turn is not None:
+                on_completed_turn(candidate)
+            if result[0] is not None and result[1] is not None:
                 return result
         return None, None
 
@@ -292,18 +312,43 @@ class VerdictTurnHandler:
         state.turn_state = state.turn_state.transition(
             ConversationTurnState.COMPLETED
         )
-        state.messages.append(ConversationMessage(role="assistant", content=content))
+        if not state.messages or state.messages[-1].content != content:
+            state.messages.append(ConversationMessage(role="assistant", content=content))
         try:
             return self.finish_final(parsed, state, context)
         except ReviewVerdictError as error:
             self._logger.debug(f"Final verdict validation failed: {error}")
             return None
 
+    def _candidate_result(
+        self,
+        result: tuple[str | None, TurnParseResult | None],
+        state: ConversationLoopState,
+        context: ConversationContext,
+    ) -> PhaseResult | None:
+        """Build a parsed final result without publishing it."""
+        content, parsed = result
+        if content is None:
+            return None
+        if not state.messages or state.messages[-1].content != content:
+            state.messages.append(ConversationMessage(role="assistant", content=content))
+        if parsed is None:
+            return None
+        try:
+            return self._result_builder.build(
+                parsed,
+                self._evidence_builder.build(state, context),
+                context.command.existing_item_ids,
+            )
+        except ReviewVerdictError as error:
+            self._logger.debug(f"Final candidate validation failed: {error}")
+            return None
+
     def _final_attempt(
         self,
         messages: list[ConversationMessage],
         command: Any,
-    ) -> tuple[str | None, TurnParseResult | None]:
+    ) -> tuple[str | None, TurnParseResult | None, bool]:
         """Send one verdict-only request and parse its response."""
         session_id = ConversationBudgetSession.for_phase(
             command.review_session, command.phase_name, command.subagent_role,
@@ -316,16 +361,16 @@ class VerdictTurnHandler:
             )
         except (StopIteration, LlmUnavailableError) as error:
             self._logger.debug(f"Final verdict attempt failed: {error}")
-            return None, None
+            return None, None, False
         if not content:
-            return None, None
+            return None, None, False
         parsed = self._dependencies.command_bus.dispatch(
             ParseReviewTurnCommand(content=content)
         )
         if getattr(parsed, "kind", None) is TurnKind.VERDICT:
-            return content, parsed
+            return content, parsed, True
         self._logger.debug("Final verdict response was not a verdict")
-        return None, None
+        return content, None, True
 
     def _optional_response(
         self,

@@ -170,12 +170,13 @@ class TestCompositionRoot:
             for call in subscribe.call_args_list
         )
 
-    def test_run_daemon_prompts_ssh_when_clone_protocol_is_ssh(self, monkeypatch, _fake_config):
+    def test_run_daemon_skips_credentials_for_ssh_clone_protocol(self, monkeypatch, _fake_config):
         from pr_auto_reviewer.domain.value_objects.clone_protocol import CloneProtocol
 
         class FakeProvider:
             def __init__(self):
                 self.calls = []
+
             def prompt(self, protocol, host):
                 self.calls.append((protocol, host))
                 return GitCredentials(protocol=protocol, username="alice")
@@ -199,10 +200,8 @@ class TestCompositionRoot:
         with patch("pr_auto_reviewer.presentation.composition_root.composition_root.PollingDaemon.start"):
             root.run_daemon()
 
-        assert provider.calls == [("ssh", "codeberg.org")]
-        creds = root.container.local_repository.credentials
-        assert creds is not None
-        assert creds.protocol == "ssh"
+        assert provider.calls == []
+        assert root.container.local_repository.credentials is None
 
     def test_run_daemon_skips_credentials_when_provider_returns_none(self, monkeypatch, _fake_config):
         class NoneProvider:

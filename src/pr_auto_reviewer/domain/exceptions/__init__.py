@@ -14,6 +14,7 @@ from .preflight_verification_error import PreflightVerificationError
 from .pull_request_not_found_error import PullRequestNotFoundError
 from .repository_corrupted_error import RepositoryCorruptedError
 from .repository_fetch_error import RepositoryFetchError
+from .review_checkpoint_claim_lost_error import ReviewCheckpointClaimLostError
 from .review_coverage_exhausted_error import ReviewCoverageExhaustedError
 from .review_finding_not_found_error import ReviewFindingNotFoundError
 from .review_publish_error import ReviewPublishError
@@ -35,6 +36,7 @@ __all__ = [
     "PullRequestNotFoundError",
     "RepositoryCorruptedError",
     "RepositoryFetchError",
+    "ReviewCheckpointClaimLostError",
     "ReviewCoverageExhaustedError",
     "ReviewFindingNotFoundError",
     "ReviewPublishError",

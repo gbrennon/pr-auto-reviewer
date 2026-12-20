@@ -26,14 +26,25 @@ __PREVIOUS_FINDINGS__
 
 ## METHODOLOGY
 
-1. Verify that domain logic is free of infrastructure imports
-2. Check that interfaces (Protocols/ABCs) are narrow and segregated
-3. Confirm that new code follows existing patterns and conventions
-4. Identify God classes, deep coupling, and circular dependencies
-5. Check that composition is used over inheritance where appropriate
-6. Verify immutability conventions (frozen dataclasses, no side-effectful init)
+1. Start with the changed control-plane surfaces: execution-control service,
+   timing controller, review runner, and composition/container wiring
+2. Read a bounded set of four to six files that are sufficient to establish
+   dependency direction and port/adapter boundaries; do not attempt a
+   repository-wide reread in this phase
+3. Trace only direct importers/callers needed to confirm each architectural claim
+4. Verify that domain logic is free of infrastructure imports and interfaces are
+   narrow and segregated
+5. Confirm that new code follows existing patterns, composition, and immutability
+   conventions
+6. Finish with an explicit per-file scope statement; unread leaf modules belong
+   to the behavior-focused phases, not this architecture phase
 
 ## OUTPUT FORMAT
+
+Keep the final JSON compact enough for the model response limit: when `items`
+is empty, use a reason of at most 25 words, a summary of at most 40 words, and
+no caveats or unreviewed-scope essay. When findings exist, keep each required
+field to one concise sentence and never repeat the full exploration narrative.
 
 While exploring, respond with a tool call:
 

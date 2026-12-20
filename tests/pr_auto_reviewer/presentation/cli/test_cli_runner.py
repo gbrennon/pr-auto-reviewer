@@ -18,6 +18,13 @@ from pr_auto_reviewer.domain.exceptions.advisor_blocked_error import (
 )
 from pr_auto_reviewer.domain.value_objects.commit_sha import CommitSha
 from pr_auto_reviewer.domain.value_objects.pull_request_id import PullRequestId
+from pr_auto_reviewer.domain.value_objects.review_execution_control import (
+    ReviewExecutionControl,
+)
+from pr_auto_reviewer.domain.value_objects.review_execution_preparation import (
+    ReviewExecutionPreparation,
+)
+from pr_auto_reviewer.domain.value_objects.review_pause import ReviewPause
 from pr_auto_reviewer.presentation.cli.cli_runner import CliRunner
 from pr_auto_reviewer.presentation.ports import OpenPullRequest, PrListerPort
 
@@ -229,6 +236,135 @@ class TestCliRunner:
             "Review complete for owner/repo (0m 12s)",
             "PR #1",
         )
+
+    def test_run_review_pauses_without_success_notification(
+        self,
+        mock_review_service: MagicMock,
+        mock_process_commands_service: MagicMock,
+        mock_review_reader: MagicMock,
+        mock_review_finding_parser: MagicMock,
+    ) -> None:
+        open_pr = OpenPullRequest(
+            pr_id=PullRequestId(repository="owner/repo", number=1),
+            head_sha=CommitSha("abc123"),
+            title="Fix bug",
+            is_draft=False,
+        )
+        control = ReviewExecutionControl(
+            checkpoint_id="checkpoint-1",
+            repository="owner/repo",
+            pr_number=1,
+            head_sha="abc123",
+            review_session="session-1",
+            review_start_time=1.0,
+            active_elapsed_seconds=2.0,
+            segment_start_time=3.0,
+            threshold_seconds=600,
+            next_resume_cycle=2,
+        )
+        coordinator = MagicMock()
+        coordinator.prepare.return_value = ReviewExecutionPreparation(
+            control=control,
+            should_skip=False,
+        )
+        mock_review_service.execute.return_value = ReviewPullRequestResponse(
+            reviewed=False,
+            duration_seconds=2.0,
+            pause=ReviewPause(
+                checkpoint_id="checkpoint-1",
+                phase_name="branch",
+                completed_turn=4,
+                elapsed_seconds=602.0,
+                next_resume_cycle=2,
+            ),
+        )
+        notifier = MagicMock()
+        runner = CliRunner(
+            review_service=mock_review_service,
+            process_commands_service=mock_process_commands_service,
+            review_reader=mock_review_reader,
+            pr_lister=MockPrLister([open_pr]),
+            review_finding_parser=mock_review_finding_parser,
+            notifier=notifier,
+            execution_control_service=coordinator,
+        )
+
+        with patch("builtins.print") as mock_print:
+            result = runner._run_review(
+                ["--repo", "owner/repo", "--pr", "1", "--force"]
+            )
+
+        assert result == 0
+        mock_print.assert_any_call(
+            "Review paused for owner/repo PR #1 phase=branch turn=4 "
+            "elapsed=10m 02s checkpoint=checkpoint-1 next-resume-cycle=2"
+        )
+        notifier.notify_success.assert_not_called()
+        request = mock_review_service.execute.call_args.args[0]
+        assert request.execution_control == control
+        coordinator.finalize.assert_called_once_with(
+            control,
+            paused=True,
+            failed=False,
+            repository="owner/repo",
+            pr_number=1,
+            head_sha="abc123",
+        )
+
+    def test_keyboard_interrupt_retains_claimed_checkpoint(
+        self,
+        mock_review_service: MagicMock,
+        mock_process_commands_service: MagicMock,
+        mock_review_reader: MagicMock,
+        mock_review_finding_parser: MagicMock,
+    ) -> None:
+        open_pr = OpenPullRequest(
+            pr_id=PullRequestId(repository="owner/repo", number=1),
+            head_sha=CommitSha("abc123"),
+            title="Fix bug",
+            is_draft=False,
+        )
+        control = ReviewExecutionControl(
+            checkpoint_id="checkpoint-1",
+            repository="owner/repo",
+            pr_number=1,
+            head_sha="abc123",
+            review_session="session-1",
+            review_start_time=1.0,
+            active_elapsed_seconds=2.0,
+            segment_start_time=3.0,
+            threshold_seconds=600,
+            next_resume_cycle=2,
+        )
+        coordinator = MagicMock()
+        coordinator.prepare.return_value = ReviewExecutionPreparation(
+            control=control,
+            should_skip=False,
+        )
+        mock_review_service.execute.side_effect = KeyboardInterrupt
+        runner = CliRunner(
+            review_service=mock_review_service,
+            process_commands_service=mock_process_commands_service,
+            review_reader=mock_review_reader,
+            pr_lister=MockPrLister([open_pr]),
+            review_finding_parser=mock_review_finding_parser,
+            execution_control_service=coordinator,
+        )
+
+        result = runner._run_review(
+            ["--repo", "owner/repo", "--pr", "1", "--force"]
+        )
+
+        assert result == 130
+        coordinator.finalize.assert_called_once_with(
+            control,
+            paused=True,
+            failed=False,
+            repository="owner/repo",
+            pr_number=1,
+            head_sha="abc123",
+        )
+
     def test_run_review_pr_not_found(
         self,
         mock_review_service: MagicMock,
