@@ -18,6 +18,7 @@ from pr_auto_reviewer.presentation.tui.navigation import (
     NavigationInput,
     NavigationMode,
 )
+from pr_auto_reviewer.presentation.tui.button_row import TuiButtonRow
 from pr_auto_reviewer.presentation.tui.repository_credentials_screen import (
     RepositoryCredentialsScreen,
 )
@@ -52,6 +53,8 @@ class TestSettingsScreen:
             await pilot.press("e")
             screen = pilot.app.screen
             assert isinstance(screen, SettingsScreen)
+            assert isinstance(screen.children[0], TuiButtonRow)
+            assert screen.children.index(screen.query_one("#settings-title")) > 0
             assert all(
                 isinstance(button, NavigationButton) for button in screen.query(Button)
             )
@@ -93,6 +96,8 @@ class TestSettingsScreen:
             await pilot.click("#general-settings")
             screen = pilot.app.screen
             assert isinstance(screen, GeneralSettingsScreen)
+            assert isinstance(screen.children[0], TuiButtonRow)
+            assert screen.children.index(screen.query_one("#settings-title")) > 0
             key_select = screen.query_one("#setting-key", Select)
             value_input = screen.query_one("#setting-value", Input)
             assert key_select.value == "daemon.debug"
@@ -131,6 +136,8 @@ class TestSettingsScreen:
             await pilot.click("#global-credentials")
             screen = pilot.app.screen
             assert isinstance(screen, GlobalCredentialsScreen)
+            assert isinstance(screen.children[0], TuiButtonRow)
+            assert screen.children.index(screen.query_one("#title")) > 0
             screen.query_one("#token").value = "global-secret"
             save = screen.query_one("#save", Button)
             save.focus()
@@ -186,6 +193,8 @@ class TestSettingsScreen:
             await pilot.click("#repository-credentials")
             screen = pilot.app.screen
             assert isinstance(screen, RepositoryCredentialsScreen)
+            assert isinstance(screen.children[0], TuiButtonRow)
+            assert screen.children.index(screen.query_one("#title")) > 0
             screen.query_one("#repository").value = "acme/widget"
             screen.query_one("#manager-token").value = "manager-secret"
             save = screen.query_one("#save", Button)

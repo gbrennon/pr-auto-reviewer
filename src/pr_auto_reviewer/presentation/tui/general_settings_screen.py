@@ -8,6 +8,7 @@ from textual.binding import BindingType
 from textual.widgets import Button, Input, Select, Static
 
 from pr_auto_reviewer.presentation.tui.general_settings_port import GeneralSettingsPort
+from pr_auto_reviewer.presentation.tui.button_row import TuiButtonRow
 from pr_auto_reviewer.presentation.tui.navigation import (
     NavigationInput,
     NavigationMode,
@@ -22,7 +23,7 @@ class GeneralSettingsScreen(NavigationScreen):
     CSS = """
     Screen { layout: vertical; overflow-y: auto; }
     .field-label { margin: 1 1 0 1; }
-    Input, Select, Button { margin: 0 1; }
+    Input, Select { margin: 0 1; }
     #settings-list { height: auto; border: round $accent; margin: 1; padding: 1; }
     #action-status, #error { margin: 1; }
     #error { color: $error; }
@@ -40,6 +41,10 @@ class GeneralSettingsScreen(NavigationScreen):
         self._on_navigation_mode_changed = on_navigation_mode_changed
 
     def compose(self) -> ComposeResult:
+        with TuiButtonRow():
+            yield Button("Save setting", id="save-setting", variant="primary")
+            yield Button("Remove setting", id="unset-setting", variant="error")
+            yield Button("Back", id="back")
         yield Static("General settings", id="settings-title")
         yield Static("Current settings", classes="field-label")
         yield Static("", id="settings-list")
@@ -55,9 +60,6 @@ class GeneralSettingsScreen(NavigationScreen):
         yield NavigationInput(
             id="setting-value", password=True, mode=self._navigation_mode
         )
-        yield Button("Save setting", id="save-setting", variant="primary")
-        yield Button("Remove setting", id="unset-setting", variant="error")
-        yield Button("Back", id="back")
         yield Static("", id="action-status")
         yield Static("", id="error")
 
