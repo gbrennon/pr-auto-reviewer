@@ -56,19 +56,16 @@ class SettingsScreen(NavigationScreen):
             yield NavigationButton(
                 "General settings",
                 id="general-settings",
-                classes="settings-action",
                 mode=self._navigation_mode,
             )
             yield NavigationButton(
                 "Global credentials",
                 id="global-credentials",
-                classes="settings-action",
                 mode=self._navigation_mode,
             )
             yield NavigationButton(
                 "Repository credentials",
                 id="repository-credentials",
-                classes="settings-action",
                 mode=self._navigation_mode,
             )
         yield Static("Settings", id="settings-title")
