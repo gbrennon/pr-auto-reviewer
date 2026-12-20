@@ -564,6 +564,8 @@ async def test_emacs_quit_sequence_opens_confirmation_modal() -> None:
 
         assert isinstance(pilot.app.screen, QuitConfirmationScreen)
         actions = pilot.app.screen.query_one("#quit-actions", TuiButtonRow)
+        dialog = pilot.app.screen.query_one("#quit-dialog")
+        assert dialog.children[0] is actions
         assert [button.id for button in actions.query(Button)] == [
             "quit-cancel",
             "quit-confirm",

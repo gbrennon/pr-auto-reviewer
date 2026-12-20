@@ -28,7 +28,6 @@ class QuitConfirmationScreen(ModalScreen[bool]):
 
     def compose(self) -> ComposeResult:
         with Vertical(id="quit-dialog"):
-            yield Label("Quit prar?", id="quit-title")
             with TuiButtonRow(id="quit-actions"):
                 yield NavigationButton(
                     "Cancel", id="quit-cancel", mode=self._navigation_mode
@@ -39,6 +38,7 @@ class QuitConfirmationScreen(ModalScreen[bool]):
                     variant="error",
                     mode=self._navigation_mode,
                 )
+            yield Label("Quit prar?", id="quit-title")
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         """Resolve the confirmation from an explicit button action."""
