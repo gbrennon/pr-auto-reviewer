@@ -72,6 +72,7 @@ class TestPublisherVerifyTokens:
             body_renderer=_BODY,
             client=reviewer_spy,
             manager_client=manager_spy,
+            reviewer_username="reviewer",
         )
 
         pr_id = PullRequestId(repository="my-org/my-repo", number=1)
@@ -83,6 +84,10 @@ class TestPublisherVerifyTokens:
         assert reviewer_spy.verify_calls[0] == pr_id
         assert len(manager_spy.verify_calls) == 1
         assert manager_spy.verify_calls[0] == pr_id
+        assert any(
+            "requested_reviewers" in path for path, _ in manager_spy.post_calls
+        )
+        assert any("/reviews" in path for path, _ in reviewer_spy.post_calls)
 
     def test_verify_tokens_reviewer_failure_wraps_as_review_publish_error(
         self, integration_data: dict,
@@ -155,10 +160,9 @@ class TestPublisherVerifyTokens:
         with pytest.raises(ValueError, match="msg"):
             adapter.publish(pr_id, review)
 
-    def test_publish_does_not_request_reviewer(
+    def test_request_missing_reviewer_uses_manager_and_verdict_uses_reviewer(
         self, integration_data: dict,
     ) -> None:
-        """Publisher MUST NOT POST to requested_reviewers endpoint (Bug 4 fix)."""
         from pr_auto_reviewer.infrastructure.review_publishers.review_publishing_service import (
             ReviewPublishingService,
         )
@@ -169,11 +173,16 @@ class TestPublisherVerifyTokens:
         reviewer_spy = SpyClient(
             FixtureHttpClient(integration_data["private"], "private"),
         )
-        service = ReviewPublishingService(client=reviewer_spy, manager_client=manager_spy)
+        service = ReviewPublishingService(
+            client=reviewer_spy,
+            manager_client=manager_spy,
+            reviewer_username="reviewer",
+        )
 
         pr_id = PullRequestId(repository="owner/repo", number=1)
         review = _build_review()
 
+        service.request_reviewer(pr_id)
         service.publish_formal_review(
             pr_id,
             verdict_event="APPROVE",
@@ -181,16 +190,39 @@ class TestPublisherVerifyTokens:
             blocking=review.items,
             official=False,
         )
-        service.publish_comment(pr_id, "Summary comment")
 
-        requested_reviewer_posts = [
-            (path, _)
-            for path, _ in reviewer_spy.post_calls
-            if "requested_reviewers" in path
-        ]
-        assert len(requested_reviewer_posts) == 0, (
-            f"No POST to requested_reviewers allowed, got {requested_reviewer_posts}"
+        manager_posts = [path for path, _ in manager_spy.post_calls]
+        reviewer_posts = [path for path, _ in reviewer_spy.post_calls]
+        assert "/repos/owner/repo/pulls/1/requested_reviewers" in manager_posts
+        assert "/repos/owner/repo/pulls/1/reviews" in reviewer_posts
+        assert not any("requested_reviewers" in path for path in reviewer_posts)
+
+    def test_request_reviewer_skips_existing_reviewer(
+        self, integration_data: dict,
+    ) -> None:
+        from copy import deepcopy
+
+        from pr_auto_reviewer.infrastructure.review_publishers.review_publishing_service import (
+            ReviewPublishingService,
         )
+
+        fixture_data = deepcopy(integration_data["private"])
+        fixture_data["http"]["get_pull"]["requested_reviewers"] = [
+            {"login": "reviewer"},
+        ]
+        manager_spy = SpyClient(FixtureHttpClient(fixture_data, "private"))
+        reviewer_spy = SpyClient(
+            FixtureHttpClient(integration_data["private"], "private"),
+        )
+        service = ReviewPublishingService(
+            client=reviewer_spy,
+            manager_client=manager_spy,
+            reviewer_username="reviewer",
+        )
+
+        service.request_reviewer(PullRequestId(repository="owner/repo", number=1))
+
+        assert not any("requested_reviewers" in path for path, _ in manager_spy.post_calls)
 
     def test_publish_formal_review_with_diff_avoids_owner_api_calls(
         self, integration_data: dict,
