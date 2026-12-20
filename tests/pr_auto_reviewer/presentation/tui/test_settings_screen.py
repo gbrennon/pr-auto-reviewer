@@ -6,7 +6,6 @@ from textual.widgets import Button, Input, Select
 from pr_auto_reviewer.application.dtos.responses.daemon_status_snapshot import (
     DaemonStatusSnapshot,
 )
-from pr_auto_reviewer.presentation.tui.settings_models import SettingsSnapshot
 from pr_auto_reviewer.presentation.tui.button_row import TuiButtonRow
 from pr_auto_reviewer.presentation.tui.general_settings_screen import (
     GeneralSettingsScreen,
@@ -28,7 +27,10 @@ from pr_auto_reviewer.presentation.tui.repository_management_screen import (
 from pr_auto_reviewer.presentation.tui.repository_removal_screen import (
     RepositoryRemovalScreen,
 )
-from pr_auto_reviewer.presentation.tui.settings_models import RepositoryCredentialStatus
+from pr_auto_reviewer.presentation.tui.settings_models import (
+    RepositoryCredentialStatus,
+    SettingsSnapshot,
+)
 from pr_auto_reviewer.presentation.tui.settings_screen import SettingsScreen
 from pr_auto_reviewer.presentation.tui.status_dashboard import StatusDashboard
 from tests.pr_auto_reviewer.presentation.tui.test_status_dashboard import FakeSettings
