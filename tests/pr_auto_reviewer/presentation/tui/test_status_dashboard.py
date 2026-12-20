@@ -23,7 +23,6 @@ from pr_auto_reviewer.domain.value_objects.daemon_runtime_status import (
     DaemonRuntimeStatus,
 )
 from pr_auto_reviewer.domain.value_objects.daemon_state import DaemonState
-from pr_auto_reviewer.presentation.tui.settings_models import SettingsSnapshot
 from pr_auto_reviewer.presentation.tui.active_review_screen import ActiveReviewScreen
 from pr_auto_reviewer.presentation.tui.button_row import TuiButtonRow
 from pr_auto_reviewer.presentation.tui.capabilities_screen import CapabilitiesScreen
@@ -35,7 +34,10 @@ from pr_auto_reviewer.presentation.tui.quit_confirmation_screen import (
     QuitConfirmationScreen,
 )
 from pr_auto_reviewer.presentation.tui.repositories_screen import RepositoriesScreen
-from pr_auto_reviewer.presentation.tui.settings_models import RepositoryCredentialStatus
+from pr_auto_reviewer.presentation.tui.settings_models import (
+    RepositoryCredentialStatus,
+    SettingsSnapshot,
+)
 from pr_auto_reviewer.presentation.tui.status_dashboard import StatusDashboard
 
 
