@@ -54,6 +54,12 @@ from pr_auto_reviewer.application.ports.outbound.review_reader_port import (
 from pr_auto_reviewer.application.ports.outbound.token_verifier_port import (
     TokenVerifierPort,
 )
+from pr_auto_reviewer.application.services.review_execution_control_service import (
+    ReviewExecutionControlService,
+)
+from pr_auto_reviewer.application.services.review_timing_controller import (
+    ReviewTimingController,
+)
 from pr_auto_reviewer.domain.ports.logger_port import LoggerPort
 from pr_auto_reviewer.domain.value_objects.review_plan import ReviewPlan
 from pr_auto_reviewer.infrastructure.client.git_platform_http_client import (
@@ -88,8 +94,16 @@ class Container:
     """Dependency-injection container.  Creates and wires all infrastructure
     adapters based on Config."""
 
-    def __init__(self, config: Config | None = None) -> None:
+    def __init__(
+        self,
+        config: Config | None = None,
+        *,
+        timing_controller: ReviewTimingController | None = None,
+        execution_control_service: ReviewExecutionControlService | None = None,
+    ) -> None:
         self._config = config or load_config()
+        self._timing_controller = timing_controller
+        self._execution_control_service = execution_control_service
         self._pr_repository: PullRequestRepositoryPort = NullPullRequestRepository()
         self._wire()
 
@@ -242,7 +256,10 @@ class Container:
         self._pr_lister = adapters.pr_lister
 
         core = wire_core_services(
-            self._config, self._repository_context
+            self._config,
+            self._repository_context,
+            timing_controller=self._timing_controller,
+            execution_control_service=self._execution_control_service,
         )
         self._pr_repository = core.pr_repository
         self._llm_review = core.llm_review

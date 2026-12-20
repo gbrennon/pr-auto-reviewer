@@ -55,6 +55,7 @@ class MultiPhaseReviewDependencies:
             existing_item_ids=command.existing_item_ids,
             pr_identifier_service=identifier,
             review_session=command.review_session,
+            execution_control=getattr(command, "execution_control", None),
             prior_items=tuple(getattr(command, "prior_items", ())),
             prior_suggestions=tuple(getattr(command, "prior_suggestions", ())),
         )

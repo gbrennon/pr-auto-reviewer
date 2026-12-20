@@ -1,7 +1,13 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
+import pytest
+
+from pr_auto_reviewer.domain.exceptions.review_checkpoint_claim_lost_error import (
+    ReviewCheckpointClaimLostError,
+)
 from pr_auto_reviewer.domain.value_objects.active_review_progress import (
     ActiveReviewProgress,
 )
@@ -9,6 +15,7 @@ from pr_auto_reviewer.domain.value_objects.daemon_runtime_status import (
     DaemonRuntimeStatus,
 )
 from pr_auto_reviewer.domain.value_objects.daemon_state import DaemonState
+from pr_auto_reviewer.domain.value_objects.review_checkpoint import ReviewCheckpoint
 from pr_auto_reviewer.infrastructure.persistence.json_daemon_runtime_state_store import (
     JsonDaemonRuntimeStateStore,
 )
@@ -99,6 +106,112 @@ class TestJsonDaemonRuntimeStateStore:
         assert result.current_review.max_turns == 11
         assert result.current_review.last_tool_call == "read_file"
         assert result.current_review.last_tool_args == "src/main.py"
+
+    def test_checkpoint_round_trip_and_single_claim(self, tmp_path: Path) -> None:
+        state_path = tmp_path / "daemon-status.json"
+        checkpoint = ReviewCheckpoint(
+            checkpoint_id="checkpoint-1",
+            repository="owner/repo",
+            pr_number=1,
+            head_sha="sha",
+            review_session="session-1",
+            review_start_time=1.0,
+            active_elapsed_seconds=2.0,
+            segment_start_time=3.0,
+            threshold_seconds=600,
+            next_resume_cycle=2,
+            phase_name="branch",
+            phase_index=1,
+            current_turn=4,
+            messages=(("user", "inspect"),),
+            counters=(("tool_calls", 2),),
+            tool_evidence=(("read_file", "src/main.py"),),
+            claimed=False,
+            turn_state="result_delivered",
+            completed_tool_cycles=1,
+        )
+        first = JsonDaemonRuntimeStateStore(state_path)
+        second = JsonDaemonRuntimeStateStore(state_path)
+
+        first.save_checkpoint(checkpoint)
+
+        loaded = second.read_checkpoint("owner/repo", 1)
+        claimed = first.claim_checkpoint("checkpoint-1", "owner-a")
+        rejected = second.claim_checkpoint("checkpoint-1", "owner-b")
+        reclaimed = second.claim_checkpoint("checkpoint-1", "owner-b", reclaim=True)
+
+        assert loaded == checkpoint
+        assert loaded.turn_state == "result_delivered"
+        assert loaded.completed_tool_cycles == 1
+        assert claimed is not None
+        assert claimed.claimed is True
+        assert claimed.claim_owner == "owner-a"
+        assert rejected is None
+        assert reclaimed is not None
+        assert reclaimed.claim_owner == "owner-b"
+
+    def test_stale_owner_cannot_overwrite_or_release_reclaimed_checkpoint(
+        self, tmp_path: Path
+    ) -> None:
+        state_path = tmp_path / "daemon-status.json"
+        first = JsonDaemonRuntimeStateStore(state_path)
+        second = JsonDaemonRuntimeStateStore(state_path)
+        checkpoint = ReviewCheckpoint(
+            checkpoint_id="checkpoint-1",
+            repository="owner/repo",
+            pr_number=1,
+            head_sha="sha",
+            review_session="session-1",
+            review_start_time=1.0,
+            active_elapsed_seconds=2.0,
+            segment_start_time=3.0,
+            threshold_seconds=600,
+            next_resume_cycle=2,
+        )
+
+        first.save_checkpoint(checkpoint)
+        claimed = first.claim_checkpoint("checkpoint-1", "owner-a")
+        assert claimed is not None
+        reclaimed = second.claim_checkpoint("checkpoint-1", "owner-b", reclaim=True)
+        assert reclaimed is not None
+
+        stale = replace(
+            reclaimed,
+            current_turn=99,
+            claim_owner="owner-a",
+        )
+        with pytest.raises(ReviewCheckpointClaimLostError):
+            first.save_checkpoint(stale, "owner-a")
+        first.release_checkpoint("checkpoint-1", "owner-a")
+        first.clear_checkpoint("owner/repo", 1, "sha", "owner-a")
+
+        current = second.read_checkpoint("owner/repo", 1)
+        assert current is not None
+        assert current.current_turn == reclaimed.current_turn
+        assert current.claimed is True
+        assert current.claim_owner == "owner-b"
+
+
+    def test_clear_keeps_review_checkpoint(self, tmp_path: Path) -> None:
+        state_path = tmp_path / "daemon-status.json"
+        store = JsonDaemonRuntimeStateStore(state_path)
+        checkpoint = ReviewCheckpoint(
+            checkpoint_id="checkpoint-1",
+            repository="owner/repo",
+            pr_number=1,
+            head_sha="sha",
+            review_session="session-1",
+            review_start_time=1.0,
+            active_elapsed_seconds=2.0,
+            segment_start_time=3.0,
+            threshold_seconds=600,
+            next_resume_cycle=2,
+        )
+        store.save_checkpoint(checkpoint)
+
+        store.clear()
+
+        assert store.read_checkpoint("owner/repo", 1) == checkpoint
 
     def test_clear_removes_status_file(self, tmp_path: Path) -> None:
         state_path = tmp_path / "daemon-status.json"

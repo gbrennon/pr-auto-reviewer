@@ -22,9 +22,15 @@ from pr_auto_reviewer.application.services.list_allowed_repositories_service imp
 from pr_auto_reviewer.application.services.register_issue_service import (
     RegisterIssueService,
 )
+from pr_auto_reviewer.application.services.review_execution_control_service import (
+    ReviewExecutionControlService,
+)
 from pr_auto_reviewer.application.services.review_pull_request_service import (
     ReviewPullRequestDependencies,
     ReviewPullRequestService,
+)
+from pr_auto_reviewer.application.services.review_timing_controller import (
+    ReviewTimingController,
 )
 from pr_auto_reviewer.application.services.show_status_service import (
     ShowStatusService,
@@ -41,12 +47,15 @@ from pr_auto_reviewer.domain.messages.events.review_turn_parsed_event import (
 from pr_auto_reviewer.domain.services.repository_allow_list import (
     RepositoryAllowList,
 )
+from pr_auto_reviewer.domain.value_objects.clone_protocol import CloneProtocol
+from pr_auto_reviewer.domain.value_objects.review_time_policy import ReviewTimePolicy
 from pr_auto_reviewer.infrastructure.client.api_access_capability_state import (
     ApiAccessCapabilityState,
 )
 from pr_auto_reviewer.infrastructure.client.api_access_capability_store import (
     ApiAccessCapabilityStore,
 )
+from pr_auto_reviewer.infrastructure.clock.utc_clock import UtcClock
 from pr_auto_reviewer.infrastructure.command_bus.register_issue_command_adapter import (
     RegisterIssueCommandAdapter,
 )
@@ -111,7 +120,28 @@ class CompositionRoot:
         self._setup_logging(config.debug)
         self._notifier_override = notifier
         self._credential_provider = credential_provider
-        self._container = Container(config)
+        self._runtime_state = JsonDaemonRuntimeStateStore(
+            AppPaths.state_dir() / "daemon-status.json"
+        )
+        self._clock = UtcClock()
+        self._review_time_policy = ReviewTimePolicy(
+            poll_interval_seconds=config.poll_interval,
+            threshold_seconds=config.review_max_duration_seconds,
+        )
+        self._execution_control_service = ReviewExecutionControlService(
+            self._runtime_state,
+            self._clock,
+            self._review_time_policy,
+        )
+        self._timing_controller = ReviewTimingController(
+            self._clock,
+            self._review_time_policy,
+        )
+        self._container = Container(
+            config,
+            timing_controller=self._timing_controller,
+            execution_control_service=self._execution_control_service,
+        )
         self._components = self._wire_components()
 
     @property
@@ -130,6 +160,7 @@ class CompositionRoot:
 
         daemon_config = PollingDaemonConfig(
             poll_interval_seconds=config.poll_interval,
+            review_max_duration_seconds=config.review_max_duration_seconds,
             repos_filter=config.repos_filter or None,
             repos_allow_list=config.repos_allow_list,
             platforms=self._polling_platforms(config.platform_mode),
@@ -137,8 +168,7 @@ class CompositionRoot:
             force_pr=config.force_pr,
         )
 
-        state_path = AppPaths.state_dir() / "daemon-status.json"
-        runtime_state = JsonDaemonRuntimeStateStore(state_path)
+        runtime_state = self._runtime_state
 
         user_cfg_path = Path(AppPaths.config_dir() / "config")
         config_reloader = ShaConfigReloader(user_cfg_path, ConfigLoader())
@@ -166,6 +196,7 @@ class CompositionRoot:
             runtime_state=runtime_state,
             config_reloader=config_reloader,
             command_failure_backoff=self.container.remote_host_backoff,
+            execution_control_service=self._execution_control_service,
         )
 
         self._authenticate_for_git_host(config)
@@ -221,6 +252,8 @@ class CompositionRoot:
         return "codeberg.org"
 
     def _authenticate_for_git_host(self, config) -> None:
+        if config.clone_protocol == CloneProtocol.SSH:
+            return
         provider = self._credential_provider
         if provider is None:
             provider = InteractiveGitCredentialPrompter()
@@ -299,6 +332,8 @@ class CompositionRoot:
             token_verifier=c.token_verifier,
             output_mode=c.config.output_mode,
             list_allowed_repositories=list_allowed_repos,
+            execution_control_service=self._execution_control_service,
+            current_cycle=0,
         )
         return ApplicationComponents(
             review_service=review_service,

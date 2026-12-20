@@ -23,13 +23,26 @@ diff for a non-trivial change.
 
 ## METHODOLOGY
 
-1. Inspect the changed files listed in the initial message using `read_file` to see the full file with surrounding context
-2. For multi-file pull requests, inspect each modified source module and its corresponding tests — do not stop after inspecting only one file
-3. Trace callers and callees that are also in the diff
-4. Check that new code handles None, empty inputs, and edge cases
-5. Verify that error paths return or raise, not silently continue
+1. Call `get_changed_files` once and use one scoped `run_git diff` to map the
+   complete change before opening files
+2. Select at most twelve high-risk implementation files and their closest
+   behavior tests (prioritize changed control flow, state, persistence, and
+   adapter wiring); do not attempt a repository-wide reread
+3. Read each selected file at most once, trace only direct callers/callees needed
+   to validate the selected paths, and use the diff for the remaining files
+4. Check None/empty/error edges and run exactly one targeted `run_snippet`
+   probe against the highest-risk changed path; record its observable result
+5. After the selected files and probe are complete, finalize immediately with a
+   grounded verdict that quotes one inspected code path and includes explicit
+   empty list fields when no defect is proven; never continue exploratory reads
+   after the tool-budget nudge
 
 ## OUTPUT FORMAT
+
+Keep the final JSON compact enough for the model response limit: when `items`
+is empty, use a reason of at most 25 words, a summary of at most 40 words, and
+no caveats or unreviewed-scope essay. When findings exist, keep each required
+field to one concise sentence and never repeat the full exploration narrative.
 
 While exploring, respond with a tool call:
 

@@ -91,6 +91,28 @@ Set `REVIEW_OUTPUT` in `.env`:
 
 Use `terminal` or `file:` for testing without touching the PR.
 
+## Resumable Reviews
+
+Reviews use `REVIEW_MAX_DURATION_SECONDS` (default `600`) as the per-segment
+active execution boundary. The boundary is checked after completed model turns,
+so a review pauses only between turns. Cumulative active time remains in the
+checkpoint for telemetry and audit. The checkpoint keeps the phase, conversation
+messages, guardrail counters, and inspected-file evidence for the same PR head
+SHA.
+
+A paused review prints its phase, completed turn, elapsed active time,
+checkpoint ID, and next daemon cycle. The daemon resumes the checkpoint on the
+next eligible cycle. Running the same `review` command again explicitly
+reclaims the matching checkpoint for that SHA. A changed head SHA discards the
+old checkpoint and starts a fresh review.
+
+Checkpoint data is stored in
+`~/.local/state/pr-auto-reviewer/review-checkpoints.json`. A completed review
+clears its checkpoint; a failed review releases the claim while retaining the
+checkpoint for a later retry.
+
+Use `terminal` or `file:` for testing without touching the PR.
+
 ## Token Setup
 
 See [docs/tokens/](../tokens/README.md) for full instructions on creating tokens and setting required permissions.

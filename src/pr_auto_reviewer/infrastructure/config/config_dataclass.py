@@ -54,7 +54,9 @@ class Config:
     review_max_conversations: int = 48
     review_max_retries: int = 1
     review_max_tries: int = 2
+    review_max_duration_seconds: int = 600
     llm_call_budget: int = 300
+    llm_enable_thinking: bool | None = None
     advisor_granularity: AdvisorGranularity = AdvisorGranularity.PHASE
     poll_interval: int = 60
     remote_failure_threshold: int = 3

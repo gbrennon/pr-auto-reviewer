@@ -15,6 +15,8 @@ class ReviewEligibility:
         """Return true for force, new-event, dismissed-review, or new-SHA runs."""
         if command.force:
             return True
+        if command.execution_control is not None and command.execution_control.resumed:
+            return True
         if self._has_new_review_request(command, pr):
             return True
         if self._has_dismissed_review(command, pr):

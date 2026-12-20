@@ -98,6 +98,22 @@ class ReviewPublishingService:
                 "Failed to post comment on %s (non-fatal): %s", pr_id, exc,
             )
 
+    def publish_comment_strict(
+        self, pr_id: PullRequestId, body: str,
+    ) -> None:
+        """Post a comment and surface failures to the caller."""
+        comments_path = f"/repos/{pr_id.repository}/issues/{pr_id.number}/comments"
+        try:
+            response = self._client.post(
+                comments_path, {"body": body}, repo=pr_id.repository,
+            )
+            logger.debug("Comment posted: %s", response)
+        except requests.RequestException as exc:
+            raise ReviewPublishError(
+                f"Failed to post comment on {pr_id}: {exc}",
+            ) from exc
+
+    # -- formal review publishing -------------------------------------------
     # -- formal review publishing -------------------------------------------
 
     def publish_formal_review(
