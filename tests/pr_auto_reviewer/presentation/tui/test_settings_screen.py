@@ -14,6 +14,7 @@ from pr_auto_reviewer.presentation.tui.general_settings_screen import (
 from pr_auto_reviewer.presentation.tui.global_credentials_screen import (
     GlobalCredentialsScreen,
 )
+from pr_auto_reviewer.presentation.tui.button_row import TuiButtonRow
 from pr_auto_reviewer.presentation.tui.navigation import (
     NavigationButton,
     NavigationInput,
@@ -24,6 +25,9 @@ from pr_auto_reviewer.presentation.tui.repository_credentials_screen import (
 )
 from pr_auto_reviewer.presentation.tui.repository_management_screen import (
     RepositoryManagementScreen,
+)
+from pr_auto_reviewer.presentation.tui.repository_removal_screen import (
+    RepositoryRemovalScreen,
 )
 from pr_auto_reviewer.presentation.tui.repository_removal_screen import (
     RepositoryRemovalScreen,
@@ -231,6 +235,13 @@ class TestSettingsScreen:
             await pilot.click("#manage-repositories")
             screen = pilot.app.screen
             assert isinstance(screen, RepositoryManagementScreen)
+            assert isinstance(screen.children[0], TuiButtonRow)
+            assert [button.id for button in screen.children[0].query(Button)] == [
+                "register",
+                "remove",
+                "edit-credentials",
+                "back",
+            ]
             rendered = str(screen.query_one("#repository-list").render())
             assert "manager: error — encryption key is invalid" in rendered
             assert "reviewer: error — secret storage unavailable" in rendered
@@ -258,6 +269,11 @@ class TestSettingsScreen:
             await pilot.press("enter")
             screen = pilot.app.screen
             assert isinstance(screen, RepositoryRemovalScreen)
+            assert isinstance(screen.children[0], TuiButtonRow)
+            assert [button.id for button in screen.children[0].query(Button)] == [
+                "remove",
+                "back",
+            ]
             repository = screen.query_one("#repository", Select)
             assert repository.value == "forgejo:owner/repo"
             repository.value = "github:acme/widget"
