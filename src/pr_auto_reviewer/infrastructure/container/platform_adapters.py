@@ -185,11 +185,13 @@ def wire_platform_adapters(
                             client=gb_reviewer,
                             manager_client=gb_manager,
                             review_mode=config.github_review_mode,
+                            reviewer_username=config.github_reviewer_username,
                         ),
                         "forgejo": ForgejoReviewPublisher(
                             body_renderer=body_renderer,
                             client=fj_reviewer,
                             manager_client=fj_manager,
+                            reviewer_username=config.forgejo_reviewer_username,
                         ),
                     }
                 )
@@ -258,12 +260,14 @@ def wire_platform_adapters(
                 body_renderer=body_renderer,
                 client=reviewer_client,
                 manager_client=http_client,
+                reviewer_username=config.github_reviewer_username,
             )
             if is_github
             else ForgejoReviewPublisher(
                 body_renderer=body_renderer,
                 client=reviewer_client,
                 manager_client=http_client,
+                reviewer_username=config.forgejo_reviewer_username,
             )
         ),
         review_reader=(

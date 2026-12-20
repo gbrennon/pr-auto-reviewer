@@ -38,9 +38,11 @@ class ReviewPublishingService:
         self,
         client: GitPlatformHttpClient,
         manager_client: GitPlatformHttpClient,
+        reviewer_username: str = "",
     ) -> None:
         self._client = client
         self._manager_client = manager_client
+        self._reviewer_username = reviewer_username
 
     def verify_tokens(self, pr_id: PullRequestId) -> None:
         """Run preflight verification for both reviewer and manager tokens
@@ -60,6 +62,47 @@ class ReviewPublishingService:
             ) from exc
 
     # -- item counting ------------------------------------------------------
+
+    def request_reviewer(self, pr_id: PullRequestId) -> None:
+        """Request the configured reviewer when the PR does not list them."""
+        if not self._reviewer_username:
+            return
+        reviewers_path = (
+            f"/repos/{pr_id.repository}/pulls/{pr_id.number}/requested_reviewers"
+        )
+        try:
+            pull_request = self._manager_client.get(
+                f"/repos/{pr_id.repository}/pulls/{pr_id.number}",
+                repo=pr_id.repository,
+            )
+            requested_reviewers = pull_request.get("requested_reviewers", [])
+            if any(
+                isinstance(reviewer, dict)
+                and reviewer.get("login", reviewer.get("username"))
+                == self._reviewer_username
+                for reviewer in requested_reviewers
+            ):
+                return
+            response = self._manager_client.post(
+                reviewers_path,
+                {"reviewers": [self._reviewer_username]},
+                repo=pr_id.repository,
+            )
+            logger.debug("Reviewer request succeeded: %s", response)
+        except (
+            AttributeError,
+            KeyError,
+            RuntimeError,
+            TypeError,
+            ValueError,
+            requests.RequestException,
+        ) as exc:
+            logger.warning(
+                "Failed to request reviewer '%s' for %s (non-fatal): %s",
+                self._reviewer_username,
+                pr_id,
+                exc,
+            )
 
     def count_existing_items(self, pr_id: PullRequestId) -> int:
         """Return the total number of review items across all existing reviews
