@@ -133,6 +133,62 @@ class TestFindingVerifierExecute:
 
         assert result == []
 
+    def test_missing_cited_file_is_dropped_before_llm_spend(
+        self, mock_chat_port, mock_tool_factory, tmp_path,
+    ) -> None:
+        verifier = _verifier(mock_chat_port, mock_tool_factory)
+        item = _item(file_path="src/missing.py")
+
+        result = _execute(verifier,
+            VerifyFindingsCommand(
+                items=[item], repo_path=tmp_path, changed_files=[],
+                review_session="test-session",
+            )
+        )
+
+        assert result == []
+        mock_chat_port.send.assert_not_called()
+
+    def test_invalid_cited_line_is_dropped_before_llm_spend(
+        self, mock_chat_port, mock_tool_factory, tmp_path,
+    ) -> None:
+        (tmp_path / "src").mkdir()
+        (tmp_path / "src" / "a.py").write_text("bad\n")
+        verifier = _verifier(mock_chat_port, mock_tool_factory)
+        item = _item(file_path="src/a.py", line="42")
+
+        result = _execute(verifier,
+            VerifyFindingsCommand(
+                items=[item], repo_path=tmp_path, changed_files=[],
+                review_session="test-session",
+            )
+        )
+
+        assert result == []
+        mock_chat_port.send.assert_not_called()
+
+    def test_matching_source_evidence_survives_mechanical_filter(
+        self, mock_chat_port, mock_tool_factory, tmp_path,
+    ) -> None:
+        (tmp_path / "src").mkdir()
+        (tmp_path / "src" / "a.py").write_text("bad\n")
+        verifier = _verifier(mock_chat_port, mock_tool_factory, [
+            json.dumps({"action": "read_file", "args": "src/a.py"}),
+            json.dumps({"results": [{"finding_index": 0, "verified": True}]}),
+        ])
+        mock_tool_factory.return_value.execute.return_value = {
+            "status": "success", "data": {}
+        }
+
+        result = _execute(verifier,
+            VerifyFindingsCommand(
+                items=[_item(file_path="src/a.py", line="1")], repo_path=tmp_path, changed_files=[],
+                review_session="test-session",
+            )
+        )
+
+        assert result == [_item(file_path="src/a.py", line="1")]
+
     def test_s4_noop_fix_dropped_before_llm_spend(
         self, mock_chat_port, mock_tool_factory,
     ) -> None:
@@ -204,6 +260,7 @@ class TestFindingVerifierExecute:
         (tmp_path / "src" / "a.py").write_text("def real():\n    pass\n")
         minor_fabricated = _item(
             item_id="mn-2", severity=ItemSeverity.MINOR,
+            file_path="src/a.py", line="1",
             current_code="class Nonexistent:\n    pass",
             suggested_fix="class Fixed:\n    pass",
         )
@@ -221,15 +278,16 @@ class TestFindingVerifierExecute:
             )
         )
 
-        assert result == [minor_fabricated]
+        assert result == []
 
-    def test_s3_snippet_absent_from_cited_file_is_retained_for_verification(
+    def test_s3_snippet_absent_from_cited_file_is_dropped_before_verification(
         self, mock_chat_port, mock_tool_factory, tmp_path,
     ) -> None:
         (tmp_path / "src").mkdir()
         (tmp_path / "src" / "a.py").write_text("def real():\n    pass\n")
         fabricated = _item(
             item_id="fab-1",
+            file_path="src/a.py", line="1",
             current_code="class Nonexistent:\n    pass",
             suggested_fix="class Fixed:\n    pass",
         )
@@ -247,9 +305,9 @@ class TestFindingVerifierExecute:
             )
         )
 
-        assert result == [fabricated]
+        assert result == []
 
-    def test_s3_real_anchor_with_fabricated_body_is_retained_for_verification(
+    def test_s3_real_anchor_with_fabricated_body_is_dropped_before_verification(
         self, mock_chat_port, mock_tool_factory, tmp_path,
     ) -> None:
         (tmp_path / "src").mkdir()
@@ -258,6 +316,7 @@ class TestFindingVerifierExecute:
         )
         anchored_fabrication = _item(
             item_id="fab-2",
+            file_path="src/a.py", line="1",
             current_code="class Real:\n    INVENTED = True\n",
             suggested_fix="class Fixed:\n    pass",
         )
@@ -275,7 +334,7 @@ class TestFindingVerifierExecute:
             )
         )
 
-        assert result == [anchored_fabrication]
+        assert result == []
 
     def test_s3_genuine_snippet_passes_through_to_verification(
         self, mock_chat_port, mock_tool_factory, tmp_path,
@@ -284,7 +343,7 @@ class TestFindingVerifierExecute:
         (tmp_path / "src").mkdir()
         (tmp_path / "src" / "a.py").write_text(snippet + "\n")
         genuine = _item(
-            item_id="gen-1", current_code=snippet,
+            item_id="gen-1", file_path="src/a.py", line="1", current_code=snippet,
             suggested_fix=snippet.replace("return 1", "return 2"),
         )
         verifier = _verifier(mock_chat_port, mock_tool_factory, [
