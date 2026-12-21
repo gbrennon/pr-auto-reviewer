@@ -122,6 +122,26 @@ class TestSettingsScreen:
             assert "replacement-key" not in str(screen.render())
 
     @pytest.mark.asyncio
+    async def test_general_settings_clears_value_when_no_setting_is_available(self) -> None:
+        snapshot = DaemonStatusSnapshot(
+            runtime_status=None,
+            daemon_alive=False,
+            allowed_repositories=(),
+            capabilities=(),
+        )
+        settings = FakeSettings()
+        settings.snapshot_value = SettingsSnapshot(values=(), secret_names=())
+
+        async with StatusDashboard(
+            lambda: snapshot, settings=settings
+        ).run_test() as pilot:
+            await pilot.press("e")
+            await pilot.click("#general-settings")
+            screen = pilot.app.screen
+            assert isinstance(screen, GeneralSettingsScreen)
+            assert screen.query_one("#setting-value", Input).value == ""
+
+    @pytest.mark.asyncio
     async def test_global_credentials_form_saves_without_rendering_token(self) -> None:
         snapshot = DaemonStatusSnapshot(
             runtime_status=None,

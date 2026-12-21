@@ -130,6 +130,9 @@ class GeneralSettingsScreen(NavigationScreen):
 
     def _update_selected_value(self, name: str) -> None:
         """Load a selected non-secret value without exposing secret values."""
+        if not name or name == str(Select.BLANK):
+            self.query_one("#setting-value", Input).value = ""
+            return
         snapshot = self._settings.snapshot()
         values = dict(snapshot.values)
         value = "" if name in snapshot.secret_names else values.get(name, "")
