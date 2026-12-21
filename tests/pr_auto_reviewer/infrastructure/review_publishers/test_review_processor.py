@@ -246,6 +246,25 @@ class TestReviewPublisherProcessor:
         processed = _processor().process(_PR_ID, review)
         assert custom_reason in processed.body
 
+    def test_formal_non_blocking_comment_publishes_praise(self) -> None:
+        review = CodeReview(
+            items=[
+                _item(ItemSeverity.MAJOR, IssueCategory.BUG, description="block"),
+                _item(ItemSeverity.MINOR, IssueCategory.STYLE, description="minor"),
+            ],
+            verdict=ReviewVerdict.CHANGES_REQUESTED,
+            reason="blocking issue",
+            summary="summary",
+            praise=[_item(ItemSeverity.INFO, IssueCategory.STYLE, description="clear")],
+            model_used="m",
+        )
+
+        processed = _processor().process(_PR_ID, review)
+
+        assert processed.comment_body is not None
+        assert "clear" in processed.comment_body
+
+
 def _item(
     severity: ItemSeverity,
     category: IssueCategory,

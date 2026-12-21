@@ -28,6 +28,7 @@ class CodeReview:
     suggestions: list[ReviewFinding] = field(default_factory=list)
     praise: list[ReviewFinding] = field(default_factory=list)
     model_used: str = ""
+    audit_sha: str = ""
 
     def __post_init__(self) -> None:
         """Reject default or unverified review outcomes."""

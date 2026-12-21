@@ -67,6 +67,7 @@ class ReviewPublisherProcessor:
             suggestions=suggestions,
             praise=review.praise,
             model_used=review.model_used,
+            audit_sha=review.audit_sha,
         )
         body = self._body_renderer.render(
             comment_review,
@@ -101,6 +102,7 @@ class ReviewPublisherProcessor:
             suggestions=suggestions if include_non_blocking_in_formal_body else [],
             praise=review.praise,
             model_used=review.model_used,
+            audit_sha=review.audit_sha,
         )
         body = self._body_renderer.render(
             body_review,
@@ -131,7 +133,9 @@ class ReviewPublisherProcessor:
             summary=review.summary,
             items=items,
             suggestions=suggestions,
+            praise=review.praise,
             model_used=review.model_used,
+            audit_sha=review.audit_sha,
         )
         return self._body_renderer.render(comment_review)
 

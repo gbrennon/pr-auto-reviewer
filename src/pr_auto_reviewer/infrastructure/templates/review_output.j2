@@ -8,6 +8,9 @@
 {% if review.summary %}
 {{ review.summary }}
 {% endif %}
+{% if review.audit_sha %}
+**Audited commit:** `{{ review.audit_sha }}`
+{% endif %}
 
 ### Issues
 {% if items %}
@@ -71,7 +74,7 @@ No suggestions to apply.
 {% if audit_records %}
 ### Remediation audit
 {% for record in audit_records %}
-`{{ record.id }}`.{% if record.status == 'resolved' %} [RESOLVED]{% else %} [OPEN]{% endif %}{% if record.is_blocking %} [BLOCKING]{% endif %}{% if record.file_path %} {{ record.file_path }}{% endif %}{% if record.line %}:{{ record.line }}{% endif %}
+`{{ record.id }}`.{% if record.status == 'created' %} [CREATED]{% elif record.status == 'resolved' %} [RESOLVED]{% elif record.status == 'dismissed' %} [DISMISSED]{% else %} [OPEN]{% endif %}{% if record.is_blocking %} [BLOCKING]{% endif %}{% if record.file_path %} {{ record.file_path }}{% endif %}{% if record.line %}:{{ record.line }}{% endif %}
 
 **Original request:** {{ record.description }}
 

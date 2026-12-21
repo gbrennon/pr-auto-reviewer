@@ -46,9 +46,10 @@ def _item(
     *,
     severity: ItemSeverity = ItemSeverity.MAJOR,
     category: IssueCategory = IssueCategory.BUG,
-    file_path: str | None = "src/a.py",
+    file_path: str | None = None,
     current_code: str = "bad",
     suggested_fix: str = "good",
+    line: str = "42",
 ) -> ReviewFinding:
     return ReviewFinding(
         id=item_id,
@@ -56,7 +57,7 @@ def _item(
         category=category,
         file_path=file_path,
         description=f"finding {item_id}",
-        line="42",
+        line=line,
         current_code=current_code,
         suggested_fix=suggested_fix,
     )

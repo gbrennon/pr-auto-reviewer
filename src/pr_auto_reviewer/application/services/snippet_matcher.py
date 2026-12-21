@@ -14,6 +14,10 @@ class SnippetMatcher:
             file_text = file_path.read_text()
         except (OSError, UnicodeDecodeError):
             return True
+        return self.matches_text(snippet, file_text)
+
+    def matches_text(self, snippet: str, file_text: str) -> bool:
+        """Return true when every snippet line occurs in loaded source text."""
         snippet_lines = self.normalized_lines(snippet)
         if not snippet_lines:
             return True
