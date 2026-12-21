@@ -23,8 +23,8 @@ from pr_auto_reviewer.domain.value_objects.daemon_runtime_status import (
     DaemonRuntimeStatus,
 )
 from pr_auto_reviewer.domain.value_objects.daemon_state import DaemonState
-from pr_auto_reviewer.presentation.cli.settings_cli import SettingsSnapshot
 from pr_auto_reviewer.presentation.tui.active_review_screen import ActiveReviewScreen
+from pr_auto_reviewer.presentation.tui.button_row import TuiButtonRow
 from pr_auto_reviewer.presentation.tui.capabilities_screen import CapabilitiesScreen
 from pr_auto_reviewer.presentation.tui.general_settings_screen import (
     GeneralSettingsScreen,
@@ -34,7 +34,10 @@ from pr_auto_reviewer.presentation.tui.quit_confirmation_screen import (
     QuitConfirmationScreen,
 )
 from pr_auto_reviewer.presentation.tui.repositories_screen import RepositoriesScreen
-from pr_auto_reviewer.presentation.tui.settings_models import RepositoryCredentialStatus
+from pr_auto_reviewer.presentation.tui.settings_models import (
+    RepositoryCredentialStatus,
+    SettingsSnapshot,
+)
 from pr_auto_reviewer.presentation.tui.status_dashboard import StatusDashboard
 
 
@@ -95,8 +98,6 @@ class FakeSettings:
 
 
 class TestStatusDashboard:
-    @pytest.mark.asyncio
-    @pytest.mark.asyncio
     @pytest.mark.asyncio
     async def test_settings_panel_shows_secret_storage_setup_error(self) -> None:
         snapshot = DaemonStatusSnapshot(
@@ -181,7 +182,6 @@ class TestStatusDashboard:
             assert "new-secret" not in str(screen.render())
             await pilot.press("escape")
 
-    @pytest.mark.asyncio
     @pytest.mark.asyncio
     async def test_renders_provider_error_without_crashing(self) -> None:
         def failing_provider() -> DaemonStatusSnapshot:
@@ -523,6 +523,29 @@ class TestStatusDashboard:
 
 
 @pytest.mark.asyncio
+async def test_repositories_overview_places_management_row_before_title() -> None:
+    snapshot = DaemonStatusSnapshot(
+        runtime_status=None,
+        daemon_alive=False,
+        allowed_repositories=(),
+        capabilities=(),
+    )
+
+    async with StatusDashboard(
+        lambda: snapshot,
+        settings=FakeSettings(),
+    ).run_test() as pilot:
+        await pilot.press("g")
+        screen = pilot.app.screen
+        assert isinstance(screen, RepositoriesScreen)
+        assert isinstance(screen.children[0], TuiButtonRow)
+        assert screen.children.index(screen.query_one(".detail-title")) > 0
+        assert [button.id for button in screen.children[0].query(Button)] == [
+            "manage-repositories",
+        ]
+
+
+@pytest.mark.asyncio
 async def test_emacs_quit_sequence_opens_confirmation_modal() -> None:
     snapshot = DaemonStatusSnapshot(
         runtime_status=None,
@@ -539,3 +562,10 @@ async def test_emacs_quit_sequence_opens_confirmation_modal() -> None:
         await pilot.press("ctrl+c")
 
         assert isinstance(pilot.app.screen, QuitConfirmationScreen)
+        actions = pilot.app.screen.query_one("#quit-actions", TuiButtonRow)
+        dialog = pilot.app.screen.query_one("#quit-dialog")
+        assert dialog.children[0] is actions
+        assert [button.id for button in actions.query(Button)] == [
+            "quit-cancel",
+            "quit-confirm",
+        ]

@@ -6,6 +6,7 @@ from textual.app import ComposeResult
 from textual.binding import BindingType
 from textual.widgets import Button, Input, Select, Static
 
+from pr_auto_reviewer.presentation.tui.button_row import TuiButtonRow
 from pr_auto_reviewer.presentation.tui.navigation import (
     NavigationInput,
     NavigationMode,
@@ -23,7 +24,7 @@ class RepositoryCredentialsScreen(NavigationScreen):
     CSS = """
     Screen { layout: vertical; overflow-y: auto; }
     .field-label { margin: 1 1 0 1; }
-    Input, Select, Button { margin: 0 1; }
+    Input, Select { margin: 0 1; }
     #help, #status, #error { margin: 1; }
     #error { color: $error; }
     """
@@ -38,6 +39,9 @@ class RepositoryCredentialsScreen(NavigationScreen):
         self._settings = settings
 
     def compose(self) -> ComposeResult:
+        with TuiButtonRow():
+            yield Button("Save repository credentials", id="save", variant="primary")
+            yield Button("Back", id="back")
         yield Static("Repository credentials", id="title")
         yield Static(
             "Leave either role blank to use that role's global fallback. "
@@ -62,8 +66,6 @@ class RepositoryCredentialsScreen(NavigationScreen):
         yield NavigationInput(
             password=True, id="reviewer-token", mode=self._navigation_mode
         )
-        yield Button("Save repository credentials", id="save", variant="primary")
-        yield Button("Back", id="back")
         yield Static("", id="status")
         yield Static("", id="error")
 

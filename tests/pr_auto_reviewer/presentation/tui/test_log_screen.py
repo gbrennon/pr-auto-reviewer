@@ -4,6 +4,7 @@ import pytest
 from textual.app import App, ComposeResult
 from textual.widgets import Static
 
+from pr_auto_reviewer.presentation.tui.button_row import TuiButtonRow
 from pr_auto_reviewer.presentation.tui.log_screen import LogScreen
 from pr_auto_reviewer.presentation.tui.navigation import (
     NavigationButton,
@@ -31,6 +32,11 @@ async def test_log_screen_uses_injected_theme_and_keyboard_back() -> None:
     screen = LogScreen(lambda: "INFO daemon ready", NavigationMode.VIM, theme)
 
     async with LogApp(lambda: "INFO daemon ready", screen).run_test() as pilot:
+        assert isinstance(screen.children[0], TuiButtonRow)
+        assert [button.id for button in screen.children[0].query(NavigationButton)] == [
+            "refresh-logs",
+            "back",
+        ]
         refresh = screen.query_one("#refresh-logs", NavigationButton)
         assert isinstance(refresh, NavigationButton)
         assert "INFO daemon ready" in str(screen.query_one("#logs").render())
