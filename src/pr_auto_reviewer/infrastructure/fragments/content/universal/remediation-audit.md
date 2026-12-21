@@ -13,10 +13,11 @@ You are conducting a **pre-review remediation audit**. The records below are the
 1. Use `read_file` to open the **current** version of the record's file, and `run_git diff <First seen commit>..<Current audit commit> -- <file>` to inspect every change since the record was recorded. The supplied commit fields are authoritative; never audit only the current snapshot.
 2. Inspect the current PR diff before deciding that an old finding remains open. A semantic rename or responsibility transfer can intentionally change identifiers while resolving the original defect; do not classify that as a recurrence merely because an old code snippet still appears.
 3. Re-apply the record's `Detection method` to the updated code — look for the defect the same way it was originally found.
-3. Attempt the `Reproduction`. When it is runnable, use `run_snippet` in a minimal harness. If reproduction still triggers the defect, the record is **open**.
-4. Check the `Acceptance criteria` against the updated code. For a suggestion, verify the proposed improvement is now present or otherwise positively addressed.
-5. Mark an active record `resolved` **only** when the acceptance criteria are met AND the reproduction no longer triggers, grounded in code you actually read.
-6. Return every supplied record, preserve its source section, and never create or rename records.
+4. Search the complete current file and relevant changed files for every occurrence of the recorded defect, including duplicate decorators, repeated imports, repeated branches, and renamed equivalents. A fix for one occurrence is not proof that the record is resolved.
+5. Attempt the `Reproduction`. When it is runnable, use `run_snippet` in a minimal harness. If reproduction still triggers the defect, the record is **open**.
+6. Check the `Acceptance criteria` against the updated code. For a suggestion, verify the proposed improvement is now present or otherwise positively addressed.
+7. Mark an active record `resolved` **only** when every relevant occurrence is addressed, the acceptance criteria are met, AND the reproduction no longer triggers, grounded in code you actually read.
+8. Return every supplied record exactly once, preserve its source section, and never create or rename records.
 
 ## RULES
 
@@ -47,7 +48,7 @@ Respond with a single JSON object containing a `results` array — no surroundin
 - `record_type` — `item` or `suggestion`, matching the supplied section.
 - `status` — `resolved` only with positive proof; otherwise `open` for an active record. Terminal records are not reopened.
 - `reasoning` — cite the file, what you read, and the reproduction/acceptance result. It MUST be non-empty for `resolved`.
-- Include every item and suggestion in the results array; do not skip records.
+- Include exactly one result for every item and suggestion in the results array; do not skip, duplicate, or invent records.
 
 ## HISTORICAL RECORDS TO AUDIT
 
