@@ -396,9 +396,7 @@ class RemediationAuditService(AuditRemediationPort):
         current_file = self._read_evidence_file(repo_path, item.file_path)
         if current_file is None:
             return False
-        return self._snippet_matcher.matches(
-            item.current_code, repo_path / item.file_path
-        )
+        return self._snippet_matcher.matches_text(item.current_code, current_file)
 
     def _read_evidence_file(
         self, repo_path: Path, file_path: str,
