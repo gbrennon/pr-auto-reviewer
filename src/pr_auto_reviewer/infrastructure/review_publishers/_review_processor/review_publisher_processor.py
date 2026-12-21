@@ -133,6 +133,7 @@ class ReviewPublisherProcessor:
             summary=review.summary,
             items=items,
             suggestions=suggestions,
+            praise=review.praise,
             model_used=review.model_used,
             audit_sha=review.audit_sha,
         )
