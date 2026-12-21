@@ -6,6 +6,15 @@ from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
+class SettingsSnapshot:
+    """Non-secret settings and secret names without secret values."""
+
+    values: tuple[tuple[str, str], ...]
+    secret_names: tuple[str, ...]
+    secret_error: str | None = None
+
+
+@dataclass(frozen=True)
 class RepositoryCredentialStatus:
     """Show credential source status without exposing token values."""
 

@@ -6,6 +6,7 @@ from textual.app import ComposeResult
 from textual.binding import BindingType
 from textual.widgets import Button, Select, Static
 
+from pr_auto_reviewer.presentation.tui.button_row import TuiButtonRow
 from pr_auto_reviewer.presentation.tui.navigation import (
     NavigationMode,
     NavigationScreen,
@@ -22,7 +23,7 @@ class RepositoryRemovalScreen(NavigationScreen):
     CSS = """
     Screen { layout: vertical; overflow-y: auto; }
     .field-label { margin: 1 1 0 1; }
-    Select, Button { margin: 0 1; }
+    Select { margin: 0 1; }
     #help, #status, #error { margin: 1; }
     #error { color: $error; }
     """
@@ -37,6 +38,9 @@ class RepositoryRemovalScreen(NavigationScreen):
         self._settings = settings
 
     def compose(self) -> ComposeResult:
+        with TuiButtonRow():
+            yield Button("Remove repository", id="remove", variant="error")
+            yield Button("Back", id="back")
         yield Static("Remove repository", id="title")
         yield Static(
             "Select a registered repository to remove it from the allow list.",
@@ -44,8 +48,6 @@ class RepositoryRemovalScreen(NavigationScreen):
         )
         yield Static("Repository", classes="field-label")
         yield NavigationSelect([], id="repository")
-        yield Button("Remove repository", id="remove", variant="error")
-        yield Button("Back", id="back")
         yield Static("", id="status")
         yield Static("", id="error")
 
