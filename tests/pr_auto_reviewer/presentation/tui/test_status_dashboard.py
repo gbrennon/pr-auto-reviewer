@@ -99,8 +99,6 @@ class FakeSettings:
 
 class TestStatusDashboard:
     @pytest.mark.asyncio
-    @pytest.mark.asyncio
-    @pytest.mark.asyncio
     async def test_settings_panel_shows_secret_storage_setup_error(self) -> None:
         snapshot = DaemonStatusSnapshot(
             runtime_status=None,
