@@ -183,7 +183,6 @@ class TestStatusDashboard:
             await pilot.press("escape")
 
     @pytest.mark.asyncio
-    @pytest.mark.asyncio
     async def test_renders_provider_error_without_crashing(self) -> None:
         def failing_provider() -> DaemonStatusSnapshot:
             raise RuntimeError("status store unavailable")
