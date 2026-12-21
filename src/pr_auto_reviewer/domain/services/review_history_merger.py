@@ -61,6 +61,7 @@ class ReviewHistoryMerger:
             suggestions=merged_suggestions,
             praise=praise,
             verdict=verdict,
+            audit_sha=audit.audit_sha if audit else review.audit_sha,
         )
 
     def _merge_praise(
