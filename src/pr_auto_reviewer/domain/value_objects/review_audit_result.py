@@ -18,6 +18,7 @@ class ReviewAuditResult:
     items: tuple[ReviewFinding, ...] = ()
     suggestions: tuple[ReviewFinding, ...] = ()
     lifecycles: tuple[ReviewFindingLifecycle, ...] = ()
+    audit_sha: str = ""
 
     def __post_init__(self) -> None:
         """Normalize result collections to immutable tuples."""

@@ -107,6 +107,11 @@ class RemediationAuditService(AuditRemediationPort):
             "has_result_ids": any(
                 self._result_id(result) for result in normalized_results
             ),
+            "historical_ids": {
+                item.id
+                for item in (*context["items"], *context["suggestions"])
+                if item.id
+            },
             "lifecycle_by_id": context["lifecycles"],
             "audit_context": {
                 "audit_sha": context["current_sha"],
@@ -136,6 +141,7 @@ class RemediationAuditService(AuditRemediationPort):
             items=tuple(audited_items[0]),
             suggestions=tuple(audited_suggestions[0]),
             lifecycles=tuple(lifecycles),
+            audit_sha=context["current_sha"],
         )
 
     def _empty_audit_result(
@@ -182,9 +188,17 @@ class RemediationAuditService(AuditRemediationPort):
         }
         for index, item in enumerate(records):
             result = self._matching_result(item, index, matching_context)
+            coverage_failure = self._coverage_failure(
+                item,
+                result,
+                context["results"],
+                record_type,
+                context["historical_ids"],
+            )
             audited_item, lifecycle = self._audit_record(
                 item,
                 result,
+                coverage_failure,
                 context["lifecycle_by_id"].get(item.id),
                 context["audit_context"],
             )
@@ -199,6 +213,7 @@ class RemediationAuditService(AuditRemediationPort):
         self,
         item: ReviewFinding,
         result: dict[str, Any] | None,
+        coverage_failure: str | None,
         lifecycle: ReviewFindingLifecycle | None,
         context: dict[str, Any],
     ) -> tuple[ReviewFinding, ReviewFindingLifecycle | None]:
@@ -211,6 +226,9 @@ class RemediationAuditService(AuditRemediationPort):
                 if lifecycle is not None
                 else self._item_explanation(item)
             )
+        elif coverage_failure:
+            status = ReviewFindingStatus.OPEN
+            explanation = coverage_failure
         else:
             status, explanation = self._status_from_result(result)
 
@@ -225,6 +243,49 @@ class RemediationAuditService(AuditRemediationPort):
             "audit_sha": context["audit_sha"],
         })
         return materialized, projected
+
+    def _coverage_failure(
+        self,
+        item: ReviewFinding,
+        result: dict[str, Any] | None,
+        results: list[dict[str, Any]],
+        record_type: str,
+        historical_ids: set[str],
+    ) -> str | None:
+        """Return a deterministic failure when audit coverage is incomplete."""
+        result_ids = {
+            self._result_id(candidate)
+            for candidate in results
+            if self._result_id(candidate)
+        }
+        unknown_ids = sorted(result_ids - historical_ids)
+        if unknown_ids:
+            return (
+                "Audit coverage incomplete: unknown result ID(s): "
+                + ", ".join(unknown_ids)
+            )
+        if not result_ids and result is not None:
+            return None
+        if not item.id and not result_ids:
+            return None
+        matching = [
+            candidate
+            for candidate in results
+            if self._result_id(candidate) == item.id
+        ]
+        if len(matching) > 1:
+            return (
+                f"Audit coverage incomplete: duplicate results for {record_type} "
+                f"{item.id}."
+            )
+        if not matching:
+            return f"Audit coverage incomplete: no result for {record_type} {item.id}."
+        if not self._result_matches_type(matching[0], record_type):
+            return (
+                f"Audit coverage incomplete: result for {item.id} has the wrong "
+                f"record type; expected {record_type}."
+            )
+        return None
 
     def _is_terminal_record(
         self, item: ReviewFinding, prior_status: ReviewFindingStatus,
@@ -335,9 +396,7 @@ class RemediationAuditService(AuditRemediationPort):
         current_file = self._read_evidence_file(repo_path, item.file_path)
         if current_file is None:
             return False
-        return self._snippet_matcher.matches(
-            item.current_code, repo_path / item.file_path
-        )
+        return self._snippet_matcher.matches_text(item.current_code, current_file)
 
     def _read_evidence_file(
         self, repo_path: Path, file_path: str,
