@@ -74,6 +74,68 @@ class TestRemediationAuditExecute:
         assert result.items[0].current_code == ""
         assert result.items[0].suggested_fix == ""
 
+    def test_missing_result_keeps_active_record_open_with_coverage_explanation(self) -> None:
+        service = self._build_service(FakeAuditTranscriptRunner([]))
+
+        result = service.execute(self._command(self._prior()))
+
+        assert result.items[0].status is ReviewFindingStatus.OPEN
+        assert "Audit coverage incomplete" in result.items[0].status_explanation
+
+    def test_duplicate_results_keep_record_open_with_coverage_explanation(self) -> None:
+        service = self._build_service(FakeAuditTranscriptRunner([
+            {
+                "finding_id": "first",
+                "status": "resolved",
+                "reasoning": "src/a.py:1 tests passed",
+            },
+            {
+                "finding_id": "first",
+                "status": "resolved",
+                "reasoning": "src/a.py:1 tests passed",
+            },
+        ]))
+
+        result = service.execute(self._command(self._prior()))
+
+        assert result.items[0].status is ReviewFindingStatus.OPEN
+        assert "duplicate" in result.items[0].status_explanation.lower()
+
+    def test_unknown_result_id_does_not_satisfy_historical_coverage(self) -> None:
+        service = self._build_service(FakeAuditTranscriptRunner([
+            {
+                "finding_id": "unknown",
+                "status": "resolved",
+                "reasoning": "src/a.py:1 tests passed",
+            },
+        ]))
+
+        result = service.execute(self._command(self._prior()))
+
+        assert all(item.status is ReviewFindingStatus.OPEN for item in result.items)
+        assert all(
+            "Audit coverage incomplete" in item.status_explanation
+            for item in result.items
+        )
+
+    def test_successful_audit_returns_current_audit_sha(self) -> None:
+        service = self._build_service(FakeAuditTranscriptRunner([
+            {
+                "finding_id": "first",
+                "status": "open",
+                "reasoning": "still present",
+            },
+            {
+                "finding_id": "second",
+                "status": "open",
+                "reasoning": "still present",
+            },
+        ]))
+
+        result = service.execute(self._command(self._prior(), current_sha="sha-123"))
+
+        assert result.audit_sha == "sha-123"
+
     def test_matches_results_by_finding_id(self) -> None:
         service = self._build_service(
             FakeAuditTranscriptRunner([
