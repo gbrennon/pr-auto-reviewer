@@ -26,3 +26,6 @@ class TestRemediationAuditPrompt:
         assert "current pr diff" in lower
         assert "first seen commit" in lower
         assert "current audit commit" in lower
+        assert "every occurrence" in lower
+        assert "exactly one result" in lower
+        assert "duplicate" in lower
