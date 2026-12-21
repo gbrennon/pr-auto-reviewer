@@ -28,6 +28,7 @@ class CodeReviewPayloadCodec:
                 ReviewFindingPayloadCodec.to_payload(item) for item in review.praise
             ],
             "model_used": review.model_used,
+            "audit_sha": review.audit_sha,
         }
 
     @classmethod
@@ -50,6 +51,7 @@ class CodeReviewPayloadCodec:
                 for entry in cls._objects(payload.get("praise"))
             ],
             model_used=cls._text(payload.get("model_used")),
+            audit_sha=cls._text(payload.get("audit_sha")),
         )
 
     @classmethod

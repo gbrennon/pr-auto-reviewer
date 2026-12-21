@@ -107,6 +107,58 @@ class TestReviewBodyRenderer:
         output = renderer.render(review)
         assert "- auth.py:" in output, f"Praise file not found in output: {output}"
 
+    def test_render_shows_audit_commit_and_final_status(
+        self, renderer: ReviewBodyRenderer,
+    ) -> None:
+        item = ReviewFinding(
+            severity=ItemSeverity.MINOR,
+            category=IssueCategory.MAINTAINABILITY,
+            file_path="src/example.py",
+            description="Resolved item",
+            id="resolved-1",
+            status="resolved",
+            status_explanation="Verified in src/example.py:4; tests passed.",
+        )
+        review = CodeReview(
+            verdict=ReviewVerdict.APPROVED,
+            items=[item],
+            model_used="code-review:latest",
+            reason="test reason",
+            summary="test summary",
+            audit_sha="abc123",
+        )
+
+        output = renderer.render(review, audit_records=[item])
+
+        assert "**Audited commit:** `abc123`" in output
+        assert "`resolved-1`. [RESOLVED]" in output
+        assert "**Audit evidence:** Verified in src/example.py:4; tests passed." in output
+
+    def test_render_preserves_dismissed_audit_status(
+        self, renderer: ReviewBodyRenderer,
+    ) -> None:
+        item = ReviewFinding(
+            severity=ItemSeverity.INFO,
+            category=IssueCategory.GENERAL,
+            file_path="src/example.py",
+            description="Dismissed suggestion",
+            id="dismissed-1",
+            status="dismissed",
+            status_explanation="Explicitly dismissed as out of scope.",
+        )
+        review = CodeReview(
+            verdict=ReviewVerdict.APPROVED,
+            items=[],
+            model_used="code-review:latest",
+            reason="test reason",
+            summary="test summary",
+        )
+
+        output = renderer.render(review, audit_records=[item])
+
+        assert "`dismissed-1`. [DISMISSED]" in output
+        assert "[OPEN]" not in output
+
     def test_render_without_ids_uses_empty_default(self, renderer: ReviewBodyRenderer) -> None:
         """When no IDs are set, the template renders gracefully."""
         suggestion = ReviewFinding(
