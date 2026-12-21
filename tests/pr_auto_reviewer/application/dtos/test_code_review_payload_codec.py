@@ -1,4 +1,6 @@
-from pr_auto_reviewer.application.dtos.code_review_payload_codec import CodeReviewPayloadCodec
+from pr_auto_reviewer.application.dtos.code_review_payload_codec import (
+    CodeReviewPayloadCodec,
+)
 from pr_auto_reviewer.domain.value_objects.code_review import CodeReview
 from pr_auto_reviewer.domain.value_objects.review_verdict import ReviewVerdict
 
