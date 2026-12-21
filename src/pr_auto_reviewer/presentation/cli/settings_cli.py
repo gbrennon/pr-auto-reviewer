@@ -8,7 +8,6 @@ import json
 import os
 import tempfile
 from collections.abc import Sequence
-from dataclasses import dataclass
 from typing import cast
 
 from dotenv import dotenv_values
@@ -31,22 +30,16 @@ from pr_auto_reviewer.infrastructure.config.toml_settings_store import (
 from pr_auto_reviewer.infrastructure.persistence.sqlite_persistence import (
     EncryptedSqliteSecretStore,
 )
-from pr_auto_reviewer.presentation.tui.settings_models import RepositoryCredentialStatus
+from pr_auto_reviewer.presentation.tui.settings_models import (
+    RepositoryCredentialStatus,
+    SettingsSnapshot,
+)
 
 ENCRYPTION_KEY_SETTING_NAME = "PR_AUTO_REVIEWER_ENCRYPTION_KEY"
 
 NO_ENCRYPTED_RECORDS_MESSAGE = (
     "No encrypted records available to validate encryption key"
 )
-
-@dataclass(frozen=True)
-class SettingsSnapshot:
-    """Non-secret settings and secret names without secret values."""
-
-    values: tuple[tuple[str, str], ...]
-    secret_names: tuple[str, ...]
-    secret_error: str | None = None
-
 
 class SettingsCli:
     """Read and write application settings without exposing credentials."""

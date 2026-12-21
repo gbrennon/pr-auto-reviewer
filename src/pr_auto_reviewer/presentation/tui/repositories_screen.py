@@ -8,6 +8,7 @@ from textual.widgets import Button, Input, Static
 from pr_auto_reviewer.application.dtos.responses.daemon_status_snapshot import (
     DaemonStatusSnapshot,
 )
+from pr_auto_reviewer.presentation.tui.button_row import TuiButtonRow
 from pr_auto_reviewer.presentation.tui.navigation import (
     NavigationButton,
     NavigationInput,
@@ -37,6 +38,13 @@ class RepositoriesScreen(SnapshotDetailScreen):
         self._settings = settings
 
     def compose(self) -> ComposeResult:
+        if self._settings is not None:
+            with TuiButtonRow():
+                yield NavigationButton(
+                    "Manage repositories",
+                    id="manage-repositories",
+                    mode=self._navigation_mode,
+                )
         yield Static("Repositories", classes="detail-title")
         yield NavigationInput(
             placeholder="Filter repositories...",
@@ -53,12 +61,6 @@ class RepositoriesScreen(SnapshotDetailScreen):
             id="registered-repositories",
             classes="detail-panel",
         )
-        if self._settings is not None:
-            yield NavigationButton(
-                "Manage repositories",
-                id="manage-repositories",
-                mode=self._navigation_mode,
-            )
         yield Static("", id="error")
 
     def on_input_changed(self, event: Input.Changed) -> None:

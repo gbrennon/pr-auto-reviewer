@@ -7,6 +7,7 @@ from textual.app import ComposeResult
 from textual.binding import BindingType
 from textual.widgets import Button, Static
 
+from pr_auto_reviewer.presentation.tui.button_row import TuiButtonRow
 from pr_auto_reviewer.presentation.tui.general_settings_screen import (
     GeneralSettingsScreen,
 )
@@ -34,7 +35,6 @@ class SettingsScreen(NavigationScreen):
     Screen { layout: vertical; overflow-y: auto; }
     #settings-title { margin: 1; text-style: bold; }
     #settings-help { margin: 0 1; }
-    .settings-action { margin: 1 1 0 1; height: 3; }
     #action-status, #error { margin: 1; }
     """
     BINDINGS: ClassVar[list[BindingType]] = []
@@ -52,28 +52,26 @@ class SettingsScreen(NavigationScreen):
         self._theme = theme or TuiTheme()
 
     def compose(self) -> ComposeResult:
+        with TuiButtonRow():
+            yield NavigationButton(
+                "General settings",
+                id="general-settings",
+                mode=self._navigation_mode,
+            )
+            yield NavigationButton(
+                "Global credentials",
+                id="global-credentials",
+                mode=self._navigation_mode,
+            )
+            yield NavigationButton(
+                "Repository credentials",
+                id="repository-credentials",
+                mode=self._navigation_mode,
+            )
         yield Static("Settings", id="settings-title")
         yield Static(
             "Choose an action. Credential values are write-only.",
             id="settings-help",
-        )
-        yield NavigationButton(
-            "General settings",
-            id="general-settings",
-            classes="settings-action",
-            mode=self._navigation_mode,
-        )
-        yield NavigationButton(
-            "Global credentials",
-            id="global-credentials",
-            classes="settings-action",
-            mode=self._navigation_mode,
-        )
-        yield NavigationButton(
-            "Repository credentials",
-            id="repository-credentials",
-            classes="settings-action",
-            mode=self._navigation_mode,
         )
         yield Static("", id="action-status")
         yield Static("", id="error")
