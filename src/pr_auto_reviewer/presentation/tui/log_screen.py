@@ -7,6 +7,7 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.widgets import Button, Static
 
+from pr_auto_reviewer.presentation.tui.button_row import TuiButtonRow
 from pr_auto_reviewer.presentation.tui.navigation import (
     NavigationButton,
     NavigationMode,
@@ -43,13 +44,14 @@ class LogScreen(NavigationScreen):
         self._error_formatter = StatusErrorFormatter()
 
     def compose(self) -> ComposeResult:
+        with TuiButtonRow():
+            yield NavigationButton(
+                "Refresh logs",
+                id="refresh-logs",
+                mode=self._navigation_mode,
+            )
+            yield NavigationButton("Back", id="back", mode=self._navigation_mode)
         yield Static("Service logs", id="logs-title")
-        yield NavigationButton(
-            "Refresh logs",
-            id="refresh-logs",
-            mode=self._navigation_mode,
-        )
-        yield NavigationButton("Back", id="back", mode=self._navigation_mode)
         yield Static("No logs loaded", id="logs", markup=False)
         yield Static("", id="error")
 

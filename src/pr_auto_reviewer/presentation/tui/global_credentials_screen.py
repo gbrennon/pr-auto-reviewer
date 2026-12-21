@@ -6,6 +6,7 @@ from textual.app import ComposeResult
 from textual.binding import BindingType
 from textual.widgets import Button, Input, Select, Static
 
+from pr_auto_reviewer.presentation.tui.button_row import TuiButtonRow
 from pr_auto_reviewer.presentation.tui.global_credential_port import (
     GlobalCredentialPort,
 )
@@ -23,7 +24,7 @@ class GlobalCredentialsScreen(NavigationScreen):
     CSS = """
     Screen { layout: vertical; overflow-y: auto; }
     .field-label { margin: 1 1 0 1; }
-    Input, Select, Button { margin: 0 1; }
+    Input, Select { margin: 0 1; }
     #help, #status, #error { margin: 1; }
     #error { color: $error; }
     """
@@ -36,6 +37,9 @@ class GlobalCredentialsScreen(NavigationScreen):
         self._settings = settings
 
     def compose(self) -> ComposeResult:
+        with TuiButtonRow():
+            yield Button("Save global credential", id="save", variant="primary")
+            yield Button("Back", id="back")
         yield Static("Global credentials", id="title")
         yield Static(
             "Global credentials are fallback credentials for one platform and role.",
@@ -55,8 +59,6 @@ class GlobalCredentialsScreen(NavigationScreen):
         )
         yield Static("Token (leave blank to clear this role)", classes="field-label")
         yield NavigationInput(password=True, id="token", mode=self._navigation_mode)
-        yield Button("Save global credential", id="save", variant="primary")
-        yield Button("Back", id="back")
         yield Static("", id="status")
         yield Static("", id="error")
 
