@@ -248,7 +248,10 @@ class TestReviewPublisherProcessor:
 
     def test_formal_non_blocking_comment_publishes_praise(self) -> None:
         review = CodeReview(
-            items=[_item(ItemSeverity.MAJOR, IssueCategory.BUG, description="block")],
+            items=[
+                _item(ItemSeverity.MAJOR, IssueCategory.BUG, description="block"),
+                _item(ItemSeverity.MINOR, IssueCategory.STYLE, description="minor"),
+            ],
             verdict=ReviewVerdict.CHANGES_REQUESTED,
             reason="blocking issue",
             summary="summary",
