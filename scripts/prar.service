@@ -5,7 +5,7 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-WorkingDirectory=%h/Documents/repos/gbrennon/prar
+WorkingDirectory=%h
 Environment=ENV=production
 Environment=PYTHONUNBUFFERED=1
 ExecStart=%h/.local/bin/prar watch-prs
