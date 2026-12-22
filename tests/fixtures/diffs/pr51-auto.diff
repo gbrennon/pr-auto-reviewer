@@ -158,7 +158,7 @@ index f762b07..d9e5879 100644
      issues = review.get("issues", [])
 @@ -83,7 +87,6 @@ def main():
      verdict_reason = review.get("verdict_reason", "")
-     model = os.environ.get("OLLAMA_MODEL", "ollama")
+     model = os.environ.get("LLM_MODEL", "openai-compatible")
  
 -    # Determine verdict
      verdict = determine_verdict(review)
@@ -267,8 +267,8 @@ index 6f5b75c..6d798d6 100644
 +++ b/scripts/lib/build_prompt.py
 @@ -1,96 +1,47 @@
  #!/usr/bin/env python3
--"""Build the Ollama prompt for code review."""
-+"""Build the Ollama user prompt for code review.
+-"""Build the OpenAI-compatible prompt for code review."""
++"""Build the OpenAI-compatible user prompt for code review.
 +
 +Sends ONLY per-PR context (diff, repo structure, project type hint,
 +conventions). The model's SYSTEM prompt (from the Modelfile) contains
@@ -676,7 +676,7 @@ index 0000000..c51e1d3
 +#!/usr/bin/env bash
 +# validate-pr.sh — Fetch a PR from Codeberg and generate a local code review.
 +#
-+# Fetches the diff and repo structure from Codeberg, sends to Ollama,
++# Fetches the diff and repo structure from Codeberg, sends to OpenAI-compatible,
 +# and outputs the review to stdout or file.
 +#
 +# Usage:
@@ -704,7 +704,7 @@ index 0000000..c51e1d3
 +  cat <<EOF
 +Usage: $(basename "$0") -r <repo> -p <pr-number> [-o <output-file>]
 +
-+Fetch a PR from Codeberg and generate a local code review using Ollama.
++Fetch a PR from Codeberg and generate a local code review using OpenAI-compatible.
 +The review includes both the diff and the repo file structure for context.
 +
 +Options:
@@ -716,8 +716,8 @@ index 0000000..c51e1d3
 +
 +Environment:
 +  FORGEJO_TOKEN     Codeberg API token (required)
-+  OLLAMA_HOST       Ollama endpoint (default: http://localhost:11434)
-+  OLLAMA_MODEL      Model to use (default: code-review)
++  LLM_HOST       OpenAI-compatible endpoint (default: http://localhost:11434)
++  LLM_MODEL      Model to use (default: code-review)
 +
 +Examples:
 +  $(basename "$0") -r owner/repo -p 42
@@ -756,19 +756,19 @@ index 0000000..c51e1d3
 +load_config
 +
 +source "${SCRIPT_DIR}/lib/forgejo-api.sh"
-+source "${SCRIPT_DIR}/lib/ollama-client.sh"
++source "${SCRIPT_DIR}/lib/openai-compatible-client.sh"
 +
-+OLLAMA_HOST="${OLLAMA_HOST:-http://localhost:11434}"
-+OLLAMA_MODEL="${OLLAMA_MODEL:-code-review:latest}"
++LLM_HOST="${LLM_HOST:-http://localhost:11434}"
++LLM_MODEL="${LLM_MODEL:-code-review:latest}"
 +
 +if [[ -z "${FORGEJO_TOKEN:-}" ]]; then
 +  echo "ERROR: FORGEJO_TOKEN is required" >&2
 +  exit 1
 +fi
 +
-+if ! ollama_available; then
-+  echo "ERROR: Ollama not available at ${OLLAMA_HOST}" >&2
-+  echo "Make sure Ollama is running and the model '${OLLAMA_MODEL}' is available." >&2
++if ! openai-compatible_available; then
++  echo "ERROR: OpenAI-compatible not available at ${LLM_HOST}" >&2
++  echo "Make sure OpenAI-compatible is running and the model '${LLM_MODEL}' is available." >&2
 +  exit 1
 +fi
 +
@@ -819,14 +819,14 @@ index 0000000..c51e1d3
 +if [[ -n "$repo_structure" ]]; then
 +  echo "  Repo structure: ${#repo_structure} bytes" >&2
 +fi
-+echo "  Model: ${OLLAMA_MODEL}" >&2
++echo "  Model: ${LLM_MODEL}" >&2
 +
 +review_prompt=$(DIFF_CONTENT="$diff_content" REPO_STRUCTURE="$repo_structure" ARCHITECTURE_HINT="$architecture_hint" CONVENTIONS="$conventions" python3 "${SCRIPT_DIR}/lib/build_prompt.py")
 +
-+ollama_host=$(resolve_ollama_host)
++openai-compatible_host=$(resolve_openai-compatible_host)
 +
-+if [[ -z "$ollama_host" ]]; then
-+  echo "ERROR: Ollama host not resolved" >&2
++if [[ -z "$openai-compatible_host" ]]; then
++  echo "ERROR: OpenAI-compatible host not resolved" >&2
 +  exit 1
 +fi
 +
@@ -841,12 +841,12 @@ index 0000000..c51e1d3
 +import sys
 +
 +data = {
-+    'model': os.environ.get('OLLAMA_MODEL', 'code-review'),
++    'model': os.environ.get('LLM_MODEL', 'code-review'),
 +    'prompt': sys.stdin.read(),
 +    'stream': False
 +}
 +print(json.dumps(data))
-+" <<< "$review_prompt" | curl -sS -X POST "${ollama_host}/api/generate" \
++" <<< "$review_prompt" | curl -sS -X POST "${openai-compatible_host}/api/generate" \
 +    -H "Content-Type: application/json" \
 +    -d @- \
 +    -o "$response_file" \
@@ -858,7 +858,7 @@ index 0000000..c51e1d3
 +if [[ $curl_exit -ne 0 ]] || ! [[ "$http_status" =~ ^2[0-9][0-9]$ ]]; then
 +  curl_details=$(tr '\n' ' ' < "$curl_err" | sed 's/[[:space:]]\+/ /g; s/^ //; s/ $//')
 +  response_excerpt=$(tr '\n' ' ' < "$response_file" | sed 's/[[:space:]]\+/ /g; s/^ //; s/ $//' | cut -c1-240)
-+  echo "ERROR: Ollama request failed (host: ${ollama_host}, model: ${OLLAMA_MODEL}, http: ${http_status:-unknown}, curl exit: ${curl_exit})" >&2
++  echo "ERROR: OpenAI-compatible request failed (host: ${openai-compatible_host}, model: ${LLM_MODEL}, http: ${http_status:-unknown}, curl exit: ${curl_exit})" >&2
 +  if [[ -n "$curl_details" ]]; then
 +    echo "  curl: ${curl_details}" >&2
 +  fi
@@ -875,11 +875,11 @@ index 0000000..c51e1d3
 +review=$(echo "$response" | python3 -c "import sys,json; print(json.load(sys.stdin).get('response',''))" 2>/dev/null || true)
 +
 +if [[ -z "$review" ]]; then
-+  echo "ERROR: No review generated from Ollama" >&2
++  echo "ERROR: No review generated from OpenAI-compatible" >&2
 +  exit 1
 +fi
 +
-+build_output=$(REVIEW_JSON="$review" OLLAMA_MODEL="$OLLAMA_MODEL" python3 "${SCRIPT_DIR}/lib/build_comment.py")
++build_output=$(REVIEW_JSON="$review" LLM_MODEL="$LLM_MODEL" python3 "${SCRIPT_DIR}/lib/build_comment.py")
 +verdict=$(echo "$build_output" | head -1)
 +comment_body=$(echo "$build_output" | tail -n +2)
 +
@@ -901,7 +901,7 @@ index 0000000..63c83b3
 +++ b/scripts/validate.sh
 @@ -0,0 +1,199 @@
 +#!/usr/bin/env bash
-+# validate.sh — Generate a local code review from a diff file using Ollama.
++# validate.sh — Generate a local code review from a diff file using OpenAI-compatible.
 +#
 +# No Codeberg API calls — review is printed to stdout or written to a file.
 +# Optionally includes repo structure for architectural context.
@@ -923,7 +923,7 @@ index 0000000..63c83b3
 +  cat <<EOF
 +Usage: $(basename "$0") -d <diff-file> [-o <output-file>] [-r <repo-path>]
 +
-+Generate a local code review from a diff file using Ollama.
++Generate a local code review from a diff file using OpenAI-compatible.
 +No Codeberg API calls -- review is printed to stdout or written to a file.
 +
 +Options:
@@ -933,8 +933,8 @@ index 0000000..63c83b3
 +  -h          Show this help
 +
 +Environment:
-+  OLLAMA_HOST       Ollama endpoint (default: http://localhost:11434)
-+  OLLAMA_MODEL      Model to use (default: code-review)
++  LLM_HOST       OpenAI-compatible endpoint (default: http://localhost:11434)
++  LLM_MODEL      Model to use (default: code-review)
 +
 +Examples:
 +  $(basename "$0") -d changes.patch
@@ -976,14 +976,14 @@ index 0000000..63c83b3
 +source "${SCRIPT_DIR}/lib/config-loader.sh"
 +load_config
 +
-+source "${SCRIPT_DIR}/lib/ollama-client.sh"
++source "${SCRIPT_DIR}/lib/openai-compatible-client.sh"
 +
-+OLLAMA_HOST="${OLLAMA_HOST:-http://localhost:11434}"
-+OLLAMA_MODEL="${OLLAMA_MODEL:-code-review:latest}"
++LLM_HOST="${LLM_HOST:-http://localhost:11434}"
++LLM_MODEL="${LLM_MODEL:-code-review:latest}"
 +
-+if ! ollama_available; then
-+  echo "ERROR: Ollama not available at ${OLLAMA_HOST}" >&2
-+  echo "Make sure Ollama is running and the model '${OLLAMA_MODEL}' is available." >&2
++if ! openai-compatible_available; then
++  echo "ERROR: OpenAI-compatible not available at ${LLM_HOST}" >&2
++  echo "Make sure OpenAI-compatible is running and the model '${LLM_MODEL}' is available." >&2
 +  exit 1
 +fi
 +
@@ -1019,7 +1019,7 @@ index 0000000..63c83b3
 +
 +echo "Generating review..." >&2
 +echo "  Diff: ${DIFF_FILE} (${#diff_content} bytes)" >&2
-+echo "  Model: ${OLLAMA_MODEL}" >&2
++echo "  Model: ${LLM_MODEL}" >&2
 +if [[ -n "$architecture_hint" ]] && [[ "$architecture_hint" != "unknown" ]]; then
 +  echo "  Project type: ${architecture_hint}" >&2
 +fi
@@ -1029,10 +1029,10 @@ index 0000000..63c83b3
 +
 +review_prompt=$(DIFF_CONTENT="$diff_content" REPO_STRUCTURE="$repo_structure" ARCHITECTURE_HINT="$architecture_hint" CONVENTIONS="$conventions" python3 "${SCRIPT_DIR}/lib/build_prompt.py")
 +
-+ollama_host=$(resolve_ollama_host)
++openai-compatible_host=$(resolve_openai-compatible_host)
 +
-+if [[ -z "$ollama_host" ]]; then
-+  echo "ERROR: Ollama host not resolved" >&2
++if [[ -z "$openai-compatible_host" ]]; then
++  echo "ERROR: OpenAI-compatible host not resolved" >&2
 +  exit 1
 +fi
 +
@@ -1047,12 +1047,12 @@ index 0000000..63c83b3
 +import sys
 +
 +data = {
-+    'model': os.environ.get('OLLAMA_MODEL', 'code-review'),
++    'model': os.environ.get('LLM_MODEL', 'code-review'),
 +    'prompt': sys.stdin.read(),
 +    'stream': False
 +}
 +print(json.dumps(data))
-+" <<< "$review_prompt" | curl -sS -X POST "${ollama_host}/api/generate" \
++" <<< "$review_prompt" | curl -sS -X POST "${openai-compatible_host}/api/generate" \
 +    -H "Content-Type: application/json" \
 +    -d @- \
 +    -o "$response_file" \
@@ -1064,7 +1064,7 @@ index 0000000..63c83b3
 +if [[ $curl_exit -ne 0 ]] || ! [[ "$http_status" =~ ^2[0-9][0-9]$ ]]; then
 +  curl_details=$(tr '\n' ' ' < "$curl_err" | sed 's/[[:space:]]\+/ /g; s/^ //; s/ $//')
 +  response_excerpt=$(tr '\n' ' ' < "$response_file" | sed 's/[[:space:]]\+/ /g; s/^ //; s/ $//' | cut -c1-240)
-+  echo "ERROR: Ollama request failed (host: ${ollama_host}, model: ${OLLAMA_MODEL}, http: ${http_status:-unknown}, curl exit: ${curl_exit})" >&2
++  echo "ERROR: OpenAI-compatible request failed (host: ${openai-compatible_host}, model: ${LLM_MODEL}, http: ${http_status:-unknown}, curl exit: ${curl_exit})" >&2
 +  if [[ -n "$curl_details" ]]; then
 +    echo "  curl: ${curl_details}" >&2
 +  fi
@@ -1081,11 +1081,11 @@ index 0000000..63c83b3
 +review=$(echo "$response" | python3 -c "import sys,json; print(json.load(sys.stdin).get('response',''))" 2>/dev/null || true)
 +
 +if [[ -z "$review" ]]; then
-+  echo "ERROR: No review generated from Ollama" >&2
++  echo "ERROR: No review generated from OpenAI-compatible" >&2
 +  exit 1
 +fi
 +
-+build_output=$(REVIEW_JSON="$review" OLLAMA_MODEL="$OLLAMA_MODEL" python3 "${SCRIPT_DIR}/lib/build_comment.py")
++build_output=$(REVIEW_JSON="$review" LLM_MODEL="$LLM_MODEL" python3 "${SCRIPT_DIR}/lib/build_comment.py")
 +verdict=$(echo "$build_output" | head -1)
 +comment_body=$(echo "$build_output" | tail -n +2)
 +
@@ -1181,7 +1181,7 @@ index 1fd5590..2fafc75 100755
    local pr_number="$2"
 @@ -412,8 +461,30 @@ process_pr() {
    
-   echo "    -> Sending to Ollama (model: ${OLLAMA_MODEL})..."
+   echo "    -> Sending to OpenAI-compatible (model: ${LLM_MODEL})..."
    
 +  local repo_structure
 +  repo_structure=$(forgejo_get_repo_tree "$repo" main 2>/dev/null || true)
@@ -1209,5 +1209,5 @@ index 1fd5590..2fafc75 100755
 -  review_prompt=$(DIFF_CONTENT="$diff" python3 "${SCRIPT_DIR}/lib/build_prompt.py")
 +  review_prompt=$(DIFF_CONTENT="$diff" REPO_STRUCTURE="$repo_structure" ARCHITECTURE_HINT="$architecture_hint" CONVENTIONS="$conventions" FILE_CONTENTS="$file_contents" python3 "${SCRIPT_DIR}/lib/build_prompt.py")
    
-   local ollama_host
-   ollama_host=$(resolve_ollama_host)
+   local openai-compatible_host
+   openai-compatible_host=$(resolve_openai-compatible_host)
