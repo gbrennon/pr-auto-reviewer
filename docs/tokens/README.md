@@ -1,6 +1,6 @@
 # Token Setup
 
-PR Auto Reviewer uses **two tokens per platform** with different permission levels:
+prar uses **two tokens per platform** with different permission levels:
 
 | Token | Role | Purpose |
 |-------|------|---------|
