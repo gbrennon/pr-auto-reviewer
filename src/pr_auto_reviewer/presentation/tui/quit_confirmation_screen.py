@@ -4,14 +4,15 @@ from typing import ClassVar
 
 from textual.app import ComposeResult
 from textual.binding import Binding
-from textual.containers import Vertical
 from textual.screen import ModalScreen
 from textual.widgets import Button, Label
 
 from pr_auto_reviewer.presentation.tui.button_row import TuiButtonRow
 from pr_auto_reviewer.presentation.tui.navigation import (
     NavigationButton,
+    NavigationContainer,
     NavigationMode,
+    NavigationOrientation,
 )
 
 
@@ -27,7 +28,9 @@ class QuitConfirmationScreen(ModalScreen[bool]):
     ]
 
     def compose(self) -> ComposeResult:
-        with Vertical(id="quit-dialog"):
+        with NavigationContainer(
+            id="quit-dialog", orientation=NavigationOrientation.VERTICAL
+        ):
             with TuiButtonRow(id="quit-actions"):
                 yield NavigationButton(
                     "Cancel", id="quit-cancel", mode=self._navigation_mode
