@@ -1,6 +1,6 @@
 # Overview and Purpose
 
-PR Auto Reviewer supports automation commands posted as PR discussion comments. The primary use case is converting findings from an automated code review into tracked repository issues without navigating away from the PR conversation.
+prar supports automation commands posted as PR discussion comments. The primary use case is converting findings from an automated code review into tracked repository issues without navigating away from the PR conversation.
 
 When developers or maintainers review findings posted by the bot, they can comment with a command targeting one or more finding IDs. When processed, the tool extracts the finding details, creates dedicated repository issues, and comments back on the PR with references to the created issues.
 
