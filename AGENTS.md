@@ -124,7 +124,7 @@ implementation and test fake in the same change.
   internal implementation steps.
 - **Integrate with the real source, fake the seams.** Infrastructure
   tests run against the actual external surface (real Forgejo/GitHub
-  API shapes, real Ollama, real files and clones) wired through
+  API shapes, real OpenAI-compatible, real files and clones) wired through
   **fakes/stubs you own** — never mocks of external services.
 - **Don't mock what you don't own.** Mocks are allowed only for pure,
   in-repo implementations you own with deterministic behavior. External
