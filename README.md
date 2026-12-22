@@ -2,7 +2,7 @@
 
 `prar` is the project's abbreviated name.
 
-AI-powered code review for **GitHub** and **Codeberg/Forgejo** — using local Ollama models.
+AI-powered code review for **GitHub** and **Codeberg/Forgejo**.
 
 ## Quick Start
 
