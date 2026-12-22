@@ -233,7 +233,7 @@ index 0000000..a759b4a
 +# API errors - check token
 +cat ~/.config/prar/config | grep TOKEN
 +
-+# Ollama not running
++# OpenAI-compatible not running
 +curl http://localhost:11434/api/tags
 +
 +# Force re-review a PR
