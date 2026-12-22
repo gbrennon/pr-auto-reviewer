@@ -76,16 +76,7 @@ class OrientationNavigationApp(App[None]):
 
     def on_key(self, event) -> None:
         focused = self.screen.focused
-        movement = {
-            "h": (NavigationOrientation.HORIZONTAL, False),
-            "l": (NavigationOrientation.HORIZONTAL, True),
-            "j": (NavigationOrientation.VERTICAL, True),
-            "k": (NavigationOrientation.VERTICAL, False),
-            "left": (NavigationOrientation.HORIZONTAL, False),
-            "right": (NavigationOrientation.HORIZONTAL, True),
-            "up": (NavigationOrientation.VERTICAL, False),
-            "down": (NavigationOrientation.VERTICAL, True),
-        }.get(event.key)
+        movement = NavigationFocusTraversal.movement_for_key(self.mode, event.key)
         if focused is not None and movement is not None:
             orientation, forward = movement
             if NavigationFocusTraversal.move(focused, orientation, forward):
@@ -215,6 +206,18 @@ class TestNavigationInput:
             assert pilot.app.focused is input_widget
             await pilot.press(previous_key)
             assert pilot.app.focused is select
+
+    @pytest.mark.asyncio
+    async def test_emacs_control_keys_move_horizontally_between_buttons(self) -> None:
+        async with OrientationNavigationApp(NavigationMode.EMACS).run_test() as pilot:
+            first = pilot.app.screen.query_one("#one", Button)
+            second = pilot.app.screen.query_one("#two", Button)
+
+            first.focus()
+            await pilot.press("ctrl+f")
+            assert pilot.app.focused is second
+            await pilot.press("ctrl+b")
+            assert pilot.app.focused is first
 
     @pytest.mark.asyncio
     async def test_orientation_selects_vim_keys_and_bubbles_at_edges(self) -> None:
