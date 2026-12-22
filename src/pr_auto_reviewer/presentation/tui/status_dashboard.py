@@ -44,6 +44,8 @@ from pr_auto_reviewer.presentation.tui.status_error_formatter import (
 class StatusDashboard(App[None]):
     """Render live daemon status and dashboard actions."""
 
+    COMMAND_PALETTE_BINDING = "ctrl+shift+p"
+    BINDINGS: ClassVar[list[BindingType]] = []
     CSS = """
     Screen { layout: vertical; }
     #main { height: 1fr; overflow-y: auto; }
@@ -53,18 +55,6 @@ class StatusDashboard(App[None]):
     #screen-help, #action-status, #last-refresh { min-height: 3; }
     #error { color: $error; }
     """
-    COMMAND_PALETTE_BINDING = "ctrl+shift+p"
-    BINDINGS: ClassVar[list[BindingType]] = [
-        ("r", "refresh", "Refresh"),
-        ("p", "toggle_pause", "Pause"),
-        ("i", "show_review", "Active review"),
-        ("g", "show_repositories", "Repositories"),
-        ("c", "show_capabilities", "Capabilities"),
-        ("l", "show_logs", "Logs"),
-        ("e", "toggle_settings", "Settings"),
-        ("f1", "command_palette", "Commands"),
-        ("ctrl+o", "command_palette", "Commands"),
-    ]
     _SORT_KEYS = ("platform", "repository", "status")
 
     def __init__(
@@ -124,25 +114,26 @@ class StatusDashboard(App[None]):
             return self._dispatch_navigation(intent, event)
         if insert_mode:
             return False
-        if self._navigation_mode is NavigationMode.EMACS:
+        if self._navigation_mode is NavigationMode.EMACS and event.key in {
+            "ctrl+n",
+            "ctrl+p",
+        }:
             if event.key == "ctrl+n":
                 self.screen.focus_next()
-            elif event.key == "ctrl+p":
-                self.screen.focus_previous()
             else:
-                return False
+                self.screen.focus_previous()
             event.stop()
             event.prevent_default()
             return True
-        if self._navigation_mode is NavigationMode.VIM:
+        if self._navigation_mode is NavigationMode.VIM and event.key in {"j", "k"}:
             if event.key == "j":
                 self.screen.focus_next()
-            elif event.key == "k":
-                self.screen.focus_previous()
             else:
-                return False
+                self.screen.focus_previous()
             event.stop()
             event.prevent_default()
+            return True
+        if len(self.screen_stack) <= 1 and self._dispatch_dashboard_key(event):
             return True
         if (
             self._navigation_mode is NavigationMode.VIM
@@ -155,6 +146,26 @@ class StatusDashboard(App[None]):
             event.prevent_default()
             return True
         return False
+
+    def _dispatch_dashboard_key(self, event: Key) -> bool:
+        actions: dict[str, Callable[[], None]] = {
+            "r": self.action_refresh,
+            "p": self.action_toggle_pause,
+            "i": self.action_show_review,
+            "g": self.action_show_repositories,
+            "c": self.action_show_capabilities,
+            "l": self.action_show_logs,
+            "e": self.action_toggle_settings,
+            "f1": self.action_command_palette,
+            "ctrl+o": self.action_command_palette,
+        }
+        action = actions.get(event.key)
+        if action is None:
+            return False
+        action()
+        event.stop()
+        event.prevent_default()
+        return True
 
     def _dispatch_navigation(self, intent: NavigationIntent, event: Key) -> bool:
         if intent is NavigationIntent.BACK:
