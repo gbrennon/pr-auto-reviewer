@@ -144,6 +144,6 @@ class ReviewPublisherProcessor:
         return [
             item
             for item in [*review.items, *review.suggestions]
-            if item.status in {ReviewFindingStatus.OPEN, ReviewFindingStatus.RESOLVED}
+            if item.status is ReviewFindingStatus.RESOLVED
             and item.status_explanation
         ]
