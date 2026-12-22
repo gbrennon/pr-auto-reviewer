@@ -1,5 +1,7 @@
 # PR Auto Reviewer
 
+`prar` is short for `prar`.
+
 AI-powered code review for **GitHub** and **Codeberg/Forgejo** — using local Ollama models.
 
 ## Quick Start

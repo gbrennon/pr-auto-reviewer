@@ -25,6 +25,9 @@ prar = "pr_auto_reviewer.presentation.cli.command_line_interface:main"
 requires = ["uv_build>=0.9.18,<0.10.0"]
 build-backend = "uv_build"
 
+[tool.uv.build-backend]
+module-name = "pr_auto_reviewer"
+
 [dependency-groups]
 dev = [
     "pytest>=9.0.3",

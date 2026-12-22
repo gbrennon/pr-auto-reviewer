@@ -48,7 +48,7 @@ index 826b0cb..c81aec0 100644
 +	@echo "  make test-unit      Run unit tests with bashunit"
  	@echo ""
  	@echo "Examples:"
- 	@echo "  make test REPO=gbrennon/prar"
+     @echo "  make test REPO=gbrennon/prar"
  	@echo "  make issues REPO=owner/repo PR=8"
  	@echo "  make list-items REPO=owner/repo PR=8"
 +	@echo "  make test-unit"
