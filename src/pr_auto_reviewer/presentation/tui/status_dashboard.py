@@ -114,27 +114,26 @@ class StatusDashboard(App[None]):
             return self._dispatch_navigation(intent, event)
         if insert_mode:
             return False
-        if len(self.screen_stack) <= 1 and self._dispatch_dashboard_key(event):
-            return True
-        if self._navigation_mode is NavigationMode.EMACS:
+        if self._navigation_mode is NavigationMode.EMACS and event.key in {
+            "ctrl+n",
+            "ctrl+p",
+        }:
             if event.key == "ctrl+n":
                 self.screen.focus_next()
-            elif event.key == "ctrl+p":
-                self.screen.focus_previous()
             else:
-                return False
+                self.screen.focus_previous()
             event.stop()
             event.prevent_default()
             return True
-        if self._navigation_mode is NavigationMode.VIM:
+        if self._navigation_mode is NavigationMode.VIM and event.key in {"j", "k"}:
             if event.key == "j":
                 self.screen.focus_next()
-            elif event.key == "k":
-                self.screen.focus_previous()
             else:
-                return False
+                self.screen.focus_previous()
             event.stop()
             event.prevent_default()
+            return True
+        if len(self.screen_stack) <= 1 and self._dispatch_dashboard_key(event):
             return True
         if (
             self._navigation_mode is NavigationMode.VIM
