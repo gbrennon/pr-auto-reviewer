@@ -21,7 +21,7 @@ class TestFakeNotifier:
 
     def test_notify_error_records_context_and_error(self):
         notifier = FakeNotifier()
-        error = LlmUnavailableError("ollama down")
+        error = LlmUnavailableError("openai-compatible down")
 
         notifier.notify_error("step1", error)
 
