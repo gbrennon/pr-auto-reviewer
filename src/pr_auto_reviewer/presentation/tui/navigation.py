@@ -212,14 +212,13 @@ class NavigationInput(Input):
                 self._consume(event)
                 return
             if event.key in {"ctrl+n", "ctrl+p"}:
-                moved = NavigationFocusTraversal.move(
+                NavigationFocusTraversal.move(
                     self,
                     NavigationOrientation.VERTICAL,
                     event.key == "ctrl+n",
                 )
-                if moved:
-                    self._consume(event)
-                    return
+                self._consume(event)
+                return
             await super()._on_key(event)
             return
         if self._vim_insert_mode:
