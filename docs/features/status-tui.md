@@ -63,9 +63,10 @@ move focus between controls.
 
 ### Emacs
 
-- `ArrowLeft`/`ArrowRight` move within horizontal containers.
-- `ArrowUp`/`ArrowDown` and `Ctrl-p`/`Ctrl-n` move within vertical containers.
-- `Ctrl-b`/`Ctrl-f` move by character in inputs.
+- `Ctrl-f`/`Ctrl-b` move right/left within horizontal containers.
+- `Ctrl-n`/`Ctrl-p` move down/up within vertical containers.
+- Arrow keys remain supported for directional movement.
+- In inputs, `Ctrl-f`/`Ctrl-b` retain Emacs character-cursor behavior.
 - Text objects and word motions are not implemented.
 - `Ctrl-p` is reserved for previous-control movement; the command palette is
   available with `Ctrl-Shift-p`.
