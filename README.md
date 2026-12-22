@@ -1,4 +1,4 @@
-# PR Auto Reviewer
+# prar
 
 `prar` is the project's abbreviated name.
 
