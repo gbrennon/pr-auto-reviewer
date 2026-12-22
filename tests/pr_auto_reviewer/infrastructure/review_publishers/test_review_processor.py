@@ -218,6 +218,9 @@ class TestReviewPublisherProcessor:
         assert "[OPEN]" in processed.body
         assert "still present" in processed.body
         assert "Current source still triggers the reproduction." in processed.body
+        audit_body = processed.body.partition("### Remediation audit")[2]
+        assert "still present" not in audit_body
+        assert processed.body.count("still present") == 1
 
     def test_formal_path_publishes_praise(self) -> None:
         review = CodeReview(
