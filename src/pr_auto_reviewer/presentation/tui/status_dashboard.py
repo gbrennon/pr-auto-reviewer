@@ -153,12 +153,18 @@ class StatusDashboard(App[None]):
         key: str,
         focused: Widget | None,
     ) -> tuple[NavigationOrientation, bool] | None:
-        if self._navigation_mode is NavigationMode.VIM:
-            if isinstance(focused, NavigationInput) and key in {"h", "l"}:
-                return None
-        if self._navigation_mode is NavigationMode.EMACS:
-            if isinstance(focused, NavigationInput) and key in {"left", "right"}:
-                return None
+        if (
+            self._navigation_mode is NavigationMode.VIM
+            and isinstance(focused, NavigationInput)
+            and key in {"h", "l"}
+        ):
+            return None
+        if (
+            self._navigation_mode is NavigationMode.EMACS
+            and isinstance(focused, NavigationInput)
+            and key in {"left", "right"}
+        ):
+            return None
         return NavigationFocusTraversal.movement_for_key(self._navigation_mode, key)
 
     def _dispatch_dashboard_key(self, event: Key) -> bool:
