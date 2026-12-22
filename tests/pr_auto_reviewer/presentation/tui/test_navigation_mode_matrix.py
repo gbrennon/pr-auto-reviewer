@@ -50,15 +50,22 @@ def snapshot() -> DaemonStatusSnapshot:
     (
         (
             NavigationMode.ARROWS,
-            ("Arrow keys: Move focus", "Escape: Back", "Ctrl-Q: Quit", "?: Help"),
+            (
+                "Left/Right: Move within horizontal groups",
+                "Up/Down: Move within vertical groups",
+                "Escape: Back or dismiss modal",
+                "Ctrl-Q: Quit",
+                "?: Help",
+            ),
         ),
         (
             NavigationMode.VIM,
             (
-                "h/j/k/l: Move focus and cursor",
+                "h/l: Move within horizontal groups",
+                "j/k: Move within vertical groups",
                 "i: Enter insert mode",
                 "Escape: Return to normal mode",
-                "Backspace: Back",
+                "Backspace: Back or dismiss modal",
                 "q: Quit",
                 "?: Help",
             ),
@@ -66,9 +73,11 @@ def snapshot() -> DaemonStatusSnapshot:
         (
             NavigationMode.EMACS,
             (
-                "Ctrl-B/F: Move cursor",
-                "Ctrl-N/P: Move focus",
-                "Ctrl-G: Back",
+                "Left/Right: Move within horizontal groups",
+                "Up/Down: Move within vertical groups",
+                "Ctrl-B/F: Move cursor in inputs",
+                "Ctrl-N/P: Move vertically",
+                "Ctrl-G: Back or dismiss modal",
                 "Ctrl-X Ctrl-C: Quit",
                 "?: Help",
             ),
@@ -88,6 +97,32 @@ async def test_help_screen_matches_active_navigation_mode(
         assert isinstance(pilot.app.screen, NavigationHelpScreen)
         help_text = str(pilot.app.screen.query_one("#help-bindings").render())
         assert all(entry in help_text for entry in help_entries)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("mode", "back_key"),
+    (
+        (NavigationMode.ARROWS, "escape"),
+        (NavigationMode.VIM, "backspace"),
+        (NavigationMode.EMACS, "ctrl+g"),
+    ),
+)
+async def test_help_modal_back_key_dismisses_without_popping_underlying_screen(
+    snapshot: DaemonStatusSnapshot,
+    mode: NavigationMode,
+    back_key: str,
+) -> None:
+    async with StatusDashboard(
+        lambda: snapshot, navigation_mode=mode
+    ).run_test() as pilot:
+        await pilot.press("i")
+        underlying = pilot.app.screen
+        await pilot.press("?")
+
+        assert isinstance(pilot.app.screen, NavigationHelpScreen)
+        await pilot.press(back_key)
+        assert pilot.app.screen is underlying
 
 
 @pytest.mark.asyncio
@@ -145,9 +180,9 @@ async def test_quit_bindings_open_confirmation_in_every_mode(
             cancel = pilot.app.screen.query_one("#quit-cancel")
             quit_button = pilot.app.screen.query_one("#quit-confirm")
             assert pilot.app.focused is cancel
-            await pilot.press("j")
+            await pilot.press("l")
             assert pilot.app.focused is quit_button
-            await pilot.press("k")
+            await pilot.press("h")
             assert pilot.app.focused is cancel
         await pilot.press("escape")
         assert pilot.app.screen is base_screen

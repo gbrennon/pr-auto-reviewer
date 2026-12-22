@@ -1,9 +1,20 @@
-from textual.containers import Horizontal
 from textual.widgets import Button
 
+from pr_auto_reviewer.presentation.tui.navigation import (
+    NavigationContainer,
+    NavigationOrientation,
+)
 
-class TuiButtonRow(Horizontal):
+
+class TuiButtonRow(NavigationContainer):
     """Lay out direct button children evenly across a full-width row."""
+
+    def __init__(self, *children: object, **kwargs: object) -> None:
+        super().__init__(
+            *children,
+            orientation=NavigationOrientation.HORIZONTAL,
+            **kwargs,
+        )
 
     DEFAULT_CSS = f"""
     TuiButtonRow {{

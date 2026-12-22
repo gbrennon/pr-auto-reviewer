@@ -42,8 +42,9 @@ prar config set TUI_NAVIGATION_MODE arrows
 ```
 
 Supported modes apply to the active control on every screen, including the dashboard,
-settings screen, and future screens pushed by the app. Arrow-key behavior remains the
-standard Textual behavior.
+settings screen, and future screens pushed by the app. Focus movement follows the innermost
+container's `horizontal` or `vertical` orientation and bubbles to the surrounding container
+at an edge. Arrow-key behavior remains the standard Textual behavior.
 
 ### Arrows
 
@@ -52,23 +53,25 @@ move focus between controls.
 
 ### Vim
 
-- Normal mode: `h`/`l` move the text cursor; `j`/`k` move focus between controls
-  on the active screen.
+- `h`/`l` move focus within horizontal containers.
+- `j`/`k` move focus within vertical containers.
 - Press `i` to enter insert mode.
 - Press `Escape` to leave insert mode.
 - Arrow keys do not move the cursor in Vim mode.
-- `j`/`k` can reach buttons such as Save and Unset.
-- While a `NavigationInput` is in insert mode, `j`/`k` are inserted as text and
-  do not move focus.
+- While a `NavigationInput` is in insert mode, all ordinary text keys are inserted
+  and do not move focus.
 
 ### Emacs
 
-- `ArrowLeft`/`ArrowRight` and `Ctrl-b`/`Ctrl-f` move by character.
-- `ArrowUp`/`ArrowDown` and `Ctrl-p`/`Ctrl-n` move between controls on the active
-  screen.
+- `ArrowLeft`/`ArrowRight` move within horizontal containers.
+- `ArrowUp`/`ArrowDown` and `Ctrl-p`/`Ctrl-n` move within vertical containers.
+- `Ctrl-b`/`Ctrl-f` move by character in inputs.
 - Text objects and word motions are not implemented.
 - `Ctrl-p` is reserved for previous-control movement; the command palette is
   available with `Ctrl-Shift-p`.
+
+Press `?` to open a modal showing the active mode's bindings and orientation rules. The
+mode's back key dismisses the modal without leaving the underlying screen.
 
 ## Live review progress
 

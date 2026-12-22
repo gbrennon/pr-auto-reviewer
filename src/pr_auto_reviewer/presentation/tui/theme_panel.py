@@ -1,13 +1,13 @@
 from __future__ import annotations
 
 from textual.app import ComposeResult
-from textual.containers import Vertical
 from textual.widgets import Label, Static
 
+from pr_auto_reviewer.presentation.tui.navigation import NavigationContainer
 from pr_auto_reviewer.presentation.tui.theme import TuiTheme
 
 
-class ThemePanel(Vertical):
+class ThemePanel(NavigationContainer):
     """Render a consistently titled panel from already-prepared display text."""
 
     DEFAULT_CSS = """

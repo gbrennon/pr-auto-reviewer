@@ -22,7 +22,10 @@ back, quit, and help before screen-specific bindings.
 
 - `NavigationController`: maps mode and key events to back, help, or quit intents.
 - `QuitConfirmationScreen`: owned Textual modal that confirms application exit.
-- `NavigationHelpScreen`: owned screen showing the active mode's generated key map.
+- `NavigationHelpScreen`: modal overlay showing the active mode's generated key map and
+  orientation-specific focus instructions; the active back key dismisses it.
+- `NavigationContainer`: declares `NavigationOrientation.HORIZONTAL` or
+  `NavigationOrientation.VERTICAL` for focus traversal.
 - `NavigationInput`, `NavigationSelect`, and `NavigationButton`: delegate mode-aware focus and
   editing behavior to the controller without embedding screen-specific actions.
 
@@ -30,9 +33,10 @@ The composition root injects the controller into the dashboard application. Help
 generated from the active mode's bindings, so it cannot drift from behavior. `?` is only
 intercepted in normal mode; Vim insert inputs receive it as ordinary text.
 
-Per-screen `q` back bindings are removed or neutralized. Screen-specific actions remain available
-through explicit controls and existing application bindings, but global quit/back precedence is
-consistent across nested screens.
+Focus movement uses the innermost oriented container and bubbles to outer containers at an
+edge. Per-screen `q` back bindings are removed or neutralized. Screen-specific actions remain
+available through explicit controls and existing application bindings, but global quit/back
+precedence is consistent across nested screens.
 
 ## Verification
 
