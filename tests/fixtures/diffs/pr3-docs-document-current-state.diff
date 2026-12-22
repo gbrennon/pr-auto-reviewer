@@ -9,10 +9,10 @@ index 2dbf615..5415798 100644
 -# Optional: GitHub support (for GitHub repos)
 -GITHUB_PAT=your_github_token
 -
- # Optional: Ollama settings
- OLLAMA_HOST=http://localhost:11434
- OLLAMA_MODEL=code-review
-@@ -168,20 +165,47 @@ OLLAMA_MODEL=qwen2.5-coder:14b bash scripts/watch-prs.sh
+ # Optional: OpenAI-compatible settings
+ LLM_HOST=http://localhost:11434
+ LLM_MODEL=code-review
+@@ -168,20 +165,47 @@ LLM_MODEL=qwen2.5-coder:14b bash scripts/watch-prs.sh
  
  ## Project Structure
  
@@ -40,7 +40,7 @@ index 2dbf615..5415798 100644
 +### Implemented
 +
 +- **Codeberg PR watching** - Watches all your repos or specific ones
-+- **AI code review** - Uses local Ollama to review PRs
++- **AI code review** - Uses local OpenAI-compatible to review PRs
 +- **Review posting** - Posts comments and formal reviews to Codeberg
 +- **Draft PR skipping** - Skips draft PRs automatically
 +- **Duplicate prevention** - Won't re-review unchanged PRs
@@ -79,7 +79,7 @@ index 0000000..039a108
 +- **Single Repo Watch** - Can watch specific repo with `-r owner/repo`
 +- **Draft PR Skipping** - Skips draft PRs automatically
 +- **Duplicate Prevention** - Uses SHA-based state to avoid re-reviewing unchanged PRs
-+- **AI Code Review** - Sends PR diff to Ollama and receives review
++- **AI Code Review** - Sends PR diff to OpenAI-compatible and receives review
 +- **Review Posting** - Posts formatted review comment to Codeberg PR
 +- **Formal Review** - Also submits a formal approve/request_changes review
 +
@@ -89,7 +89,7 @@ index 0000000..039a108
 +- **Hot Reload** - Changes to `.env` detected within ~10 seconds
 +- **Manual Reload** - `reload.sh` triggers immediate config reload
 +- **Configurable Poll Interval** - Set via `POLL_INTERVAL` env var
-+- **Configurable Ollama** - Host and model configurable via env vars
++- **Configurable OpenAI-compatible** - Host and model configurable via env vars
 +
 +### Operations
 +
@@ -208,9 +208,9 @@ index 0000000..7795ae9
 +|---------------|------------|-------------|
 +| `repo` | full | Required to read PRs and post reviews |
 +
-+## Ollama
++## OpenAI-compatible
 +
-+No authentication required. Ensure Ollama is running at the configured host.
++No authentication required. Ensure OpenAI-compatible is running at the configured host.
 diff --git a/docs/structure.md b/docs/structure.md
 new file mode 100644
 index 0000000..51e2bd8
@@ -236,9 +236,9 @@ index 0000000..51e2bd8
 +│   └── lib.sh           # Autostart utilities
 +└── lib/                  # Shared libraries
 +    ├── env-loader.sh    # Environment loading
-+    ├── ollama-client.sh # Ollama API client
++    ├── openai-compatible-client.sh # OpenAI-compatible API client
 +    ├── hot-reload.sh    # Config hot-reload
-+    ├── build-prompt.py  # Build Ollama prompt from diff
++    ├── build-prompt.py  # Build OpenAI-compatible prompt from diff
 +    ├── build-comment.py # Build review comment
 +    └── json-escape.py   # JSON escaping utility
 +```
@@ -252,8 +252,8 @@ index 0000000..51e2bd8
 +1. Checks dependencies (curl, python3, flock, nohup)
 +2. Creates required directories (runner-data/)
 +3. Loads environment from `.env`
-+4. Checks if Ollama is running
-+5. Attempts to start Ollama if not running
++4. Checks if OpenAI-compatible is running
++5. Attempts to start OpenAI-compatible if not running
 +6. Starts all autostart services
 +
 +**Usage:**
@@ -269,7 +269,7 @@ index 0000000..51e2bd8
 +2. Skips draft PRs
 +3. Checks SHA against state file to avoid duplicate reviews
 +4. Fetches PR diff
-+5. Sends diff to Ollama
++5. Sends diff to OpenAI-compatible
 +6. Posts review comment to Codeberg
 +
 +**Usage:**
@@ -297,12 +297,12 @@ index 0000000..51e2bd8
 +
 +Loads environment variables from `.env` file. Used by bootstrap and autostart scripts to ensure consistent env across processes.
 +
-+### ollama-client.sh
++### openai-compatible-client.sh
 +
-+Provides utilities for talking to Ollama API:
++Provides utilities for talking to OpenAI-compatible API:
 +
-+- `ollama_available()` - Check if Ollama is running
-+- `resolve_ollama_host()` - Resolve the actual host URL (handles hot-reload)
++- `openai-compatible_available()` - Check if OpenAI-compatible is running
++- `resolve_openai-compatible_host()` - Resolve the actual host URL (handles hot-reload)
 +
 +### hot-reload.sh
 +
@@ -314,7 +314,7 @@ index 0000000..51e2bd8
 +
 +### build-prompt.py
 +
-+Takes a PR diff and builds a prompt for the Ollama model. The prompt instructs the AI to review code and provide structured feedback.
++Takes a PR diff and builds a prompt for the OpenAI-compatible model. The prompt instructs the AI to review code and provide structured feedback.
 +
 +### build-comment.py
 +
