@@ -2,8 +2,12 @@ from typing import cast
 
 import pytest
 from textual.app import App, ComposeResult
+from textual.widgets import Button
 
 from pr_auto_reviewer.presentation.tui.navigation import (
+    NavigationContainer,
+    NavigationFocusTraversal,
+    NavigationOrientation,
     NavigationInput,
     NavigationMode,
     NavigationScreen,
@@ -43,6 +47,50 @@ class GlobalNavigationApp(App[None]):
         event.stop()
         event.prevent_default()
         return True
+
+
+class OrientationNavigationScreen(NavigationScreen):
+    def compose(self) -> ComposeResult:
+        with NavigationContainer(
+            orientation=NavigationOrientation.HORIZONTAL,
+            id="horizontal",
+        ):
+            yield Button("One", id="one")
+            yield Button("Two", id="two")
+            yield Button("Three", id="three")
+        with NavigationContainer(
+            orientation=NavigationOrientation.VERTICAL,
+            id="vertical",
+        ):
+            yield Button("Four", id="four")
+            yield Button("Five", id="five")
+
+
+class OrientationNavigationApp(App[None]):
+    def __init__(self, mode: NavigationMode = NavigationMode.VIM) -> None:
+        super().__init__()
+        self.mode = mode
+
+    def on_mount(self) -> None:
+        self.push_screen(OrientationNavigationScreen(self.mode))
+
+    def on_key(self, event) -> None:
+        focused = self.screen.focused
+        movement = {
+            "h": (NavigationOrientation.HORIZONTAL, False),
+            "l": (NavigationOrientation.HORIZONTAL, True),
+            "j": (NavigationOrientation.VERTICAL, True),
+            "k": (NavigationOrientation.VERTICAL, False),
+            "left": (NavigationOrientation.HORIZONTAL, False),
+            "right": (NavigationOrientation.HORIZONTAL, True),
+            "up": (NavigationOrientation.VERTICAL, False),
+            "down": (NavigationOrientation.VERTICAL, True),
+        }.get(event.key)
+        if focused is not None and movement is not None:
+            orientation, forward = movement
+            if NavigationFocusTraversal.move(focused, orientation, forward):
+                event.stop()
+                event.prevent_default()
 
 
 class NavigationSelectTestApp(App[None]):
@@ -130,6 +178,38 @@ class TestNavigationInput:
             assert pilot.app.focused is input_widget
             await pilot.press(previous_key)
             assert pilot.app.focused is select
+
+    @pytest.mark.asyncio
+    async def test_orientation_selects_vim_keys_and_bubbles_at_edges(self) -> None:
+        async with OrientationNavigationApp().run_test() as pilot:
+            first = pilot.app.screen.query_one("#one", Button)
+            second = pilot.app.screen.query_one("#two", Button)
+            third = pilot.app.screen.query_one("#three", Button)
+            fourth = pilot.app.screen.query_one("#four", Button)
+
+            first.focus()
+            await pilot.press("l")
+            assert pilot.app.focused is second
+            await pilot.press("l")
+            assert pilot.app.focused is third
+            await pilot.press("j")
+            assert pilot.app.focused is fourth
+            await pilot.press("k")
+            assert pilot.app.focused is third
+
+    @pytest.mark.asyncio
+    @pytest.mark.asyncio
+    async def test_emacs_uses_arrow_orientation_movement(self) -> None:
+        async with OrientationNavigationApp(NavigationMode.EMACS).run_test() as pilot:
+            first = pilot.app.screen.query_one("#one", Button)
+            second = pilot.app.screen.query_one("#two", Button)
+            fourth = pilot.app.screen.query_one("#four", Button)
+
+            first.focus()
+            await pilot.press("right")
+            assert pilot.app.focused is second
+            await pilot.press("down")
+            assert pilot.app.focused is fourth
 
     @pytest.mark.asyncio
     async def test_select_keeps_type_to_search_in_navigation_mode(self) -> None:
