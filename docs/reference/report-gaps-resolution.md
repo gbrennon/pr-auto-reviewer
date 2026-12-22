@@ -86,7 +86,7 @@ exit=0
 
 ### 4.2 Multi-Round Live Verification (6 Consecutive Live Review Runs)
 
-6 consecutive live review verification rounds were executed against PR #157 using the local Ollama LLM (`code-review:latest`), auditing conversation transcript files from the XDG state directory (`~/.local/state/prar/conversations/gbrennon_prar_157/<session_id>/`):
+6 consecutive live review verification rounds were executed against PR #157 using the local OpenAI-compatible LLM (`code-review:latest`), auditing conversation transcript files from the XDG state directory (`~/.local/state/prar/conversations/gbrennon_prar_157/<session_id>/`):
 
 | Round | Session Timestamp | Process Exit Code | Conversation Files Audited | Verified Behaviors & Outcomes |
 |---|---|---|---|---|
