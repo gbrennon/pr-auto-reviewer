@@ -36,27 +36,39 @@ class NavigationController:
             NavigationIntent.HELP if normalized_key == "?" else NavigationIntent.NONE,
         )
 
+    def back_key(self) -> str:
+        """Return the active mode's screen-history key."""
+        return {
+            NavigationMode.ARROWS: "escape",
+            NavigationMode.VIM: "backspace",
+            NavigationMode.EMACS: "ctrl+g",
+        }[self.mode]
+
     def bindings(self) -> tuple[tuple[str, str], ...]:
         """Return user-facing global bindings for the active mode."""
         return {
             NavigationMode.ARROWS: (
-                ("Arrow keys", "Move focus"),
-                ("Escape", "Back"),
+                ("Left/Right", "Move within horizontal groups"),
+                ("Up/Down", "Move within vertical groups"),
+                ("Escape", "Back or dismiss modal"),
                 ("Ctrl-Q", "Quit"),
                 ("?", "Help"),
             ),
             NavigationMode.VIM: (
-                ("h/j/k/l", "Move focus and cursor"),
+                ("h/l", "Move within horizontal groups"),
+                ("j/k", "Move within vertical groups"),
                 ("i", "Enter insert mode"),
                 ("Escape", "Return to normal mode"),
-                ("Backspace", "Back"),
+                ("Backspace", "Back or dismiss modal"),
                 ("q", "Quit"),
                 ("?", "Help"),
             ),
             NavigationMode.EMACS: (
-                ("Ctrl-B/F", "Move cursor"),
-                ("Ctrl-N/P", "Move focus"),
-                ("Ctrl-G", "Back"),
+                ("Left/Right", "Move within horizontal groups"),
+                ("Up/Down", "Move within vertical groups"),
+                ("Ctrl-B/F", "Move cursor in inputs"),
+                ("Ctrl-N/P", "Move vertically"),
+                ("Ctrl-G", "Back or dismiss modal"),
                 ("Ctrl-X Ctrl-C", "Quit"),
                 ("?", "Help"),
             ),
