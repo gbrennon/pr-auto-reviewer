@@ -168,6 +168,8 @@ class StatusDashboard(App[None]):
             return {
                 "left": (NavigationOrientation.HORIZONTAL, False),
                 "right": (NavigationOrientation.HORIZONTAL, True),
+                "ctrl+b": (NavigationOrientation.HORIZONTAL, False),
+                "ctrl+f": (NavigationOrientation.HORIZONTAL, True),
                 "up": (NavigationOrientation.VERTICAL, False),
                 "down": (NavigationOrientation.VERTICAL, True),
                 "ctrl+n": (NavigationOrientation.VERTICAL, True),
