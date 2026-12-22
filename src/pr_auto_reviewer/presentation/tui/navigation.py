@@ -59,6 +59,33 @@ class NavigationFocusTraversal:
         return False
 
     @classmethod
+    def movement_for_key(
+        cls,
+        mode: NavigationMode,
+        key: str,
+    ) -> tuple[NavigationOrientation, bool] | None:
+        """Return the orientation and direction bound to a navigation key."""
+        mappings = {
+            NavigationMode.VIM: {
+                "h": (NavigationOrientation.HORIZONTAL, False),
+                "l": (NavigationOrientation.HORIZONTAL, True),
+                "j": (NavigationOrientation.VERTICAL, True),
+                "k": (NavigationOrientation.VERTICAL, False),
+            },
+            NavigationMode.EMACS: {
+                "left": (NavigationOrientation.HORIZONTAL, False),
+                "right": (NavigationOrientation.HORIZONTAL, True),
+                "ctrl+b": (NavigationOrientation.HORIZONTAL, False),
+                "ctrl+f": (NavigationOrientation.HORIZONTAL, True),
+                "up": (NavigationOrientation.VERTICAL, False),
+                "down": (NavigationOrientation.VERTICAL, True),
+                "ctrl+n": (NavigationOrientation.VERTICAL, True),
+                "ctrl+p": (NavigationOrientation.VERTICAL, False),
+            },
+        }
+        return mappings.get(mode, {}).get(key)
+
+    @classmethod
     def _oriented_ancestors(cls, widget: Widget) -> tuple[Widget, ...]:
         ancestors: list[Widget] = []
         current: Widget | None = widget
@@ -184,18 +211,15 @@ class NavigationInput(Input):
                 self.action_cursor_right()
                 self._consume(event)
                 return
-            if event.key == "ctrl+n":
-                NavigationFocusTraversal.move(
-                    self, NavigationOrientation.VERTICAL, True
+            if event.key in {"ctrl+n", "ctrl+p"}:
+                moved = NavigationFocusTraversal.move(
+                    self,
+                    NavigationOrientation.VERTICAL,
+                    event.key == "ctrl+n",
                 )
-                self._consume(event)
-                return
-            if event.key == "ctrl+p":
-                NavigationFocusTraversal.move(
-                    self, NavigationOrientation.VERTICAL, False
-                )
-                self._consume(event)
-                return
+                if moved:
+                    self._consume(event)
+                    return
             await super()._on_key(event)
             return
         if self._vim_insert_mode:
@@ -278,25 +302,7 @@ class NavigationSelect(Select):
     def _movement_for_key(
         self, key: str
     ) -> tuple[NavigationOrientation, bool] | None:
-        if self._navigation_mode is NavigationMode.VIM:
-            return {
-                "h": (NavigationOrientation.HORIZONTAL, False),
-                "l": (NavigationOrientation.HORIZONTAL, True),
-                "j": (NavigationOrientation.VERTICAL, True),
-                "k": (NavigationOrientation.VERTICAL, False),
-            }.get(key)
-        if self._navigation_mode is NavigationMode.EMACS:
-            return {
-                "left": (NavigationOrientation.HORIZONTAL, False),
-                "right": (NavigationOrientation.HORIZONTAL, True),
-                "ctrl+b": (NavigationOrientation.HORIZONTAL, False),
-                "ctrl+f": (NavigationOrientation.HORIZONTAL, True),
-                "up": (NavigationOrientation.VERTICAL, False),
-                "down": (NavigationOrientation.VERTICAL, True),
-                "ctrl+n": (NavigationOrientation.VERTICAL, True),
-                "ctrl+p": (NavigationOrientation.VERTICAL, False),
-            }.get(key)
-        return None
+        return NavigationFocusTraversal.movement_for_key(self._navigation_mode, key)
 
 
 class NavigationButton(Button):
@@ -326,25 +332,7 @@ class NavigationButton(Button):
     def _movement_for_key(
         self, key: str
     ) -> tuple[NavigationOrientation, bool] | None:
-        if self._navigation_mode is NavigationMode.VIM:
-            return {
-                "h": (NavigationOrientation.HORIZONTAL, False),
-                "l": (NavigationOrientation.HORIZONTAL, True),
-                "j": (NavigationOrientation.VERTICAL, True),
-                "k": (NavigationOrientation.VERTICAL, False),
-            }.get(key)
-        if self._navigation_mode is NavigationMode.EMACS:
-            return {
-                "left": (NavigationOrientation.HORIZONTAL, False),
-                "right": (NavigationOrientation.HORIZONTAL, True),
-                "ctrl+b": (NavigationOrientation.HORIZONTAL, False),
-                "ctrl+f": (NavigationOrientation.HORIZONTAL, True),
-                "up": (NavigationOrientation.VERTICAL, False),
-                "down": (NavigationOrientation.VERTICAL, True),
-                "ctrl+n": (NavigationOrientation.VERTICAL, True),
-                "ctrl+p": (NavigationOrientation.VERTICAL, False),
-            }.get(key)
-        return None
+        return NavigationFocusTraversal.movement_for_key(self._navigation_mode, key)
 
 
 class NavigationScreen(Screen[None]):
