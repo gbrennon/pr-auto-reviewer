@@ -93,6 +93,31 @@ class OrientationNavigationApp(App[None]):
                 event.prevent_default()
 
 
+@pytest.mark.parametrize(
+    ("mode", "key", "expected"),
+    (
+        (
+            NavigationMode.EMACS,
+            "ctrl+f",
+            (NavigationOrientation.HORIZONTAL, True),
+        ),
+        (
+            NavigationMode.EMACS,
+            "ctrl+b",
+            (NavigationOrientation.HORIZONTAL, False),
+        ),
+        (NavigationMode.EMACS, "ctrl+n", (NavigationOrientation.VERTICAL, True)),
+        (NavigationMode.EMACS, "ctrl+p", (NavigationOrientation.VERTICAL, False)),
+    ),
+)
+def test_navigation_modes_bind_emacs_directional_keys(
+    mode: NavigationMode,
+    key: str,
+    expected: tuple[NavigationOrientation, bool],
+) -> None:
+    assert NavigationFocusTraversal.movement_for_key(mode, key) == expected
+
+
 class NavigationSelectTestApp(App[None]):
     COMMAND_PALETTE_BINDING = "ctrl+shift+p"
 
@@ -154,6 +179,18 @@ class TestNavigationInput:
             assert input_widget.cursor_position == 1
             await pilot.press("h")
             assert input_widget.value == "ahbcd"
+
+    @pytest.mark.asyncio
+    async def test_emacs_vertical_control_keys_move_between_inputs(self) -> None:
+        async with NavigationSelectTestApp(NavigationMode.EMACS).run_test() as pilot:
+            input_widget = pilot.app.query_one("#input", NavigationInput)
+            second_input = pilot.app.query_one("#second", NavigationInput)
+            input_widget.focus()
+
+            await pilot.press("ctrl+n")
+            assert pilot.app.focused is second_input
+            await pilot.press("ctrl+p")
+            assert pilot.app.focused is input_widget
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
