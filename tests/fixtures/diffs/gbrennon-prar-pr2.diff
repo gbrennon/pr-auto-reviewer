@@ -20,8 +20,8 @@ index 0000000..586912b
 +    return 0
 +  fi
 +  
-+  if ! curl -sf "${OLLAMA_HOST:-http://localhost:11434}/api/tags" >/dev/null 2>&1; then
-+    log_warn "Ollama not available, skipping PR watcher"
++  if ! curl -sf "${LLM_HOST:-http://localhost:11434}/api/tags" >/dev/null 2>&1; then
++    log_warn "OpenAI-compatible not available, skipping PR watcher"
 +    return 0
 +  fi
 +  
@@ -305,29 +305,29 @@ index 0000000..51483c0
 +  init_env
 +}
 +
-+check_ollama() {
-+  local host="${OLLAMA_HOST:-http://localhost:11434}"
++check_openai-compatible() {
++  local host="${LLM_HOST:-http://localhost:11434}"
 +
-+  log_info "Checking Ollama at $host..."
++  log_info "Checking OpenAI-compatible at $host..."
 +  if curl -sf "$host/api/tags" &>/dev/null; then
-+    log_info "Ollama is running"
++    log_info "OpenAI-compatible is running"
 +    return 0
 +  else
-+    log_warn "Ollama not running at $host"
++    log_warn "OpenAI-compatible not running at $host"
 +    return 1
 +  fi
 +}
 +
-+start_ollama() {
-+  if command -v ollama &>/dev/null; then
-+    log_info "Starting Ollama..."
-+    nohup ollama serve &>/dev/null &
++start_openai-compatible() {
++  if command -v openai-compatible &>/dev/null; then
++    log_info "Starting OpenAI-compatible..."
++    nohup echo "Start the configured OpenAI-compatible API server" &>/dev/null &
 +    sleep 3
-+    if check_ollama; then
-+      log_info "Ollama started"
++    if check_openai-compatible; then
++      log_info "OpenAI-compatible started"
 +    fi
 +  else
-+    log_warn "ollama command not found, cannot auto-start"
++    log_warn "openai-compatible command not found, cannot auto-start"
 +  fi
 +}
 +
@@ -364,8 +364,8 @@ index 0000000..51483c0
 +  check_deps
 +  setup_env
 +
-+  if ! check_ollama; then
-+    start_ollama
++  if ! check_openai-compatible; then
++    start_openai-compatible
 +  fi
 +
 +  start_project
@@ -383,7 +383,7 @@ index 0000000..d960441
 +++ b/scripts/lib/build-comment.py
 @@ -0,0 +1,133 @@
 +#!/usr/bin/env python3
-+"""Build review comment body from Ollama JSON response."""
++"""Build review comment body from OpenAI-compatible JSON response."""
 +
 +import sys
 +import json
@@ -454,7 +454,7 @@ index 0000000..d960441
 +    suggestions = review.get("suggestions", [])
 +    praise = review.get("praise", [])
 +    summary = review.get("summary", "")
-+    model = os.environ.get("OLLAMA_MODEL", "ollama")
++    model = os.environ.get("LLM_MODEL", "openai-compatible")
 +
 +    # Determine verdict
 +    verdict = determine_verdict(review)
@@ -522,7 +522,7 @@ index 0000000..a56d3bd
 +++ b/scripts/lib/build-prompt.py
 @@ -0,0 +1,68 @@
 +#!/usr/bin/env python3
-+"""Build the Ollama prompt for code review."""
++"""Build the OpenAI-compatible prompt for code review."""
 +
 +import sys
 +import os
@@ -638,8 +638,8 @@ index 0000000..88e8c4a
 +
 +  export CODEBERG_TOKEN="${CODEBERG_TOKEN:-}"
 +  export GITHUB_PAT="${GITHUB_PAT:-}"
-+  export OLLAMA_HOST="${OLLAMA_HOST:-http://localhost:11434}"
-+  export OLLAMA_MODEL="${OLLAMA_MODEL:-code-review}"
++  export LLM_HOST="${LLM_HOST:-http://localhost:11434}"
++  export LLM_MODEL="${LLM_MODEL:-code-review}"
 +  export POLL_INTERVAL="${POLL_INTERVAL:-60}"
 +}
 diff --git a/scripts/lib/hot-reload.sh b/scripts/lib/hot-reload.sh
@@ -660,7 +660,7 @@ index 0000000..37f759a
 +# Features:
 +#   - SIGHUP signal triggers immediate reload
 +#   - Automatic .env file change detection (every 10 seconds)
-+#   - Variables are tracked: FORGEJO_HOST, OLLAMA_HOST, OLLAMA_MODEL, POLL_INTERVAL, etc.
++#   - Variables are tracked: FORGEJO_HOST, LLM_HOST, LLM_MODEL, POLL_INTERVAL, etc.
 +
 +set -euo pipefail
 +
@@ -726,8 +726,8 @@ index 0000000..37f759a
 +  echo "[hot-reload] Reloading configuration..."
 +  
 +  # Track old values for comparison
-+  local old_model="$OLLAMA_MODEL"
-+  local old_host="$OLLAMA_HOST"
++  local old_model="$LLM_MODEL"
++  local old_host="$LLM_HOST"
 +  local old_interval="$INTERVAL"
 +  local old_forgejo="$FORGEJO_HOST"
 +  
@@ -743,14 +743,14 @@ index 0000000..37f759a
 +  # Set defaults if not in .env
 +  FORGEJO_HOST="${FORGEJO_HOST:-http://localhost:1234}"
 +  AUTH="${FORGEJO_ADMIN_USER}:${FORGEJO_ADMIN_PASSWORD}"
-+  OLLAMA_HOST="${OLLAMA_HOST:-http://localhost:11434}"
-+  OLLAMA_MODEL="${OLLAMA_MODEL:-qwen2.5-coder:14b}"
++  LLM_HOST="${LLM_HOST:-http://localhost:11434}"
++  LLM_MODEL="${LLM_MODEL:-qwen2.5-coder:14b}"
 +  INTERVAL="${INTERVAL:-${POLL_INTERVAL:-60}}"
 +  
 +  # Log changes
 +  echo "[hot-reload] Configuration reloaded:"
-+  [[ "$old_model" != "$OLLAMA_MODEL" ]] && echo "  OLLAMA_MODEL: ${old_model:-<unset>} -> ${OLLAMA_MODEL}"
-+  [[ "$old_host" != "$OLLAMA_HOST" ]] && echo "  OLLAMA_HOST: ${old_host:-<unset>} -> ${OLLAMA_HOST}"
++  [[ "$old_model" != "$LLM_MODEL" ]] && echo "  LLM_MODEL: ${old_model:-<unset>} -> ${LLM_MODEL}"
++  [[ "$old_host" != "$LLM_HOST" ]] && echo "  LLM_HOST: ${old_host:-<unset>} -> ${LLM_HOST}"
 +  [[ "$old_interval" != "$INTERVAL" ]] && echo "  INTERVAL: ${old_interval:-60} -> ${INTERVAL}"
 +  [[ "$old_forgejo" != "$FORGEJO_HOST" ]] && echo "  FORGEJO_HOST: ${old_forgejo:-<unset>} -> ${FORGEJO_HOST}"
 +  
@@ -801,7 +801,7 @@ index 0000000..37f759a
 +
 +# Capture current config as a single-line string for comparison
 +capture_config_snapshot() {
-+  echo "OLLAMA_MODEL=${OLLAMA_MODEL:-},OLLAMA_HOST=${OLLAMA_HOST:-},INTERVAL=${INTERVAL:-60},FORGEJO_HOST=${FORGEJO_HOST:-}"
++  echo "LLM_MODEL=${LLM_MODEL:-},LLM_HOST=${LLM_HOST:-},INTERVAL=${INTERVAL:-60},FORGEJO_HOST=${FORGEJO_HOST:-}"
 +}
 +
 +# Reload configuration from .env
@@ -809,8 +809,8 @@ index 0000000..37f759a
 +  echo "[hot-reload] Reloading configuration..."
 +  
 +  # Track old values for comparison
-+  local old_model="$OLLAMA_MODEL"
-+  local old_host="$OLLAMA_HOST"
++  local old_model="$LLM_MODEL"
++  local old_host="$LLM_HOST"
 +  local old_interval="$INTERVAL"
 +  local old_forgejo="$FORGEJO_HOST"
 +  
@@ -826,14 +826,14 @@ index 0000000..37f759a
 +  # Set defaults if not in .env
 +  FORGEJO_HOST="${FORGEJO_HOST:-http://localhost:1234}"
 +  AUTH="${FORGEJO_ADMIN_USER}:${FORGEJO_ADMIN_PASSWORD}"
-+  OLLAMA_HOST="${OLLAMA_HOST:-http://localhost:11434}"
-+  OLLAMA_MODEL="${OLLAMA_MODEL:-qwen2.5-coder:14b}"
++  LLM_HOST="${LLM_HOST:-http://localhost:11434}"
++  LLM_MODEL="${LLM_MODEL:-qwen2.5-coder:14b}"
 +  INTERVAL="${INTERVAL:-${POLL_INTERVAL:-60}}"
 +  
 +  # Log changes
 +  echo "[hot-reload] Configuration reloaded:"
-+  [[ "$old_model" != "$OLLAMA_MODEL" ]] && echo "  OLLAMA_MODEL: ${old_model:-<unset>} -> ${OLLAMA_MODEL}"
-+  [[ "$old_host" != "$OLLAMA_HOST" ]] && echo "  OLLAMA_HOST: ${old_host:-<unset>} -> ${OLLAMA_HOST}"
++  [[ "$old_model" != "$LLM_MODEL" ]] && echo "  LLM_MODEL: ${old_model:-<unset>} -> ${LLM_MODEL}"
++  [[ "$old_host" != "$LLM_HOST" ]] && echo "  LLM_HOST: ${old_host:-<unset>} -> ${LLM_HOST}"
 +  [[ "$old_interval" != "$INTERVAL" ]] && echo "  INTERVAL: ${old_interval:-60} -> ${INTERVAL}"
 +  [[ "$old_forgejo" != "$FORGEJO_HOST" ]] && echo "  FORGEJO_HOST: ${old_forgejo:-<unset>} -> ${FORGEJO_HOST}"
 +  
@@ -887,21 +887,21 @@ index 0000000..5f71b37
 +import json
 +
 +print(json.dumps(sys.stdin.read()))
-diff --git a/scripts/lib/ollama-client.sh b/scripts/lib/ollama-client.sh
+diff --git a/scripts/lib/openai-compatible-client.sh b/scripts/lib/openai-compatible-client.sh
 new file mode 100755
 index 0000000..a84c0d8
 --- /dev/null
-+++ b/scripts/lib/ollama-client.sh
++++ b/scripts/lib/openai-compatible-client.sh
 @@ -0,0 +1,85 @@
 +#!/usr/bin/env bash
-+# ollama-client.sh — Ollama API wrapper for code review.
++# openai-compatible-client.sh — OpenAI-compatible API wrapper for code review.
 +
-+OLLAMA_HOST="${OLLAMA_HOST:-http://localhost:11434}"
-+OLLAMA_MODEL="${OLLAMA_MODEL:-qwen2.5-coder:14b}"
++LLM_HOST="${LLM_HOST:-http://localhost:11434}"
++LLM_MODEL="${LLM_MODEL:-qwen2.5-coder:14b}"
 +
-+# Resolve Ollama host - always try localhost first for local development
-+resolve_ollama_host() {
-+  # First try localhost (works with docker and podman when Ollama runs locally)
++# Resolve OpenAI-compatible host - always try localhost first for local development
++resolve_openai-compatible_host() {
++  # First try localhost (works with docker and podman when OpenAI-compatible runs locally)
 +  if curl -sf "http://localhost:11434/api/tags" >/dev/null 2>&1; then
 +    echo "http://localhost:11434"
 +    return
@@ -914,9 +914,9 @@ index 0000000..a84c0d8
 +  fi
 +  
 +  # Use env value if set and working
-+  if [[ -n "$OLLAMA_HOST" ]]; then
-+    if curl -sf "${OLLAMA_HOST}/api/tags" >/dev/null 2>&1; then
-+      echo "$OLLAMA_HOST"
++  if [[ -n "$LLM_HOST" ]]; then
++    if curl -sf "${LLM_HOST}/api/tags" >/dev/null 2>&1; then
++      echo "$LLM_HOST"
 +      return
 +    fi
 +  fi
@@ -924,23 +924,23 @@ index 0000000..a84c0d8
 +  echo ""
 +}
 +
-+# Check if Ollama is available
-+ollama_available() {
++# Check if OpenAI-compatible is available
++openai-compatible_available() {
 +  local host
-+  host=$(resolve_ollama_host)
++  host=$(resolve_openai-compatible_host)
 +  [[ -n "$host" ]] && curl -sf "${host}/api/tags" >/dev/null 2>&1
 +}
 +
 +# Generate completion
-+ollama_generate() {
++openai-compatible_generate() {
 +  local prompt="$1"
-+  local model="${2:-$OLLAMA_MODEL}"
++  local model="${2:-$LLM_MODEL}"
 +  
 +  local host
-+  host=$(resolve_ollama_host)
++  host=$(resolve_openai-compatible_host)
 +  
 +  if [[ -z "$host" ]]; then
-+    echo '{"error": "Ollama not available"}'
++    echo '{"error": "OpenAI-compatible not available"}'
 +    return 1
 +  fi
 +  
@@ -954,7 +954,7 @@ index 0000000..a84c0d8
 +}
 +
 +# Generate review for a diff
-+ollama_review() {
++openai-compatible_review() {
 +  local diff="$1"
 +  
 +  local review_prompt="You are a code reviewer. Review the following git diff and provide constructive feedback. Focus on bugs, security issues, code quality, and potential improvements. Output in JSON format:
@@ -973,7 +973,7 @@ index 0000000..a84c0d8
 +${diff}"
 +
 +  local response
-+  response=$(ollama_generate "$review_prompt")
++  response=$(openai-compatible_generate "$review_prompt")
 +  
 +  # Extract response field
 +  echo "$response" | python3 -c "import sys,json; print(json.load(sys.stdin).get('response',''))" 2>/dev/null || true
@@ -1135,7 +1135,7 @@ index 0000000..7c2800d
 +# Flow:
 +#   1. Poll configured Codeberg repos for open PRs
 +#   2. Check SHA against state file
-+#   3. If new/updated: fetch diff, send to Ollama, post review
++#   3. If new/updated: fetch diff, send to OpenAI-compatible, post review
 +#
 +# Usage:
 +#   ./watch-prs.sh                    # daemon mode, 60s interval
@@ -1175,10 +1175,10 @@ index 0000000..7c2800d
 +RUN_ONCE=false
 +STATE_FILE="${REPO_ROOT}/runner-data/pr-reviews.json"
 +
-+# Ollama settings
-+source "${SCRIPT_DIR}/lib/ollama-client.sh"
-+OLLAMA_HOST="${OLLAMA_HOST:-http://localhost:11434}"
-+OLLAMA_MODEL="${OLLAMA_MODEL:-code-review}"
++# OpenAI-compatible settings
++source "${SCRIPT_DIR}/lib/openai-compatible-client.sh"
++LLM_HOST="${LLM_HOST:-http://localhost:11434}"
++LLM_MODEL="${LLM_MODEL:-code-review}"
 +
 +usage() {
 +  cat <<EOF
@@ -1195,8 +1195,8 @@ index 0000000..7c2800d
 +Environment:
 +  POLL_INTERVAL     Interval in seconds (default: 60)
 +  CODEBERG_TOKEN   API token for Codeberg (required for private repos)
-+  OLLAMA_HOST       Ollama endpoint (default: http://localhost:11434)
-+  OLLAMA_MODEL      Model to use (default: code-review)
++  LLM_HOST       OpenAI-compatible endpoint (default: http://localhost:11434)
++  LLM_MODEL      Model to use (default: code-review)
 +
 +State:
 +  ${STATE_FILE}
@@ -1318,8 +1318,8 @@ index 0000000..7c2800d
 +  
 +  echo "    -> NEW/UPDATED, analyzing..."
 +  
-+  if ! ollama_available; then
-+    echo "    -> ERROR: Ollama not available"
++  if ! openai-compatible_available; then
++    echo "    -> ERROR: OpenAI-compatible not available"
 +    return 1
 +  fi
 +  
@@ -1331,13 +1331,13 @@ index 0000000..7c2800d
 +    return 0
 +  fi
 +  
-+  echo "    -> Sending to Ollama (model: ${OLLAMA_MODEL})..."
++  echo "    -> Sending to OpenAI-compatible (model: ${LLM_MODEL})..."
 +  
 +  local review_prompt
 +  review_prompt=$(DIFF_CONTENT="$diff" python3 "${SCRIPT_DIR}/lib/build-prompt.py")
 +  
-+  local ollama_host
-+  ollama_host=$(resolve_ollama_host)
++  local openai-compatible_host
++  openai-compatible_host=$(resolve_openai-compatible_host)
 +  
 +  local response
 +  response=$(python3 -c "
@@ -1346,15 +1346,15 @@ index 0000000..7c2800d
 +import sys
 +
 +data = {
-+    'model': os.environ.get('OLLAMA_MODEL', 'code-review'),
++    'model': os.environ.get('LLM_MODEL', 'code-review'),
 +    'prompt': sys.stdin.read(),
 +    'stream': False
 +}
 +print(json.dumps(data))
-+" <<< "$review_prompt" | curl -sf -X POST "${ollama_host}/api/generate" \
++" <<< "$review_prompt" | curl -sf -X POST "${openai-compatible_host}/api/generate" \
 +    -H "Content-Type: application/json" \
 +    -d @- 2>&1) || {
-+      echo "    -> ERROR: Ollama request failed"
++      echo "    -> ERROR: OpenAI-compatible request failed"
 +      return 1
 +    }
 +  
@@ -1362,7 +1362,7 @@ index 0000000..7c2800d
 +  review=$(echo "$response" | python3 -c "import sys,json; print(json.load(sys.stdin).get('response',''))" 2>/dev/null || true)
 +  
 +  if [[ -z "$review" ]]; then
-+    echo "    -> ERROR: No review from Ollama"
++    echo "    -> ERROR: No review from OpenAI-compatible"
 +    return 1
 +  fi
 +  
@@ -1375,7 +1375,7 @@ index 0000000..7c2800d
 +  fi
 +  
 +  local verdict comment_body build_output
-+  build_output=$(REVIEW_JSON="$review" OLLAMA_MODEL="$OLLAMA_MODEL" python3 "${SCRIPT_DIR}/lib/build-comment.py")
++  build_output=$(REVIEW_JSON="$review" LLM_MODEL="$LLM_MODEL" python3 "${SCRIPT_DIR}/lib/build-comment.py")
 +  verdict=$(echo "$build_output" | head -1)
 +  comment_body=$(echo "$build_output" | tail -n +2)
 +  
@@ -1469,15 +1469,15 @@ index 0000000..7c2800d
 +
 +init_state
 +
-+if ! ollama_available; then
-+  echo "WARNING: Ollama not available. PR reviews will fail."
++if ! openai-compatible_available; then
++  echo "WARNING: OpenAI-compatible not available. PR reviews will fail."
 +fi
 +
 +echo "==> AI PR Review Watcher (Codeberg)"
 +echo "    Interval: ${INTERVAL}s"
 +echo "    Repos: ${REPOS_FILTER:-all}"
-+echo "    Ollama: $(resolve_ollama_host)"
-+echo "    Model: ${OLLAMA_MODEL}"
++echo "    OpenAI-compatible: $(resolve_openai-compatible_host)"
++echo "    Model: ${LLM_MODEL}"
 +echo "    Hot-reload: ENABLED (edit .env to reload)"
 +echo "    Ctrl+C to stop"
 +
