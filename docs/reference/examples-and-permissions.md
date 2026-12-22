@@ -1,6 +1,6 @@
 # Generated Issue Format
 
-Issues created by PR Auto Reviewer use deterministic fallback formatting from `IssueContentPreparationService` when needed.
+Issues created by prar use deterministic fallback formatting from `IssueContentPreparationService` when needed.
 
 ### Issue Title
 
