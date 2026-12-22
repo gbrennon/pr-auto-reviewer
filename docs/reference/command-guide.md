@@ -1,6 +1,6 @@
 # PR Comment Commands Guide
 
-This guide explains how to interact with PR Auto Reviewer directly via comments on pull requests across GitHub and Codeberg/Forgejo.
+This guide explains how to interact with prar directly via comments on pull requests across GitHub and Codeberg/Forgejo.
 
 ---
 
