@@ -75,8 +75,8 @@ def snapshot() -> DaemonStatusSnapshot:
             (
                 "Left/Right: Move within horizontal groups",
                 "Up/Down: Move within vertical groups",
-                "Ctrl-B/F: Move cursor in inputs",
-                "Ctrl-N/P: Move vertically",
+                "Ctrl-F/B: Move right/left within horizontal groups",
+                "Ctrl-N/P: Move down/up within vertical groups",
                 "Ctrl-G: Back or dismiss modal",
                 "Ctrl-X Ctrl-C: Quit",
                 "?: Help",
