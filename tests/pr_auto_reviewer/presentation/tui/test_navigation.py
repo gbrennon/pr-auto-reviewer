@@ -7,9 +7,9 @@ from textual.widgets import Button
 from pr_auto_reviewer.presentation.tui.navigation import (
     NavigationContainer,
     NavigationFocusTraversal,
-    NavigationOrientation,
     NavigationInput,
     NavigationMode,
+    NavigationOrientation,
     NavigationScreen,
     NavigationSelect,
 )
