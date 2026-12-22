@@ -28,17 +28,16 @@
 - Verify `FORGEJO_REVIEWER_TOKEN` has `repo` scope (or `GITHUB_REVIEWER_TOKEN` for GitHub)
 - Check `FORGEJO_REVIEWER_USERNAME` is correct (or `GITHUB_REVIEWER_USERNAME` for GitHub)
 
-### "Ollama not available"
+### "OpenAI-compatible API not available"
 
-**Cause:** Ollama not running or wrong host.
+**Cause:** The OpenAI-compatible API server is not running or the configured host is wrong.
 
 **Fix:**
 ```bash
-# Check Ollama is running
-curl http://localhost:11434/api/tags
+# Check the configured OpenAI-compatible API endpoint
+curl "${LLM_HOST:-http://localhost:8080}/v1/models"
 
-# Or start Ollama
-ollama serve
+# Start or restart the configured OpenAI-compatible API server if needed
 ```
 
 ### Service won't start
