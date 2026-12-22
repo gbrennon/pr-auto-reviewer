@@ -6,8 +6,8 @@ from typing import ClassVar
 
 from textual.app import App, ComposeResult
 from textual.binding import BindingType
-from textual.containers import Vertical
 from textual.events import Key
+from textual.widget import Widget
 from textual.widgets import Footer, Header, Label, Static
 
 from pr_auto_reviewer.application.dtos.responses.daemon_status_snapshot import (
@@ -19,8 +19,12 @@ from pr_auto_reviewer.presentation.tui.active_review_screen import ActiveReviewS
 from pr_auto_reviewer.presentation.tui.capabilities_screen import CapabilitiesScreen
 from pr_auto_reviewer.presentation.tui.log_screen import LogScreen
 from pr_auto_reviewer.presentation.tui.navigation import (
+    NavigationFocusTraversal,
+    NavigationContainer,
+    NavigationFocusTraversal,
     NavigationInput,
     NavigationMode,
+    NavigationOrientation,
     NavigationScreen,
 )
 from pr_auto_reviewer.presentation.tui.navigation_controller import NavigationController
@@ -114,24 +118,7 @@ class StatusDashboard(App[None]):
             return self._dispatch_navigation(intent, event)
         if insert_mode:
             return False
-        if self._navigation_mode is NavigationMode.EMACS and event.key in {
-            "ctrl+n",
-            "ctrl+p",
-        }:
-            if event.key == "ctrl+n":
-                self.screen.focus_next()
-            else:
-                self.screen.focus_previous()
-            event.stop()
-            event.prevent_default()
-            return True
-        if self._navigation_mode is NavigationMode.VIM and event.key in {"j", "k"}:
-            if event.key == "j":
-                self.screen.focus_next()
-            else:
-                self.screen.focus_previous()
-            event.stop()
-            event.prevent_default()
+        if self._move_focus_for_key(event, focused):
             return True
         if len(self.screen_stack) <= 1 and self._dispatch_dashboard_key(event):
             return True
@@ -146,6 +133,48 @@ class StatusDashboard(App[None]):
             event.prevent_default()
             return True
         return False
+
+    def _move_focus_for_key(self, event: Key, focused: Widget | None) -> bool:
+        movement = self._movement_for_key(event.key, focused)
+        if movement is None or focused is None:
+            return False
+        orientation, forward = movement
+        moved = NavigationFocusTraversal.move(focused, orientation, forward)
+        if not moved and orientation is NavigationOrientation.VERTICAL:
+            if forward:
+                self.screen.focus_next()
+            else:
+                self.screen.focus_previous()
+        event.stop()
+        event.prevent_default()
+        return True
+
+    def _movement_for_key(
+        self,
+        key: str,
+        focused: Widget | None,
+    ) -> tuple[NavigationOrientation, bool] | None:
+        if self._navigation_mode is NavigationMode.VIM:
+            if isinstance(focused, NavigationInput) and key in {"h", "l"}:
+                return None
+            return {
+                "h": (NavigationOrientation.HORIZONTAL, False),
+                "l": (NavigationOrientation.HORIZONTAL, True),
+                "j": (NavigationOrientation.VERTICAL, True),
+                "k": (NavigationOrientation.VERTICAL, False),
+            }.get(key)
+        if self._navigation_mode is NavigationMode.EMACS:
+            if isinstance(focused, NavigationInput) and key in {"left", "right"}:
+                return None
+            return {
+                "left": (NavigationOrientation.HORIZONTAL, False),
+                "right": (NavigationOrientation.HORIZONTAL, True),
+                "up": (NavigationOrientation.VERTICAL, False),
+                "down": (NavigationOrientation.VERTICAL, True),
+                "ctrl+n": (NavigationOrientation.VERTICAL, True),
+                "ctrl+p": (NavigationOrientation.VERTICAL, False),
+            }.get(key)
+        return None
 
     def _dispatch_dashboard_key(self, event: Key) -> bool:
         actions: dict[str, Callable[[], None]] = {
@@ -191,32 +220,48 @@ class StatusDashboard(App[None]):
 
     def compose(self) -> ComposeResult:
         yield Header(show_clock=True)
-        with Vertical(id="main"):
-            with Vertical(classes="panel"):
+        with NavigationContainer(
+            id="main", orientation=NavigationOrientation.VERTICAL
+        ):
+            with NavigationContainer(
+                classes="panel", orientation=NavigationOrientation.VERTICAL
+            ):
                 yield Label("State", classes="panel-title")
                 yield Static("Loading", id="state")
-            with Vertical(classes="panel"):
+            with NavigationContainer(
+                classes="panel", orientation=NavigationOrientation.VERTICAL
+            ):
                 yield Label("Daemon details", classes="panel-title")
                 yield Static(
                     "PID: unavailable\nMode: unavailable\nCycle: unavailable",
                     id="daemon-details",
                 )
-            with Vertical(classes="panel"):
+            with NavigationContainer(
+                classes="panel", orientation=NavigationOrientation.VERTICAL
+            ):
                 yield Label("Active review", classes="panel-title")
                 yield Static("No active review", id="active-review-summary")
-            with Vertical(classes="panel"):
+            with NavigationContainer(
+                classes="panel", orientation=NavigationOrientation.VERTICAL
+            ):
                 yield Label("Navigation", classes="panel-title")
                 yield Static(
                     "i Active review   g Repositories   c Capabilities   l Logs",
                     id="screen-help",
                 )
-            with Vertical(classes="panel"):
+            with NavigationContainer(
+                classes="panel", orientation=NavigationOrientation.VERTICAL
+            ):
                 yield Label("Refresh status", classes="panel-title")
                 yield Static("Live refresh enabled", id="action-status")
-            with Vertical(classes="panel"):
+            with NavigationContainer(
+                classes="panel", orientation=NavigationOrientation.VERTICAL
+            ):
                 yield Label("Errors", classes="panel-title")
                 yield Static("None", id="error")
-            with Vertical(classes="panel"):
+            with NavigationContainer(
+                classes="panel", orientation=NavigationOrientation.VERTICAL
+            ):
                 yield Label("Refresh time", classes="panel-title")
                 yield Static("", id="last-refresh")
         yield Footer()
