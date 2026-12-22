@@ -10,7 +10,7 @@ This document outlines what is currently implemented and what is planned.
 - **Single Repo Watch** — `-r owner/repo` restricts daemon to one repository. Supports platform prefix: `-r github:owner/repo` or `-r codeberg:owner/repo` to scope filter per platform in `PLATFORM_MODE=both`
 - **Draft PR Skipping** — Skips draft PRs automatically
 - **Duplicate Prevention** — Uses SHA-based state to avoid re-reviewing unchanged PRs
-- **AI Code Review** — Sends PR diff to Ollama and receives review
+- **AI Code Review** — Sends PR diff to OpenAI-compatible and receives review
 - **Review Posting** — Submits formal review (approve/request_changes) with inline diff comments. Forgejo splits non-blocking items (MINOR/INFO) into a separate comment; GitHub keeps all items in the formal review.
 - **No silent comment default** — the `COMMENTED` verdict is a pipeline failure, not an outcome: constructing it raises `ReviewVerdictError`. A review is always published as an explicit formal review with a real `APPROVED` or `CHANGES_REQUESTED` verdict.
 - **Local Git Clone Diff Fetching** — Uses local git clones to compute diffs and read file contents, avoiding API rate limits and providing full file context
@@ -85,8 +85,8 @@ This document outlines what is currently implemented and what is planned.
 
 ### LLM Integration
 
-- **Ollama Local Inference** — Runs against local Ollama instance
-- **System/User Prompt Split** — First fragment (reviewer-system-prompt) sent as Ollama `system` parameter
+- **OpenAI-compatible Local Inference** — Runs against local OpenAI-compatible instance
+- **System/User Prompt Split** — First fragment (reviewer-system-prompt) sent as OpenAI-compatible `system` parameter
 - **Streaming/Non-Streaming** — Non-streaming by default for simpler parsing
 - **Response Parsing** — Robust JSON parsing with brace-matching and Markdown fallback
 - **Response Normalization** — Handles malformed LLM output, retries with correction prompts
@@ -105,7 +105,7 @@ This document outlines what is currently implemented and what is planned.
 
 - **HTTP Request Counter** — Logs summary of HTTP requests per review
 - **Conversation Logging** — Optional logging of full LLM conversations to disk
-- **Prompt Dumping** — Dumps prompts to `/tmp/ollama-prompt-try*.txt` for debugging
+- **Prompt Dumping** — Dumps prompts to `/tmp/openai-compatible-prompt-try*.txt` for debugging
 - **Integration Tests** — Real API calls against test fixtures (no mocks for integration tests)
 - **Unit Tests** — AAA pattern with mocks for unit tests
 
