@@ -421,6 +421,7 @@ class TestStatusDashboard:
             assert "Agent: security" in active_review
             assert "Turn: 3/8" in active_review
             assert "git diff" in active_review
+            await pilot.press("escape")
 
             await pilot.press("g")
             assert isinstance(pilot.app.screen, RepositoriesScreen)
@@ -520,6 +521,33 @@ class TestStatusDashboard:
             assert pilot.app.screen.id == "--command-palette"
             await pilot.press("escape")
             await pilot.press("escape")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "key",
+    ("r", "p", "i", "g", "c", "l", "e", "f1", "ctrl+o"),
+)
+async def test_dashboard_bindings_are_inactive_on_nested_screens(
+    key: str,
+) -> None:
+    snapshot = DaemonStatusSnapshot(
+        runtime_status=None,
+        daemon_alive=False,
+        allowed_repositories=(),
+        capabilities=(),
+    )
+
+    async with StatusDashboard(
+        lambda: snapshot,
+        settings=FakeSettings(),
+    ).run_test() as pilot:
+        await pilot.press("g")
+        nested_screen = pilot.app.screen
+
+        await pilot.press(key)
+
+        assert pilot.app.screen is nested_screen
 
 
 @pytest.mark.asyncio
