@@ -156,26 +156,10 @@ class StatusDashboard(App[None]):
         if self._navigation_mode is NavigationMode.VIM:
             if isinstance(focused, NavigationInput) and key in {"h", "l"}:
                 return None
-            return {
-                "h": (NavigationOrientation.HORIZONTAL, False),
-                "l": (NavigationOrientation.HORIZONTAL, True),
-                "j": (NavigationOrientation.VERTICAL, True),
-                "k": (NavigationOrientation.VERTICAL, False),
-            }.get(key)
         if self._navigation_mode is NavigationMode.EMACS:
             if isinstance(focused, NavigationInput) and key in {"left", "right"}:
                 return None
-            return {
-                "left": (NavigationOrientation.HORIZONTAL, False),
-                "right": (NavigationOrientation.HORIZONTAL, True),
-                "ctrl+b": (NavigationOrientation.HORIZONTAL, False),
-                "ctrl+f": (NavigationOrientation.HORIZONTAL, True),
-                "up": (NavigationOrientation.VERTICAL, False),
-                "down": (NavigationOrientation.VERTICAL, True),
-                "ctrl+n": (NavigationOrientation.VERTICAL, True),
-                "ctrl+p": (NavigationOrientation.VERTICAL, False),
-            }.get(key)
-        return None
+        return NavigationFocusTraversal.movement_for_key(self._navigation_mode, key)
 
     def _dispatch_dashboard_key(self, event: Key) -> bool:
         actions: dict[str, Callable[[], None]] = {
