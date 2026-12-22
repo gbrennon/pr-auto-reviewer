@@ -107,6 +107,7 @@ class StatusDashboard(App[None]):
             and not insert_mode
         ):
             self._emacs_quit_prefix = True
+            self.set_timer(1.0, self._reset_emacs_quit_prefix)
             event.stop()
             event.prevent_default()
             return True
@@ -132,6 +133,10 @@ class StatusDashboard(App[None]):
             event.prevent_default()
             return True
         return False
+
+    def _reset_emacs_quit_prefix(self) -> None:
+        """Expire the Emacs quit prefix after its one-second sequence window."""
+        self._emacs_quit_prefix = False
 
     def _move_focus_for_key(self, event: Key, focused: Widget | None) -> bool:
         movement = self._movement_for_key(event.key, focused)
