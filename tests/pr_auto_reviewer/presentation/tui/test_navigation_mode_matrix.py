@@ -189,6 +189,20 @@ async def test_quit_bindings_open_confirmation_in_every_mode(
 
 
 @pytest.mark.asyncio
+async def test_emacs_quit_prefix_expires_before_ctrl_c(
+    snapshot: DaemonStatusSnapshot,
+) -> None:
+    async with StatusDashboard(
+        lambda: snapshot, navigation_mode=NavigationMode.EMACS
+    ).run_test() as pilot:
+        await pilot.press("ctrl+x")
+        await pilot.pause(1.1)
+        await pilot.press("ctrl+c")
+
+        assert not isinstance(pilot.app.screen, QuitConfirmationScreen)
+
+
+@pytest.mark.asyncio
 async def test_vim_insert_mode_keeps_text_keys_and_escape_returns_to_normal_mode() -> (
     None
 ):
