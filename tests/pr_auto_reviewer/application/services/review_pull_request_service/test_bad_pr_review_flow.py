@@ -78,7 +78,7 @@ class TestBadPrReviewFlow:
         domain_file = domain_dir / "user_profile.py"
         domain_file.write_text(
             "from dataclasses import dataclass\n"
-            "from pr_auto_reviewer.infrastructure.llm.ollama.ollama_chat_client import OllamaChatClient\n"
+            "from pr_auto_reviewer.infrastructure.llm.openai-compatible.openai-compatible_chat_client import OpenAI-compatibleChatClient\n"
             "\n"
             "@dataclass\n"
             "class UserProfile:\n"
@@ -122,8 +122,8 @@ class TestBadPrReviewFlow:
                 "category": "architecture",
                 "description": "Domain layer must not import from Infrastructure layer.",
                 "current_code": (
-                    "from pr_auto_reviewer.infrastructure.llm.ollama.ollama_chat_client "
-                    "import OllamaChatClient"
+                    "from pr_auto_reviewer.infrastructure.llm.openai-compatible.openai-compatible_chat_client "
+                    "import OpenAI-compatibleChatClient"
                 ),
                 "suggested_fix": (
                     "from pr_auto_reviewer.application.ports.outbound.agent_chat_port "
@@ -468,8 +468,8 @@ class TestBadPrReviewFlow:
                 "category": "architecture",
                 "description": "Real violation: forbidden infrastructure import.",
                 "current_code": (
-                    "from pr_auto_reviewer.infrastructure.llm.ollama.ollama_chat_client "
-                    "import OllamaChatClient"
+                    "from pr_auto_reviewer.infrastructure.llm.openai-compatible.openai-compatible_chat_client "
+                    "import OpenAI-compatibleChatClient"
                 ),
                 "suggested_fix": "from pr_auto_reviewer.application.ports.outbound.agent_chat_port import AgentChatPort",
             },
