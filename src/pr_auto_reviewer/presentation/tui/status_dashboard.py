@@ -19,7 +19,6 @@ from pr_auto_reviewer.presentation.tui.active_review_screen import ActiveReviewS
 from pr_auto_reviewer.presentation.tui.capabilities_screen import CapabilitiesScreen
 from pr_auto_reviewer.presentation.tui.log_screen import LogScreen
 from pr_auto_reviewer.presentation.tui.navigation import (
-    NavigationFocusTraversal,
     NavigationContainer,
     NavigationFocusTraversal,
     NavigationInput,
