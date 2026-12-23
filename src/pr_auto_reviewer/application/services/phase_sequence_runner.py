@@ -111,7 +111,11 @@ class PhaseSequenceRunner:
         index: int,
         phase: ReviewPhase,
     ) -> PhaseResult:
-        assignment = getattr(state.plan, "manager_brief", "") or state.next_brief
+        assignment = (
+            state.next_brief
+            if self._dependencies.manager is not None
+            else getattr(state.plan, "manager_brief", "")
+        )
         prompt = self._prompt(
             PhasePromptRequest(
                 plan=state.plan,
@@ -340,7 +344,9 @@ class PhaseSequenceRunner:
         phase = state.plan.phases[index + 1]
         return manager.brief(
             phase=phase,
-            findings_summary=state.previous_findings,
+            findings_summary=self._manager_findings(
+                state.context, state.previous_findings
+            ),
             interaction=ReviewInteractionContext(
                 review_session=state.context.review_session,
                 pr_identifier_service=state.context.pr_identifier_service,
@@ -403,12 +409,21 @@ class PhaseSequenceRunner:
         phase = plan.phases[0]
         return manager.brief(
             phase=phase,
-            findings_summary="(Review start — no findings recorded yet.)",
+            findings_summary=self._manager_findings(
+                context, "(Review start — no findings recorded yet.)"
+            ),
             interaction=ReviewInteractionContext(
                 review_session=context.review_session,
                 pr_identifier_service=context.pr_identifier_service,
             ),
         )
+    @staticmethod
+    def _manager_findings(
+        context: ReviewExecutionContext, findings: str
+    ) -> str:
+        changed_files = "\n".join(f"- {path}" for path in context.changed_files)
+        return f"Changed files in this review:\n{changed_files}\n\n{findings}"
+
     @staticmethod
     def _suggestion_source(
         plan: ReviewPlan, results: dict[str, PhaseResult], last: PhaseResult | None,
