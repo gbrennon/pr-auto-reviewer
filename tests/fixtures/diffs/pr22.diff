@@ -6,7 +6,7 @@ index 3ec0139..587a633 100644
  ZSH_THEME="robbyrussell"
  
  # Plugins and sources
--plugins=(git sleuther ssh-agent zsh-ollama-command)
+-plugins=(git sleuther ssh-agent zsh-openai-compatible-command)
 +plugins=(git ssh-agent)
 +
  source "$ZSH/oh-my-zsh.sh"

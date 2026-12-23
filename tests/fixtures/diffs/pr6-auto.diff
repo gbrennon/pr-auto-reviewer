@@ -31,13 +31,13 @@ index 694a111..4da9b07 100644
 +FORGEJO_REVIEWER_TOKEN=  # Required - Different user's token (scopes: repo)
 +FORGEJO_REVIEWER_USERNAME=  # Required - Username of reviewer account
  
--# Optional: Ollama settings
-+# === OLLAMA ===
- OLLAMA_HOST=http://localhost:11434
--OLLAMA_MODEL=code-review
+-# Optional: OpenAI-compatible settings
++# === OPENAI_COMPATIBLE ===
+ LLM_HOST=http://localhost:11434
+-LLM_MODEL=code-review
 -
 -# Optional: Poll interval in seconds (default: 60)
-+OLLAMA_MODEL=             # Required - Your model (e.g., code-review, llama3.2, qwen2.5-coder:14b)
++LLM_MODEL=             # Required - Your model (e.g., code-review, llama3.2, qwen2.5-coder:14b)
  POLL_INTERVAL=60
 +
 +# === DEBUG (optional) ===
@@ -50,24 +50,24 @@ index 5415798..c603182 100644
 @@ -1,15 +1,15 @@
  # PR Auto Reviewer
  
--An AI-powered code review assistant that automatically reviews pull requests on Codeberg using local Ollama AI models. Think of it as having an extra team member who never sleeps and always provides constructive feedback on your PRs.
-+An AI-powered code review assistant that automatically reviews pull requests on Forgejo or Codeberg using local Ollama AI models. Think of it as having an extra team member who never sleeps and always provides constructive feedback on your PRs.
+-An AI-powered code review assistant that automatically reviews pull requests on Codeberg using local OpenAI-compatible AI models. Think of it as having an extra team member who never sleeps and always provides constructive feedback on your PRs.
++An AI-powered code review assistant that automatically reviews pull requests on Forgejo or Codeberg using local OpenAI-compatible AI models. Think of it as having an extra team member who never sleeps and always provides constructive feedback on your PRs.
  
  ## How It Works
  
--This project sits between your Codeberg repositories and a local Ollama instance. Here's the flow:
-+This project sits between your Forgejo/Codeberg repositories and a local Ollama instance. Here's the flow:
+-This project sits between your Codeberg repositories and a local OpenAI-compatible instance. Here's the flow:
++This project sits between your Forgejo/Codeberg repositories and a local OpenAI-compatible instance. Here's the flow:
  
 -1. **Watches for PRs** - Continuously polls your Codeberg repos for open pull requests
 +1. **Watches for PRs** - Continuously polls your repositories for open pull requests
  2. **Fetches the diff** - When a new or updated PR is found, it downloads the changes
- 3. **Sends to AI** - The diff is sent to your Ollama model for analysis
+ 3. **Sends to AI** - The diff is sent to your OpenAI-compatible model for analysis
 -4. **Posts review** - A formatted review comment is posted directly on the PR
 +4. **Posts review** - A formal review (approve/request changes) is posted on the PR
  
  ## Why Use It
  
-@@ -17,18 +17,32 @@ This project sits between your Codeberg repositories and a local Ollama instance
+@@ -17,18 +17,32 @@ This project sits between your Codeberg repositories and a local OpenAI-compatible instance
  - **Privacy-first** - Your code never leaves your machine; it runs entirely locally
  - **Learning tool** - The AI suggestions can help developers grow their skills
  - **Catches basics** - Frees up human reviewers to focus on architecture and logic, not style nits
@@ -83,10 +83,10 @@ index 5415798..c603182 100644
  
  ## Requirements
  
--- **Ollama** - A local AI inference server. Ollama runs entirely on your machine.
+-- **OpenAI-compatible** - A local AI inference server. OpenAI-compatible runs entirely on your machine.
 -- **Codeberg account** - Where your repositories live
 -- **API token** - Required to read PRs and post review comments
-+- **Ollama** - A local AI inference server. [Install from ollama.ai](https://ollama.ai)
++- **OpenAI-compatible** - A local AI inference server. [Install from platform.openai.com/docs/api-reference](https://platform.openai.com/docs/api-reference)
 +- **Forgejo or Codeberg account** - Where your repositories live
 +- **systemd** - Required for the service (Linux systems with systemd)
 +- **Two API tokens** - One from your account, one from a reviewer account
@@ -104,7 +104,7 @@ index 5415798..c603182 100644
  
  ## Quick Start
  
-@@ -37,39 +51,62 @@ This project sits between your Codeberg repositories and a local Ollama instance
+@@ -37,39 +51,62 @@ This project sits between your Codeberg repositories and a local OpenAI-compatible instance
  git clone https://codeberg.org/gbrennon/prar.git
  cd prar
  
@@ -148,9 +148,9 @@ index 5415798..c603182 100644
 +FORGEJO_REVIEWER_TOKEN=  # Required - Different user's token (scopes: repo)
 +FORGEJO_REVIEWER_USERNAME=  # Required - Username of reviewer account
 +
-+# === OLLAMA ===
-+OLLAMA_HOST=http://localhost:11434
-+OLLAMA_MODEL=             # Required - Your model (e.g., code-review, llama3.2, qwen2.5-coder:14b)
++# === OPENAI_COMPATIBLE ===
++LLM_HOST=http://localhost:11434
++LLM_MODEL=             # Required - Your model (e.g., code-review, llama3.2, qwen2.5-coder:14b)
 +POLL_INTERVAL=60
 +```
 +
@@ -216,9 +216,9 @@ index 5415798..c603182 100644
 -# Required: Your Codeberg API token
 -CODEBERG_TOKEN=your_token_here
 -
--# Optional: Ollama settings
--OLLAMA_HOST=http://localhost:11434
--OLLAMA_MODEL=code-review
+-# Optional: OpenAI-compatible settings
+-LLM_HOST=http://localhost:11434
+-LLM_MODEL=code-review
 -
 -# Optional: How often to check for new PRs (in seconds)
 -POLL_INTERVAL=60
@@ -277,7 +277,7 @@ index 5415798..c603182 100644
  
  ```bash
 -# Change the AI model
--sed -i 's/OLLAMA_MODEL=.*/OLLAMA_MODEL=llama3.2/' .env
+-sed -i 's/LLM_MODEL=.*/LLM_MODEL=llama3.2/' .env
 -
 -# Or manually trigger a reload
 -bash scripts/reload.sh
@@ -294,12 +294,12 @@ index 5415798..c603182 100644
  
  ```bash
  # List available models
- ollama list
+ echo "List models through the configured OpenAI-compatible API"
  
 -# Use a different model temporarily
--OLLAMA_MODEL=qwen2.5-coder:14b bash scripts/watch-prs.sh
+-LLM_MODEL=qwen2.5-coder:14b bash scripts/watch-prs.sh
 +# Pull a model if needed (example)
-+ollama pull code-review
++echo "Configure the model through LLM_MODEL" # code-review
  ```
  
 -## Project Structure
@@ -345,7 +345,7 @@ index 5415798..c603182 100644
 -### Implemented
 -
 -- **Codeberg PR watching** - Watches all your repos or specific ones
--- **AI code review** - Uses local Ollama to review PRs
+-- **AI code review** - Uses local OpenAI-compatible to review PRs
 -- **Review posting** - Posts comments and formal reviews to Codeberg
 -- **Draft PR skipping** - Skips draft PRs automatically
 -- **Duplicate prevention** - Won't re-review unchanged PRs
@@ -382,9 +382,9 @@ index 5415798..c603182 100644
 +- Check that `FORGEJO_REVIEWER_TOKEN` is valid and has `repo` scope
 +- Verify `FORGEJO_REVIEWER_USERNAME` is correct
  
- ### "Ollama not available"
- Make sure Ollama is running:
-@@ -222,6 +249,12 @@ ollama serve
+ ### "OpenAI-compatible not available"
+ Make sure OpenAI-compatible is running:
+@@ -222,6 +249,12 @@ echo "Start the configured OpenAI-compatible API server"
  curl http://localhost:11434/api/tags
  ```
  
@@ -509,7 +509,7 @@ index 3b88f65..2f07f40 100755
 +  systemctl --user enable --now pr-ai-auto-reviewer.service 2>/dev/null || true
  }
  
- check_ollama() {
+ check_openai-compatible() {
 @@ -79,22 +130,32 @@ create_dirs() {
  start_project() {
    log_info "Starting PR AI Auto-Reviewer..."
@@ -598,9 +598,9 @@ index 062fc1a..8efebe2 100755
 +FORGEJO_REVIEWER_TOKEN=  # Required - Different user's token (scopes: repo)
 +FORGEJO_REVIEWER_USERNAME=  # Required
 +
-+# === OLLAMA ===
-+OLLAMA_HOST=http://localhost:11434
-+OLLAMA_MODEL=             # Required - Your model (e.g., code-review, llama3.2, qwen2.5-coder:14b)
++# === OPENAI_COMPATIBLE ===
++LLM_HOST=http://localhost:11434
++LLM_MODEL=             # Required - Your model (e.g., code-review, llama3.2, qwen2.5-coder:14b)
 +POLL_INTERVAL=60
 +
 +# === DEBUG ===
@@ -800,12 +800,12 @@ index 88e8c4a..85c8d0a 100644
  
 -  export CODEBERG_TOKEN="${CODEBERG_TOKEN:-}"
 -  export GITHUB_PAT="${GITHUB_PAT:-}"
--  export OLLAMA_HOST="${OLLAMA_HOST:-http://localhost:11434}"
--  export OLLAMA_MODEL="${OLLAMA_MODEL:-code-review}"
+-  export LLM_HOST="${LLM_HOST:-http://localhost:11434}"
+-  export LLM_MODEL="${LLM_MODEL:-code-review}"
 -  export POLL_INTERVAL="${POLL_INTERVAL:-60}"
 -}
-+    export OLLAMA_HOST="${OLLAMA_HOST:-http://localhost:11434}"
-+    export OLLAMA_MODEL="${OLLAMA_MODEL:-code-review}"
++    export LLM_HOST="${LLM_HOST:-http://localhost:11434}"
++    export LLM_MODEL="${LLM_MODEL:-code-review}"
 +    export POLL_INTERVAL="${POLL_INTERVAL:-60}"
 +}
 \ No newline at end of file
@@ -826,7 +826,7 @@ index 37f759a..80ac640 100755
 -# Features:
 -#   - SIGHUP signal triggers immediate reload
 -#   - Automatic .env file change detection (every 10 seconds)
--#   - Variables are tracked: FORGEJO_HOST, OLLAMA_HOST, OLLAMA_MODEL, POLL_INTERVAL, etc.
+-#   - Variables are tracked: FORGEJO_HOST, LLM_HOST, LLM_MODEL, POLL_INTERVAL, etc.
  
  set -euo pipefail
  
@@ -945,8 +945,8 @@ index 37f759a..80ac640 100755
 -  echo "[hot-reload] Reloading configuration..."
 -  
 -  # Track old values for comparison
--  local old_model="$OLLAMA_MODEL"
--  local old_host="$OLLAMA_HOST"
+-  local old_model="$LLM_MODEL"
+-  local old_host="$LLM_HOST"
 -  local old_interval="$INTERVAL"
 -  local old_forgejo="$FORGEJO_HOST"
 -  
@@ -962,14 +962,14 @@ index 37f759a..80ac640 100755
 -  # Set defaults if not in .env
 -  FORGEJO_HOST="${FORGEJO_HOST:-http://localhost:1234}"
 -  AUTH="${FORGEJO_ADMIN_USER}:${FORGEJO_ADMIN_PASSWORD}"
--  OLLAMA_HOST="${OLLAMA_HOST:-http://localhost:11434}"
--  OLLAMA_MODEL="${OLLAMA_MODEL:-qwen2.5-coder:14b}"
+-  LLM_HOST="${LLM_HOST:-http://localhost:11434}"
+-  LLM_MODEL="${LLM_MODEL:-qwen2.5-coder:14b}"
 -  INTERVAL="${INTERVAL:-${POLL_INTERVAL:-60}}"
 -  
 -  # Log changes
 -  echo "[hot-reload] Configuration reloaded:"
--  [[ "$old_model" != "$OLLAMA_MODEL" ]] && echo "  OLLAMA_MODEL: ${old_model:-<unset>} -> ${OLLAMA_MODEL}"
--  [[ "$old_host" != "$OLLAMA_HOST" ]] && echo "  OLLAMA_HOST: ${old_host:-<unset>} -> ${OLLAMA_HOST}"
+-  [[ "$old_model" != "$LLM_MODEL" ]] && echo "  LLM_MODEL: ${old_model:-<unset>} -> ${LLM_MODEL}"
+-  [[ "$old_host" != "$LLM_HOST" ]] && echo "  LLM_HOST: ${old_host:-<unset>} -> ${LLM_HOST}"
 -  [[ "$old_interval" != "$INTERVAL" ]] && echo "  INTERVAL: ${old_interval:-60} -> ${INTERVAL}"
 -  [[ "$old_forgejo" != "$FORGEJO_HOST" ]] && echo "  FORGEJO_HOST: ${old_forgejo:-<unset>} -> ${FORGEJO_HOST}"
 -  
@@ -1017,21 +1017,21 @@ index 37f759a..80ac640 100755
 -    sleep 1
 -    elapsed=$((elapsed + 1))
 -  done
-+    local old_model="$OLLAMA_MODEL"
-+    local old_host="$OLLAMA_HOST"
++    local old_model="$LLM_MODEL"
++    local old_host="$LLM_HOST"
 +    local old_interval="$INTERVAL"
 +    local old_forgejo="$FORGEJO_HOST"
 +    
 +    load_config_file || echo "[hot-reload] WARNING: No config file found"
 +    
 +    FORGEJO_HOST="${FORGEJO_HOST:-https://codeberg.org}"
-+    OLLAMA_HOST="${OLLAMA_HOST:-http://localhost:11434}"
-+    OLLAMA_MODEL="${OLLAMA_MODEL:-code-review}"
++    LLM_HOST="${LLM_HOST:-http://localhost:11434}"
++    LLM_MODEL="${LLM_MODEL:-code-review}"
 +    INTERVAL="${INTERVAL:-${POLL_INTERVAL:-60}}"
 +    
 +    echo "[hot-reload] Configuration reloaded:"
-+    [[ "$old_model" != "$OLLAMA_MODEL" ]] && echo "  OLLAMA_MODEL: ${old_model:-<unset>} -> $OLLAMA_MODEL"
-+    [[ "$old_host" != "$OLLAMA_HOST" ]] && echo "  OLLAMA_HOST: ${old_host:-<unset>} -> $OLLAMA_HOST"
++    [[ "$old_model" != "$LLM_MODEL" ]] && echo "  LLM_MODEL: ${old_model:-<unset>} -> $LLM_MODEL"
++    [[ "$old_host" != "$LLM_HOST" ]] && echo "  LLM_HOST: ${old_host:-<unset>} -> $LLM_HOST"
 +    [[ "$old_interval" != "$INTERVAL" ]] && echo "  INTERVAL: ${old_interval:-60} -> $INTERVAL"
 +    [[ "$old_forgejo" != "$FORGEJO_HOST" ]] && echo "  FORGEJO_HOST: ${old_forgejo:-<unset>} -> $FORGEJO_HOST"
 +    
@@ -1043,8 +1043,8 @@ index 37f759a..80ac640 100755
  
 -# Capture current config as a single-line string for comparison
  capture_config_snapshot() {
--  echo "OLLAMA_MODEL=${OLLAMA_MODEL:-},OLLAMA_HOST=${OLLAMA_HOST:-},INTERVAL=${INTERVAL:-60},FORGEJO_HOST=${FORGEJO_HOST:-}"
-+    echo "OLLAMA_MODEL=${OLLAMA_MODEL:-},OLLAMA_HOST=${OLLAMA_HOST:-},INTERVAL=${INTERVAL:-60},FORGEJO_HOST=${FORGEJO_HOST:-}"
+-  echo "LLM_MODEL=${LLM_MODEL:-},LLM_HOST=${LLM_HOST:-},INTERVAL=${INTERVAL:-60},FORGEJO_HOST=${FORGEJO_HOST:-}"
++    echo "LLM_MODEL=${LLM_MODEL:-},LLM_HOST=${LLM_HOST:-},INTERVAL=${INTERVAL:-60},FORGEJO_HOST=${FORGEJO_HOST:-}"
  }
  
 -# Reload configuration from .env
@@ -1052,8 +1052,8 @@ index 37f759a..80ac640 100755
 -  echo "[hot-reload] Reloading configuration..."
 -  
 -  # Track old values for comparison
--  local old_model="$OLLAMA_MODEL"
--  local old_host="$OLLAMA_HOST"
+-  local old_model="$LLM_MODEL"
+-  local old_host="$LLM_HOST"
 -  local old_interval="$INTERVAL"
 -  local old_forgejo="$FORGEJO_HOST"
 -  
@@ -1069,14 +1069,14 @@ index 37f759a..80ac640 100755
 -  # Set defaults if not in .env
 -  FORGEJO_HOST="${FORGEJO_HOST:-http://localhost:1234}"
 -  AUTH="${FORGEJO_ADMIN_USER}:${FORGEJO_ADMIN_PASSWORD}"
--  OLLAMA_HOST="${OLLAMA_HOST:-http://localhost:11434}"
--  OLLAMA_MODEL="${OLLAMA_MODEL:-qwen2.5-coder:14b}"
+-  LLM_HOST="${LLM_HOST:-http://localhost:11434}"
+-  LLM_MODEL="${LLM_MODEL:-qwen2.5-coder:14b}"
 -  INTERVAL="${INTERVAL:-${POLL_INTERVAL:-60}}"
 -  
 -  # Log changes
 -  echo "[hot-reload] Configuration reloaded:"
--  [[ "$old_model" != "$OLLAMA_MODEL" ]] && echo "  OLLAMA_MODEL: ${old_model:-<unset>} -> ${OLLAMA_MODEL}"
--  [[ "$old_host" != "$OLLAMA_HOST" ]] && echo "  OLLAMA_HOST: ${old_host:-<unset>} -> ${OLLAMA_HOST}"
+-  [[ "$old_model" != "$LLM_MODEL" ]] && echo "  LLM_MODEL: ${old_model:-<unset>} -> ${LLM_MODEL}"
+-  [[ "$old_host" != "$LLM_HOST" ]] && echo "  LLM_HOST: ${old_host:-<unset>} -> ${LLM_HOST}"
 -  [[ "$old_interval" != "$INTERVAL" ]] && echo "  INTERVAL: ${old_interval:-60} -> ${INTERVAL}"
 -  [[ "$old_forgejo" != "$FORGEJO_HOST" ]] && echo "  FORGEJO_HOST: ${old_forgejo:-<unset>} -> ${FORGEJO_HOST}"
 -  
@@ -1168,8 +1168,8 @@ index 596b569..a5e668b 100755
    POLL_INTERVAL     Interval in seconds (default: 60)
 -  CODEBERG_TOKEN   API token for Codeberg (required for private repos)
 +  FORGEJO_TOKEN   API token for Codeberg (required for private repos)
-   OLLAMA_HOST       Ollama endpoint (default: http://localhost:11434)
-   OLLAMA_MODEL      Model to use (default: code-review)
+   LLM_HOST       OpenAI-compatible endpoint (default: http://localhost:11434)
+   LLM_MODEL      Model to use (default: code-review)
  
 @@ -129,12 +131,12 @@ get_repos() {
      return

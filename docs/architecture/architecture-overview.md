@@ -94,8 +94,8 @@ layers:
 │  │   Composite* adapters (multi-platform)                  │    │
 │  │   TerminalReviewPublisherAdapter                        │    │
 │  │   NullPullRequestRepository / JsonFilePullRequestRepo   │    │
-│  │   OllamaLlmAdapter / OllamaExploratoryChatAdapter       │    │
-│  │   OllamaAgentAdapter / OllamaChatClient                 │    │
+│  │   OpenAI-compatibleLlmAdapter / OpenAI-compatibleExploratoryChatAdapter       │    │
+│  │   OpenAI-compatibleAgentAdapter / OpenAI-compatibleChatClient                 │    │
 │  │   FileSystemFragmentRepository                          │    │
 │  │   Jinja2Renderer                                        │    │
 │  │   ComposeReviewPromptAdapter                            │    │

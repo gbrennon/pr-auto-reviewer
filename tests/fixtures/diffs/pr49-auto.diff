@@ -5,13 +5,13 @@ index c603182..de7547f 100644
 @@ -1,260 +1,59 @@
  # PR Auto Reviewer
  
--An AI-powered code review assistant that automatically reviews pull requests on Forgejo or Codeberg using local Ollama AI models. Think of it as having an extra team member who never sleeps and always provides constructive feedback on your PRs.
-+AI-powered code review for Forgejo/Codeberg using local Ollama models.
+-An AI-powered code review assistant that automatically reviews pull requests on Forgejo or Codeberg using local OpenAI-compatible AI models. Think of it as having an extra team member who never sleeps and always provides constructive feedback on your PRs.
++AI-powered code review for Forgejo/Codeberg using local OpenAI-compatible models.
  
 -## How It Works
 +## Getting Started
  
--This project sits between your Forgejo/Codeberg repositories and a local Ollama instance. Here's the flow:
+-This project sits between your Forgejo/Codeberg repositories and a local OpenAI-compatible instance. Here's the flow:
 +```bash
 +git clone https://codeberg.org/gbrennon/prar.git
 +cd prar
@@ -19,7 +19,7 @@ index c603182..de7547f 100644
  
 -1. **Watches for PRs** - Continuously polls your repositories for open pull requests
 -2. **Fetches the diff** - When a new or updated PR is found, it downloads the changes
--3. **Sends to AI** - The diff is sent to your Ollama model for analysis
+-3. **Sends to AI** - The diff is sent to your OpenAI-compatible model for analysis
 -4. **Posts review** - A formal review (approve/request changes) is posted on the PR
 +### 1. Environment Variables
  
@@ -65,11 +65,11 @@ index c603182..de7547f 100644
  
  ## Requirements
  
--- **Ollama** - A local AI inference server. [Install from ollama.ai](https://ollama.ai)
+-- **OpenAI-compatible** - A local AI inference server. [Install from platform.openai.com/docs/api-reference](https://platform.openai.com/docs/api-reference)
 -- **Forgejo or Codeberg account** - Where your repositories live
 -- **systemd** - Required for the service (Linux systems with systemd)
 -- **Two API tokens** - One from your account, one from a reviewer account
-+- **Ollama** - Local AI inference. [Install](https://ollama.ai)
++- **OpenAI-compatible** - Local AI inference. [Install](https://platform.openai.com/docs/api-reference)
 +- **Forgejo or Codeberg** - Self-hosted or cloud
 +- **Two API tokens** - Owner and reviewer accounts
 +- **systemd** - For service management
@@ -116,9 +116,9 @@ index c603182..de7547f 100644
 -FORGEJO_REVIEWER_TOKEN=  # Required - Different user's token (scopes: repo)
 -FORGEJO_REVIEWER_USERNAME=  # Required - Username of reviewer account
 -
--# === OLLAMA ===
--OLLAMA_HOST=http://localhost:11434
--OLLAMA_MODEL=             # Required - Your model (e.g., code-review, llama3.2, qwen2.5-coder:14b)
+-# === OPENAI_COMPATIBLE ===
+-LLM_HOST=http://localhost:11434
+-LLM_MODEL=             # Required - Your model (e.g., code-review, llama3.2, qwen2.5-coder:14b)
 -POLL_INTERVAL=60
 -```
 -
@@ -232,10 +232,10 @@ index c603182..de7547f 100644
 -
 -```bash
 -# List available models
--ollama list
+-echo "List models through the configured OpenAI-compatible API"
 -
 -# Pull a model if needed (example)
--ollama pull code-review
+-echo "Configure the model through LLM_MODEL" # code-review
 -```
 -
 -## Manual/Dev Mode
@@ -284,10 +284,10 @@ index c603182..de7547f 100644
 -- Check that `FORGEJO_REVIEWER_TOKEN` is valid and has `repo` scope
 -- Verify `FORGEJO_REVIEWER_USERNAME` is correct
 -
--### "Ollama not available"
--Make sure Ollama is running:
+-### "OpenAI-compatible not available"
+-Make sure OpenAI-compatible is running:
 -```bash
--ollama serve
+-echo "Start the configured OpenAI-compatible API server"
 -# Or check it's running
 -curl http://localhost:11434/api/tags
 -```
@@ -361,7 +361,7 @@ index 0000000..86533a1
 +Repo: owner/repo
 +  PR #N: [PR title]
 +    -> NEW/UPDATED, analyzing...
-+    -> Sending to Ollama...
++    -> Sending to OpenAI-compatible...
 +    -> Posting review to Codeberg...
 +    -> Verdict: Approved
 +    -> Review (approved) submitted!
@@ -521,13 +521,13 @@ index 0000000..839946d
 +| `FORGEJO_HOST` | Platform URL. E.g., `https://codeberg.org` or `http://forgejo:3000` |
 +| `FORGEJO_REVIEWER_TOKEN` | Different account's token. Scopes: `repo` |
 +| `FORGEJO_REVIEWER_USERNAME` | Username of reviewer account |
-+| `OLLAMA_MODEL` | Model name to use for reviews |
++| `LLM_MODEL` | Model name to use for reviews |
 +
 +## Optional Variables
 +
 +| Variable | Default | Description |
 +|----------|---------|-------------|
-+| `OLLAMA_HOST` | `http://localhost:11434` | Ollama API endpoint |
++| `LLM_HOST` | `http://localhost:11434` | OpenAI-compatible API endpoint |
 +| `POLL_INTERVAL` | `60` | Seconds between PR checks |
 +| `REPO_ROOT` | `.` | Project root directory |
 +
@@ -552,8 +552,8 @@ index 0000000..839946d
 +FORGEJO_HOST=https://codeberg.org
 +FORGEJO_REVIEWER_TOKEN=your_reviewer_token_here
 +FORGEJO_REVIEWER_USERNAME=code-reviewer
-+OLLAMA_MODEL=code-review
-+OLLAMA_HOST=http://localhost:11434
++LLM_MODEL=code-review
++LLM_HOST=http://localhost:11434
 +POLL_INTERVAL=60
 +```
 \ No newline at end of file
@@ -567,7 +567,7 @@ index 0000000..535dba5
 +
 +## Software
 +
-+- **Ollama** - Local AI inference server. Install from https://ollama.ai
++- **OpenAI-compatible** - Local AI inference server. Install from https://platform.openai.com/docs/api-reference
 +- **systemd** - For service management on Linux
 +- **curl** - For API calls
 +- **python3** - For JSON processing
@@ -575,9 +575,9 @@ index 0000000..535dba5
 +
 +## Hardware
 +
-+- **RAM**: 8GB+ recommended (depends on Ollama model)
++- **RAM**: 8GB+ recommended (depends on OpenAI-compatible model)
 +- **Storage**: Minimal (state files only)
-+- **CPU**: Depends on Ollama model used
++- **CPU**: Depends on OpenAI-compatible model used
 +
 +## Platform Support
 +
@@ -706,17 +706,17 @@ index 0000000..f7ea763
 +- Verify `FORGEJO_REVIEWER_TOKEN` has `repo` scope
 +- Check `FORGEJO_REVIEWER_USERNAME` is correct
 +
-+### "Ollama not available"
++### "OpenAI-compatible not available"
 +
-+**Cause:** Ollama not running or wrong host.
++**Cause:** OpenAI-compatible not running or wrong host.
 +
 +**Fix:**
 +```bash
-+# Check Ollama is running
++# Check OpenAI-compatible is running
 +curl http://localhost:11434/api/tags
 +
-+# Or start Ollama
-+ollama serve
++# Or start OpenAI-compatible
++echo "Start the configured OpenAI-compatible API server"
 +```
 +
 +### Service won't start

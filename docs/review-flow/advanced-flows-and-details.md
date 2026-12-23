@@ -69,7 +69,7 @@ AgentConversationService._run()
        │
        ├─▶ Loop (max 10 turns):
        │    │
-       │    ├─▶ chat_port.send(messages) → OllamaExploratoryChatAdapter
+       │    ├─▶ chat_port.send(messages) → OpenAI-compatibleExploratoryChatAdapter
        │    │
        │    ├─▶ ParseReviewTurnCommand → TurnParseResult
        │    │    ├─▶ verdict: build PhaseResult, validate, return
@@ -145,7 +145,7 @@ The `LocalChangesetFetcher` uses local git clones instead of API calls:
 | Review Context Factory | `src/pr_auto_reviewer/infrastructure/context/review_context_factory.py` |
 | Compose Prompt | `src/pr_auto_reviewer/infrastructure/fragments/compose_review_prompt_adapter.py` |
 | Fragment Repo | `src/pr_auto_reviewer/infrastructure/fragments/file_system_fragment_repository.py` |
-| LLM Adapter | `src/pr_auto_reviewer/infrastructure/llm/ollama_llm_adapter.py` |
+| LLM Adapter | `src/pr_auto_reviewer/infrastructure/llm/openai-compatible_llm_adapter.py` |
 | Response Parser | `src/pr_auto_reviewer/infrastructure/llm/review_response_parser.py` |
 | Retry Orchestrator | `src/pr_auto_reviewer/infrastructure/llm/retry_orchestrator.py` |
 | Review Publisher | `src/pr_auto_reviewer/infrastructure/review_publishers/review_publishing_service.py` |

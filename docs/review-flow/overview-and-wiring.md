@@ -27,7 +27,7 @@
      │      → Detects language/architecture
      │      → Fetches prompt fragments, renders via Jinja2, composes prompt
      ├─ 5f. LlmReviewPort.review_prompt(prompt)
-     │      → POST Ollama /api/generate, parse JSON response
+     │      → POST OpenAI-compatible /api/generate, parse JSON response
      │      → Retry orchestrator handles retries on failure
      ├─ 5g. _add_deterministic_findings(review, diff)  [preserves verdict]
      ├─ 5h. Blocker tracking (resolve old, track new, override verdict if needed)
@@ -144,9 +144,9 @@
                     │  │  Github/Forgejo RepoLister  ──────▶│───│─── Git API
                     │  │  Composite* adapters  ────────────▶│───│─── Multi-platform
                     │  │                                    │   │
-                    │  │  OllamaLlmAdapter ────────────────▶│───│─── Ollama
-                    │  │  OllamaExploratoryChatAdapter ────▶│───│─── Ollama
-                    │  │  OllamaAgentAdapter ──────────────▶│───│─── Ollama
+                    │  │  OpenAI-compatibleLlmAdapter ────────────────▶│───│─── OpenAI-compatible
+                    │  │  OpenAI-compatibleExploratoryChatAdapter ────▶│───│─── OpenAI-compatible
+                    │  │  OpenAI-compatibleAgentAdapter ──────────────▶│───│─── OpenAI-compatible
                     │  │                                    │   │
                     │  │  TerminalReviewPublisherAdapter ──▶│─── stdout
                     │  │  NullPullRequestRepository ────────▶│─── no-op
@@ -184,7 +184,7 @@
 │    pr_repository ──── JsonFilePullRequestRepository(state.json) │
 │    changeset_fetcher ─ LocalChangesetFetcher(local_repo, resolver)│
 │    repository_context ─ LocalRepositoryContext(local_repo)      │
-│    llm_review ──────── OllamaLlmAdapter(host, model, ...)       │
+│    llm_review ──────── OpenAI-compatibleLlmAdapter(host, model, ...)       │
 │    review_publisher ── Github/Forgejo/Composite/Terminal        │
 │    review_reader ───── Github/Forgejo/Composite                  │
 │    comment_reader ──── Github/Forgejo/Composite                  │

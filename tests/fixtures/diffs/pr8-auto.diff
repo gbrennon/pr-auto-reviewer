@@ -643,7 +643,7 @@ index dea9f2e..c9d2986 100755
 +LIST_ITEMS=false
  STATE_FILE="${REPO_ROOT}/runner-data/pr-reviews.json"
  
- # Ollama settings
+ # OpenAI-compatible settings
 @@ -61,6 +63,8 @@ Options:
    -i <seconds>      Poll interval (default: ${INTERVAL})
    -r <repo>         Watch specific repo (e.g., gbrennon/BitPill)
@@ -954,8 +954,8 @@ index dea9f2e..c9d2986 100755
 +    echo "    -> NEW/UPDATED, analyzing..."
 +  fi
    
-   if ! ollama_available; then
-     echo "    -> ERROR: Ollama not available"
+   if ! openai-compatible_available; then
+     echo "    -> ERROR: OpenAI-compatible not available"
 @@ -325,11 +592,174 @@ print(json.dumps(state))
  " > "$STATE_FILE"
  

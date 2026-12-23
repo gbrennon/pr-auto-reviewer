@@ -17,9 +17,9 @@ index 0000000..694a111
 +# Optional: GitHub PAT (for GitHub repos)
 +GITHUB_PAT=
 +
-+# Optional: Ollama settings
-+OLLAMA_HOST=http://localhost:11434
-+OLLAMA_MODEL=code-review
++# Optional: OpenAI-compatible settings
++LLM_HOST=http://localhost:11434
++LLM_MODEL=code-review
 +
 +# Optional: Poll interval in seconds (default: 60)
 +POLL_INTERVAL=60
@@ -37,22 +37,22 @@ index 53d42e8..2dbf615 100644
 @@ -1,139 +1,203 @@
  # PR Auto Reviewer
  
--Automatically review pull requests on Codeberg using local Ollama AI models.
-+An AI-powered code review assistant that automatically reviews pull requests on Codeberg using local Ollama AI models. Think of it as having an extra team member who never sleeps and always provides constructive feedback on your PRs.
+-Automatically review pull requests on Codeberg using local OpenAI-compatible AI models.
++An AI-powered code review assistant that automatically reviews pull requests on Codeberg using local OpenAI-compatible AI models. Think of it as having an extra team member who never sleeps and always provides constructive feedback on your PRs.
  
 -## Features
 +## How It Works
  
 -- **Automatic PR Detection** - Watches your Codeberg repos for open PRs
--- **AI Code Review** - Uses Ollama to analyze diffs and provide feedback
+-- **AI Code Review** - Uses OpenAI-compatible to analyze diffs and provide feedback
 -- **Verdict System** - Automatically determines if changes should be approved or require changes
 -- **Hot Reload** - Change configuration without restarting (edit `.env`)
 -- **Multiple Repos** - Can watch all your Codeberg repos or specific ones
-+This project sits between your Codeberg repositories and a local Ollama instance. Here's the flow:
++This project sits between your Codeberg repositories and a local OpenAI-compatible instance. Here's the flow:
 +
 +1. **Watches for PRs** - Continuously polls your Codeberg repos for open pull requests
 +2. **Fetches the diff** - When a new or updated PR is found, it downloads the changes
-+3. **Sends to AI** - The diff is sent to your Ollama model for analysis
++3. **Sends to AI** - The diff is sent to your OpenAI-compatible model for analysis
 +4. **Posts review** - A formatted review comment is posted directly on the PR
 +
 +## Why Use It
@@ -71,9 +71,9 @@ index 53d42e8..2dbf615 100644
  ## Requirements
  
 -- Codeberg account with API token
--- Ollama running locally or remotely
--- At least one Ollama model (recommended: `code-review`)
-+- **Ollama** - A local AI inference server. Ollama runs entirely on your machine.
+-- OpenAI-compatible running locally or remotely
+-- At least one OpenAI-compatible model (recommended: `code-review`)
++- **OpenAI-compatible** - A local AI inference server. OpenAI-compatible runs entirely on your machine.
 +- **Codeberg account** - Where your repositories live
 +- **API token** - Required to read PRs and post review comments
  
@@ -161,9 +161,9 @@ index 53d42e8..2dbf615 100644
 +# Optional: GitHub support (for GitHub repos)
 +GITHUB_PAT=your_github_token
  
- # Optional: Ollama settings
- OLLAMA_HOST=http://localhost:11434
- OLLAMA_MODEL=code-review
+ # Optional: OpenAI-compatible settings
+ LLM_HOST=http://localhost:11434
+ LLM_MODEL=code-review
  
 -# Optional: Poll interval in seconds
 +# Optional: How often to check for new PRs (in seconds)
@@ -198,7 +198,7 @@ index 53d42e8..2dbf615 100644
 -
 -```bash
 -# Change model
--sed -i 's/OLLAMA_MODEL=.*/OLLAMA_MODEL=phi4:latest/' .env
+-sed -i 's/LLM_MODEL=.*/LLM_MODEL=phi4:latest/' .env
 -
 -# Or manually trigger reload
 -bash scripts/reload.sh
@@ -209,15 +209,15 @@ index 53d42e8..2dbf615 100644
 -The default model is `code-review`. To create it:
 -
 -```bash
--# In your gb-ollama-container:
--cd /path/to/gb-ollama-container
+-# In your gb-openai-compatible-container:
+-cd /path/to/gb-openai-compatible-container
 -./scripts/build-modelfiles.sh
 -```
 -
--Or use any Ollama model you have available:
+-Or use any OpenAI-compatible model you have available:
 -
 -```bash
--OLLAMA_MODEL=qwen2.5-coder:14b bash scripts/watch-prs.sh
+-LLM_MODEL=qwen2.5-coder:14b bash scripts/watch-prs.sh
 -```
 -
 -## Output
@@ -276,7 +276,7 @@ index 53d42e8..2dbf615 100644
 +
 +```bash
 +# Change the AI model
-+sed -i 's/OLLAMA_MODEL=.*/OLLAMA_MODEL=llama3.2/' .env
++sed -i 's/LLM_MODEL=.*/LLM_MODEL=llama3.2/' .env
 +
 +# Or manually trigger a reload
 +bash scripts/reload.sh
@@ -290,10 +290,10 @@ index 53d42e8..2dbf615 100644
 +
 +```bash
 +# List available models
-+ollama list
++echo "List models through the configured OpenAI-compatible API"
 +
 +# Use a different model temporarily
-+OLLAMA_MODEL=qwen2.5-coder:14b bash scripts/watch-prs.sh
++LLM_MODEL=qwen2.5-coder:14b bash scripts/watch-prs.sh
 +```
 +
 +## Project Structure
@@ -320,10 +320,10 @@ index 53d42e8..2dbf615 100644
 +### "Failed to post to Codeberg"
 +Your token might be missing the `issue` (write) scope.
 +
-+### "Ollama not available"
-+Make sure Ollama is running:
++### "OpenAI-compatible not available"
++Make sure OpenAI-compatible is running:
 +```bash
-+ollama serve
++echo "Start the configured OpenAI-compatible API server"
 +# Or check it's running
 +curl http://localhost:11434/api/tags
 +```

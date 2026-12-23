@@ -237,10 +237,10 @@ class TestPhaseAdvisor:
 
     def test_assess_chat_failure_is_not_silently_accepted(self) -> None:
         chat = MagicMock()
-        chat.send.side_effect = RuntimeError("ollama down")
+        chat.send.side_effect = RuntimeError("openai-compatible down")
         advisor = PhaseAssessmentService(chat_port=chat, prompt_renderer=FakeContextPromptRenderer(), logger=FakeLoggerPort())
 
-        with pytest.raises(RuntimeError, match="ollama down"):
+        with pytest.raises(RuntimeError, match="openai-compatible down"):
             _assess(advisor, _phase(), "assignment", _phase_result(),
             review_session="test-session",)
 
@@ -434,7 +434,7 @@ class TestPhaseAdvisor:
 
     def test_chat_failure_logs_exception_details_through_port(self) -> None:
         chat = MagicMock()
-        chat.send.side_effect = RuntimeError("ollama down")
+        chat.send.side_effect = RuntimeError("openai-compatible down")
         logger = FakeLoggerPort()
         advisor = PhaseAssessmentService(
             chat_port=chat,
@@ -442,12 +442,12 @@ class TestPhaseAdvisor:
             logger=logger,
         )
 
-        with pytest.raises(RuntimeError, match="ollama down"):
+        with pytest.raises(RuntimeError, match="openai-compatible down"):
             _assess(advisor, _phase(), "assignment", _phase_result(),
                     review_session="test-session")
 
         assert logger.calls == [
-            ("warning", "Advisor grading failed for phase Bug Hunt: ollama down")
+            ("warning", "Advisor grading failed for phase Bug Hunt: openai-compatible down")
         ]
     def test_execute_delegates_to_assessment_port(self) -> None:
         assessment = MagicMock()

@@ -115,7 +115,7 @@ index 0000000..5a17b44
 +
 +source .env
 +
-+repo="${1:-gbrennon/gb-ollama-container}"
++repo="${1:-gbrennon/gb-openai-compatible-container}"
 +pr="${2:-18}"
 +
 +diff=$(curl -sf -H "Authorization: token ${FORGEJO_TOKEN}" \
@@ -306,13 +306,13 @@ index 3d1350e..1fd5590 100755
  
  get_open_prs() {
 @@ -375,8 +418,17 @@ process_pr() {
-   local ollama_host
-   ollama_host=$(resolve_ollama_host)
+   local openai-compatible_host
+   openai-compatible_host=$(resolve_openai-compatible_host)
    
 -  local response
 -  response=$(python3 -c "
-+  if [[ -z "$ollama_host" ]]; then
-+    echo "    -> ERROR: Ollama host not resolved (service unreachable)"
++  if [[ -z "$openai-compatible_host" ]]; then
++    echo "    -> ERROR: OpenAI-compatible host not resolved (service unreachable)"
 +    return 1
 +  fi
 +  
@@ -329,11 +329,11 @@ index 3d1350e..1fd5590 100755
      'stream': False
  }
  print(json.dumps(data))
--" <<< "$review_prompt" | curl -sf -X POST "${ollama_host}/api/generate" \
-+" <<< "$review_prompt" | curl -sS -X POST "${ollama_host}/api/generate" \
+-" <<< "$review_prompt" | curl -sf -X POST "${openai-compatible_host}/api/generate" \
++" <<< "$review_prompt" | curl -sS -X POST "${openai-compatible_host}/api/generate" \
      -H "Content-Type: application/json" \
 -    -d @- 2>&1) || {
--      echo "    -> ERROR: Ollama request failed"
+-      echo "    -> ERROR: OpenAI-compatible request failed"
 -      return 1
 -    }
 +    -d @- \
@@ -347,7 +347,7 @@ index 3d1350e..1fd5590 100755
 +    local curl_details response_excerpt
 +    curl_details=$(tr '\n' ' ' < "$curl_err" | sed 's/[[:space:]]\+/ /g; s/^ //; s/ $//')
 +    response_excerpt=$(tr '\n' ' ' < "$response_file" | sed 's/[[:space:]]\+/ /g; s/^ //; s/ $//' | cut -c1-240)
-+    echo "    -> ERROR: Ollama request failed (host: ${ollama_host}, model: ${OLLAMA_MODEL}, http: ${http_status:-unknown}, curl exit: ${curl_exit})"
++    echo "    -> ERROR: OpenAI-compatible request failed (host: ${openai-compatible_host}, model: ${LLM_MODEL}, http: ${http_status:-unknown}, curl exit: ${curl_exit})"
 +    if [[ -n "$curl_details" ]]; then
 +      echo "      curl: ${curl_details}"
 +    fi
@@ -393,7 +393,7 @@ index 0000000..c491161
 ++    ExactMatchEvaluator,
 ++    SchemaEvaluator,
 ++    CodeBlockEvaluator,
-++    OllamaJudgeEvaluator,
+++    OpenAI-compatibleJudgeEvaluator,
 ++)
 ++from evals.evaluators.base import Evaluator, AsyncEvaluator, EvaluationResult
 ++from evals.evaluators._json_parser import parse_json_output
@@ -403,7 +403,7 @@ index 0000000..c491161
 ++    "ExactMatchEvaluator",
 ++    "SchemaEvaluator",
 ++    "CodeBlockEvaluator",
-++    "OllamaJudgeEvaluator",
+++    "OpenAI-compatibleJudgeEvaluator",
 ++    "Evaluator",
 ++    "AsyncEvaluator",
 ++    "EvaluationResult",
@@ -528,10 +528,10 @@ index 0000000..c491161
 ++from evals.evaluators.base import Evaluator
 ++from evals.evaluators.code_block_evaluator import CodeBlockEvaluator, language_from_model_name
 ++from evals.evaluators.exact_match import ExactMatchEvaluator
-++from evals.evaluators.ollama_judge import OllamaJudgeEvaluator
+++from evals.evaluators.openai-compatible_judge import OpenAI-compatibleJudgeEvaluator
 ++from evals.evaluators.schema_evaluator import SchemaEvaluator
 ++
-++__all__ = ["make_evaluator", "ExactMatchEvaluator", "SchemaEvaluator", "CodeBlockEvaluator", "OllamaJudgeEvaluator"]
+++__all__ = ["make_evaluator", "ExactMatchEvaluator", "SchemaEvaluator", "CodeBlockEvaluator", "OpenAI-compatibleJudgeEvaluator"]
 ++
 ++def make_evaluator(model_name: str, strategy: str = "auto") -> Evaluator:
 ++    """Create an evaluator based on model name and strategy."""
@@ -542,7 +542,7 @@ index 0000000..c491161
 ++    elif strategy == "code_block" or "code" in model_name.lower():
 ++        return CodeBlockEvaluator()
 ++    elif strategy == "judge" or "judge" in model_name.lower():
-++        return OllamaJudgeEvaluator()
+++        return OpenAI-compatibleJudgeEvaluator()
 ++    return SchemaEvaluator()
 ++
 \ No newline at end of file
@@ -637,7 +637,7 @@ index 1f9d1b4..85f5ff0 100644
 +function test_build_comment_pr18_actual_diff_current_code() {
 +    local review_json
 +    review_json=$(cat << 'JSONEOF'
-+{"verdict": "changes_requested", "issues": [{"severity": "high", "file": "evals/evaluators/__init__.py", "line": "1", "description": "Add module docstring", "current_code": "# Evaluators module", "suggested_fix": "\"\"\"Evaluators module - evaluation strategies for model output validation.\"\"\""}, {"severity": "high", "file": "evals/evaluators/exact_match.py", "line": "1", "description": "Mark as deprecated", "current_code": "\"\"\"Exact-match evaluator for code-review model - 100%.\"\"\"", "suggested_fix": "\"\"\"Deprecated: ExactMatchEvaluator - replaced by SchemaEvaluator.\\n\\nThis module is kept for backward compatibility only.\\nAll functionality has been moved to SchemaEvaluator.\\n\"\"\""}, {"severity": "medium", "file": "evals/evaluators/factory.py", "line": "8", "description": "Update docstring", "current_code": "\"\"\"from __future__ import annotations\\n\\nfrom evals.evaluators.base import Evaluator\\nfrom evals.evaluators.code_block_evaluator import CodeBlockEvaluator, language_from_model_name\\nfrom evals.evaluators.ollama_judge import OllamaJudgeEvaluator\\nfrom evals.evaluators.schema_evaluator import SchemaEvaluator\\n\"\"\"", "suggested_fix": "\"\"\"evals/evaluators/factory.py - Factory for creating evaluators based on model name and strategy.\\n\\nThis module provides functions to create instances of evaluators, allowing for easy swapping of evaluation strategies.\\n\"\"\""}], "summary": "The PR adds docstrings, deprecates ExactMatchEvaluator, and updates factory."}
++{"verdict": "changes_requested", "issues": [{"severity": "high", "file": "evals/evaluators/__init__.py", "line": "1", "description": "Add module docstring", "current_code": "# Evaluators module", "suggested_fix": "\"\"\"Evaluators module - evaluation strategies for model output validation.\"\"\""}, {"severity": "high", "file": "evals/evaluators/exact_match.py", "line": "1", "description": "Mark as deprecated", "current_code": "\"\"\"Exact-match evaluator for code-review model - 100%.\"\"\"", "suggested_fix": "\"\"\"Deprecated: ExactMatchEvaluator - replaced by SchemaEvaluator.\\n\\nThis module is kept for backward compatibility only.\\nAll functionality has been moved to SchemaEvaluator.\\n\"\"\""}, {"severity": "medium", "file": "evals/evaluators/factory.py", "line": "8", "description": "Update docstring", "current_code": "\"\"\"from __future__ import annotations\\n\\nfrom evals.evaluators.base import Evaluator\\nfrom evals.evaluators.code_block_evaluator import CodeBlockEvaluator, language_from_model_name\\nfrom evals.evaluators.openai-compatible_judge import OpenAI-compatibleJudgeEvaluator\\nfrom evals.evaluators.schema_evaluator import SchemaEvaluator\\n\"\"\"", "suggested_fix": "\"\"\"evals/evaluators/factory.py - Factory for creating evaluators based on model name and strategy.\\n\\nThis module provides functions to create instances of evaluators, allowing for easy swapping of evaluation strategies.\\n\"\"\""}], "summary": "The PR adds docstrings, deprecates ExactMatchEvaluator, and updates factory."}
 +JSONEOF
 +)
 +    local result
@@ -695,8 +695,8 @@ index 2594eaf..8f6f4a9 100644
 +    assert_equals 1 "$found"
 +}
 +
-+function test_watch_prs_reports_ollama_failure_details() {
++function test_watch_prs_reports_openai-compatible_failure_details() {
 +    local found
-+    found=$(grep -c 'Ollama request failed (host: ${ollama_host}, model: ${OLLAMA_MODEL}, http:' "${WATCH_PRS}" || true)
++    found=$(grep -c 'OpenAI-compatible request failed (host: ${openai-compatible_host}, model: ${LLM_MODEL}, http:' "${WATCH_PRS}" || true)
 +    assert_equals 1 "$found"
 +}

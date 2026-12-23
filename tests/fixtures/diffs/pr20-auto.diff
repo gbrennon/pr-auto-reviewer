@@ -408,21 +408,21 @@ index 5f71b37..ec6d4f3 100644
  
 -print(json.dumps(sys.stdin.read()))
 +print(json.dumps(sys.stdin.read()).rstrip("\n"))
-diff --git a/scripts/lib/ollama-client.sh b/scripts/lib/ollama-client.sh
+diff --git a/scripts/lib/openai-compatible-client.sh b/scripts/lib/openai-compatible-client.sh
 index a84c0d8..da3bd22 100755
---- a/scripts/lib/ollama-client.sh
-+++ b/scripts/lib/ollama-client.sh
+--- a/scripts/lib/openai-compatible-client.sh
++++ b/scripts/lib/openai-compatible-client.sh
 @@ -2,7 +2,7 @@
- # ollama-client.sh — Ollama API wrapper for code review.
+ # openai-compatible-client.sh — OpenAI-compatible API wrapper for code review.
  
- OLLAMA_HOST="${OLLAMA_HOST:-http://localhost:11434}"
--OLLAMA_MODEL="${OLLAMA_MODEL:-qwen2.5-coder:14b}"
-+OLLAMA_MODEL="${OLLAMA_MODEL:-code-review:latest}"
+ LLM_HOST="${LLM_HOST:-http://localhost:11434}"
+-LLM_MODEL="${LLM_MODEL:-qwen2.5-coder:14b}"
++LLM_MODEL="${LLM_MODEL:-code-review:latest}"
  
- # Resolve Ollama host - always try localhost first for local development
- resolve_ollama_host() {
-@@ -62,23 +62,8 @@ ollama_generate() {
- ollama_review() {
+ # Resolve OpenAI-compatible host - always try localhost first for local development
+ resolve_openai-compatible_host() {
+@@ -62,23 +62,8 @@ openai-compatible_generate() {
+ openai-compatible_review() {
    local diff="$1"
    
 -  local review_prompt="You are a code reviewer. Review the following git diff and provide constructive feedback. Focus on bugs, security issues, code quality, and potential improvements. Output in JSON format:
@@ -441,8 +441,8 @@ index a84c0d8..da3bd22 100755
 -${diff}"
 -
    local response
--  response=$(ollama_generate "$review_prompt")
-+  response=$(ollama_generate "$diff" "$OLLAMA_MODEL")
+-  response=$(openai-compatible_generate "$review_prompt")
++  response=$(openai-compatible_generate "$diff" "$LLM_MODEL")
    
    # Extract response field
    echo "$response" | python3 -c "import sys,json; print(json.load(sys.stdin).get('response',''))" 2>/dev/null || true

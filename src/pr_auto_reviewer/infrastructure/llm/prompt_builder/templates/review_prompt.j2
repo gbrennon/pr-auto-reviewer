@@ -87,13 +87,13 @@ If the commit message says "remove unused plugins" and the diff shows `-` lines 
 
 ### BAD Review (Hallucination) — DO NOT DO THIS:
 ```
-Issue: "The 'zsh-ollama-command' plugin is being removed. Ensure functionality is properly integrated or refactored."
+Issue: "The 'zsh-openai-compatible-command' plugin is being removed. Ensure functionality is properly integrated or refactored."
 ```
 **Why Wrong:** Commit says "remove unused plugins". The author is removing something unused. There is nothing to integrate or refactor. This is a hallucination that invents a problem where none exists.
 
 ### GOOD Review:
 ```json
-{"praise": [{"file": "zsh/zshrc", "description": "Good cleanup removing unused zsh-ollama-command plugin. Keeps the configuration minimal."}], "issues": [], "suggestions": []}
+{"praise": [{"file": "zsh/zshrc", "description": "Good cleanup removing unused zsh-openai-compatible-command plugin. Keeps the configuration minimal."}], "issues": [], "suggestions": []}
 ```
 
 ## BEFORE YOU RESPOND: MANDATORY CHECKLIST

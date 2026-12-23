@@ -23,14 +23,14 @@ index 0000000..a548661
 +# Default: */10 * * * * (every 10 minutes)
 +POLLING_CRON=*/10 * * * *
 +
-+# Ollama host URL
++# OpenAI-compatible host URL
 +# For podman: http://host.containers.internal:11434
 +# For docker: http://host.docker.internal:11434
-+OLLAMA_HOST=http://host.containers.internal:11434
++LLM_HOST=http://host.containers.internal:11434
 +
-+# Ollama model to use
-+# Must be pulled locally: ollama pull deepseek-coder:6.7b
-+OLLAMA_MODEL=deepseek-coder:6.7b
++# OpenAI-compatible model to use
++# Must be pulled locally: echo "Configure the model through LLM_MODEL" # deepseek-coder:6.7b
++LLM_MODEL=deepseek-coder:6.7b
 +
 +# Path to JSON state file (acts as database)
 +# Default: /data/reviewed_prs.json (in runner volume)
@@ -326,16 +326,16 @@ index 0000000..25d7172
 @@ -0,0 +1,154 @@
 +# AI Reviewer Setup
 +
-+Automated AI code review using local Ollama. Runs on local Forgejo Actions, posts reviews to Codeberg PRs.
++Automated AI code review using local OpenAI-compatible. Runs on local Forgejo Actions, posts reviews to Codeberg PRs.
 +
 +## Prerequisites
 +
-+### 1. Ollama Running
++### 1. OpenAI-compatible Running
 +
-+Ensure Ollama is accessible. If using the gb-ollama-container:
++Ensure OpenAI-compatible is accessible. If using the gb-openai-compatible-container:
 +
 +```bash
-+cd ~/repos/gbrennon/gb-ollama-container
++cd ~/repos/gbrennon/gb-openai-compatible-container
 +docker compose up -d
 +```
 +
@@ -344,10 +344,10 @@ index 0000000..25d7172
 +### 2. Pull the Model
 +
 +```bash
-+ollama pull deepseek-coder:6.7b
++echo "Configure the model through LLM_MODEL" # deepseek-coder:6.7b
 +```
 +
-+Or use a different model and update `OLLAMA_MODEL` in workflow.
++Or use a different model and update `LLM_MODEL` in workflow.
 +
 +### 3. Codeberg Personal Access Token
 +
@@ -374,8 +374,8 @@ index 0000000..25d7172
 +| Variable | Description | Default |
 +|----------|-------------|---------|
 +| `POLLING_CRON` | Cron expression for polling | `*/10 * * * *` (every 10 min) |
-+| `OLLAMA_HOST` | Ollama API endpoint | `http://host.containers.internal:11434` |
-+| `OLLAMA_MODEL` | Model to use | `deepseek-coder:6.7b` |
++| `LLM_HOST` | OpenAI-compatible API endpoint | `http://host.containers.internal:11434` |
++| `LLM_MODEL` | Model to use | `deepseek-coder:6.7b` |
 +| `DB_PATH` | Path to JSON state file | `/data/reviewed_prs.json` |
 +
 +## Workflow Behavior
@@ -396,7 +396,7 @@ index 0000000..25d7172
 +
 +### 4. Get Diff & Review
 +- Fetches PR diff: `GET /repos/{owner}/{repo}/pulls/{number}.diff`
-+- Sends diff to Ollama with review prompt
++- Sends diff to OpenAI-compatible with review prompt
 +- Parses response
 +
 +### 5. Post Review Comment
@@ -461,7 +461,7 @@ index 0000000..25d7172
 +
 +```yaml
 +env:
-+  OLLAMA_MODEL: 'codellama:7b'
++  LLM_MODEL: 'codellama:7b'
 +```
 +
 +### Add Review Criteria
@@ -501,27 +501,27 @@ index 0000000..143a6ef
 +docker compose logs forgejo-runner
 +```
 +
-+## Ollama Connection Failed
++## OpenAI-compatible Connection Failed
 +
-+### Error: `Connection refused` or `Cannot connect to Ollama`
++### Error: `Connection refused` or `Cannot connect to OpenAI-compatible`
 +
-+**Cause:** Ollama not reachable from runner container
++**Cause:** OpenAI-compatible not reachable from runner container
 +
 +**Solutions:**
 +
 +1. **For podman**, use `host.containers.internal`:
 +   ```yaml
 +   env:
-+     OLLAMA_HOST: http://host.containers.internal:11434
++     LLM_HOST: http://host.containers.internal:11434
 +   ```
 +
 +2. **For docker**, use `host.docker.internal`:
 +   ```yaml
 +   env:
-+     OLLAMA_HOST: http://host.docker.internal:11434
++     LLM_HOST: http://host.docker.internal:11434
 +   ```
 +
-+3. **Verify Ollama is running**:
++3. **Verify OpenAI-compatible is running**:
 +   ```bash
 +   curl http://localhost:11434/api/tags
 +   ```
@@ -536,12 +536,12 @@ index 0000000..143a6ef
 +
 +**Solution:**
 +```bash
-+# Pull the model on the host running Ollama
-+ollama pull deepseek-coder:6.7b
++# Pull the model on the host running OpenAI-compatible
++echo "Configure the model through LLM_MODEL" # deepseek-coder:6.7b
 +
 +# Or update workflow to use available model
 +env:
-+  OLLAMA_MODEL: 'codellama:7b'
++  LLM_MODEL: 'codellama:7b'
 +```
 +
 +## Codeberg API Errors
@@ -647,7 +647,7 @@ index 0000000..143a6ef
 +curl -H "Authorization: token $CODEBERG_TOKEN" \
 +  "https://codeberg.org/api/v1/repos/OWNER/REPO/pulls"
 +
-+# Test Ollama
++# Test OpenAI-compatible
 +curl http://localhost:11434/api/tags
 +```
 +
@@ -657,7 +657,7 @@ index 0000000..143a6ef
 +
 +1. Check workflow logs for specific error messages
 +2. Verify all secrets are correctly configured
-+3. Ensure Ollama is accessible from runner container
++3. Ensure OpenAI-compatible is accessible from runner container
 +4. Test APIs manually with curl
 \ No newline at end of file
 diff --git a/docs/04-testing.md b/docs/04-testing.md
@@ -1083,7 +1083,7 @@ index 0000000..98b15e4
 +source "$SCRIPT_DIR/lib/check-env.sh"
 +source "$SCRIPT_DIR/lib/api.sh"
 +
-+check_required_vars CODEBERG_TOKEN REPO_OWNER REPO_NAME DB_FILE STATE OLLAMA_HOST OLLAMA_MODEL
++check_required_vars CODEBERG_TOKEN REPO_OWNER REPO_NAME DB_FILE STATE LLM_HOST LLM_MODEL
 +
 +mkdir -p "$(dirname "$DB_FILE")"
 +
@@ -1137,24 +1137,24 @@ index 0000000..98b15e4
 +        continue
 +    fi
 +
-+    echo "  Sending to Ollama for review..."
-+    OLLAMA_RESPONSE=$(curl -s -X POST "$OLLAMA_HOST/api/generate" \
++    echo "  Sending to OpenAI-compatible for review..."
++    OPENAI_COMPATIBLE_RESPONSE=$(curl -s -X POST "$LLM_HOST/api/generate" \
 +        -H "Content-Type: application/json" \
 +        -d "{
-+            \"model\": \"$OLLAMA_MODEL\",
++            \"model\": \"$LLM_MODEL\",
 +            \"prompt\": \"You are a code reviewer. Review the following git diff and provide constructive feedback. Focus on bugs, security issues, code quality, and potential improvements. Output in markdown format with these sections:\n\n## Issues Found\n- (line/section) - issue description\n\n## Suggestions\n- (line/section) - suggestion\n\n## Summary\nOne sentence overall assessment.\n\nDIFF:\n$DIFF\",
 +            \"stream\": false
 +          }")
 +
-+    REVIEW_BODY=$(echo "$OLLAMA_RESPONSE" | jq -r '.response // empty')
++    REVIEW_BODY=$(echo "$OPENAI_COMPATIBLE_RESPONSE" | jq -r '.response // empty')
 +
 +    if [ -z "$REVIEW_BODY" ]; then
-+        echo "  Error: No response from Ollama"
++        echo "  Error: No response from OpenAI-compatible"
 +        continue
 +    fi
 +
 +    echo "  Posting review comment..."
-+    COMMENT_BODY="## AI Code Review\n\n$REVIEW_BODY\n\n---\n*Review by $OLLAMA_MODEL via Forgejo Actions*"
++    COMMENT_BODY="## AI Code Review\n\n$REVIEW_BODY\n\n---\n*Review by $LLM_MODEL via Forgejo Actions*"
 +
 +    post_issue_comment "$PR_NUMBER" "$COMMENT_BODY"
 +

@@ -140,7 +140,7 @@
 │ ┌──────────────────────────────────────────────────────────┐   │
 │ │ llm_review.review_prompt(composed_prompt)                │   │
 │ │                                                          │   │
-│ │ OllamaLlmAdapter                                         │   │
+│ │ OpenAI-compatibleLlmAdapter                                         │   │
 │ │  ┌──────────────────────────────────────────────────┐   │   │
 │ │  │ Split prompt at "\n\n---\n\n":                    │   │   │
 │ │  │   system_text = first fragment (reviewer-system-  │   │   │
@@ -185,7 +185,7 @@
 │ │    - Max retries: LLM_MAX_RETRIES (default 5)          │   │   │
 │ │    - On unparseable: builds correction prompt          │   │   │
 │ │    - On token exhaustion: restarts                     │   │   │
-│ │    - Dumps prompts to /tmp/ollama-prompt-try*.txt      │   │   │
+│ │    - Dumps prompts to /tmp/openai-compatible-prompt-try*.txt      │   │   │
 │ └──────────────────────────────────────────────────────────┘   │
 │                    │                                            │
 │ 4.3.7 ADD DETERMINISTIC FINDINGS                               │

@@ -1607,7 +1607,7 @@ index 0000000..3167a9a
 +from .git_platform.comment_reader import GitCommentReaderAdapter
 +from .git_platform.comment_publisher import GitCommentPublisherAdapter
 +from .git_platform.issue_tracker import GitIssueTrackerAdapter
-+from .llm import OllamaLlmAdapter
++from .llm import OpenAI-compatibleLlmAdapter
 +
 +__all__ = [
 +    "GitPlatformHttpClient",
@@ -1621,7 +1621,7 @@ index 0000000..3167a9a
 +    "GitCommentReaderAdapter",
 +    "GitCommentPublisherAdapter",
 +    "GitIssueTrackerAdapter",
-+    "OllamaLlmAdapter",
++    "OpenAI-compatibleLlmAdapter",
 +]
 diff --git a/src/pr_auto_reviewer/infrastructure/client/__init__.py b/src/pr_auto_reviewer/infrastructure/client/__init__.py
 new file mode 100644
@@ -1793,8 +1793,8 @@ index 0000000..ffc17a8
 +    forgejo_host: str = "https://codeberg.org/api/v1"
 +    forgejo_reviewer_token: Optional[str] = None
 +    forgejo_reviewer_username: Optional[str] = None
-+    ollama_host: str = "http://localhost:11434"
-+    ollama_model: Optional[str] = None
++    openai-compatible_host: str = "http://localhost:11434"
++    openai-compatible_model: Optional[str] = None
 +    poll_interval: int = 60
 +    debug: bool = False
 +
@@ -1867,8 +1867,8 @@ index 0000000..ffc17a8
 +        ),
 +        forgejo_reviewer_token=os.environ.get("FORGEJO_REVIEWER_TOKEN", "").strip() or None,
 +        forgejo_reviewer_username=os.environ.get("FORGEJO_REVIEWER_USERNAME", "").strip() or None,
-+        ollama_host=os.environ.get("OLLAMA_HOST", "http://localhost:11434").strip(),
-+        ollama_model=os.environ.get("OLLAMA_MODEL", "").strip() or None,
++        openai-compatible_host=os.environ.get("LLM_HOST", "http://localhost:11434").strip(),
++        openai-compatible_model=os.environ.get("LLM_MODEL", "").strip() or None,
 +        poll_interval=int(os.environ.get("POLL_INTERVAL", "60")),
 +        debug=os.environ.get("DEBUG", "0") == "1",
 +    )
@@ -2572,17 +2572,17 @@ index 0000000..85253d2
 --- /dev/null
 +++ b/src/pr_auto_reviewer/infrastructure/llm/__init__.py
 @@ -0,0 +1,4 @@
-+from .ollama_llm_adapter import OllamaLlmAdapter
++from .openai-compatible_llm_adapter import OpenAI-compatibleLlmAdapter
 +
-+__all__ = ["OllamaLlmAdapter"]
++__all__ = ["OpenAI-compatibleLlmAdapter"]
 +
-diff --git a/src/pr_auto_reviewer/infrastructure/llm/ollama_llm_adapter.py b/src/pr_auto_reviewer/infrastructure/llm/ollama_llm_adapter.py
+diff --git a/src/pr_auto_reviewer/infrastructure/llm/openai-compatible_llm_adapter.py b/src/pr_auto_reviewer/infrastructure/llm/openai-compatible_llm_adapter.py
 new file mode 100644
 index 0000000..e68ff11
 --- /dev/null
-+++ b/src/pr_auto_reviewer/infrastructure/llm/ollama_llm_adapter.py
++++ b/src/pr_auto_reviewer/infrastructure/llm/openai-compatible_llm_adapter.py
 @@ -0,0 +1,216 @@
-+"""OllamaLlmAdapter — implements LlmReviewPort using a local Ollama instance."""
++"""OpenAI-compatibleLlmAdapter — implements LlmReviewPort using a local OpenAI-compatible instance."""
 +
 +import json
 +import logging
@@ -2603,8 +2603,8 @@ index 0000000..e68ff11
 +logger = logging.getLogger(__name__)
 +
 +
-+class OllamaLlmAdapter(LlmReviewPort):
-+    """Call a local Ollama instance to review a pull-request diff."""
++class OpenAI-compatibleLlmAdapter(LlmReviewPort):
++    """Call a local OpenAI-compatible instance to review a pull-request diff."""
 +
 +    def __init__(self, host: str, model: str) -> None:
 +        self._host = host.rstrip("/")
@@ -2622,20 +2622,20 @@ index 0000000..e68ff11
 +            response.raise_for_status()
 +        except requests.RequestException as exc:
 +            raise LlmUnavailableError(
-+                f"Ollama @ {self._host} unreachable or error: {exc}"
++                f"OpenAI-compatible @ {self._host} unreachable or error: {exc}"
 +            ) from exc
 +
 +        try:
 +            body: dict[str, Any] = response.json()
 +        except json.JSONDecodeError as exc:
 +            raise LlmUnavailableError(
-+                f"Ollama returned invalid JSON: {exc}"
++                f"OpenAI-compatible returned invalid JSON: {exc}"
 +            ) from exc
 +
 +        raw_text: str = body.get("response", "")
 +        if not raw_text:
 +            raise LlmUnavailableError(
-+                "Ollama returned an empty response — model may have failed silently."
++                "OpenAI-compatible returned an empty response — model may have failed silently."
 +            )
 +
 +        return _ReviewResponseParser.parse(raw_text, self._model)

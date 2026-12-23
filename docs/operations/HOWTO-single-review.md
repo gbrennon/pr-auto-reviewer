@@ -123,7 +123,7 @@ See [docs/tokens/](../tokens/README.md) for full instructions on creating tokens
 |---------|-------|
 | `403 Forbidden` | Token missing write permissions, or reviewer is PR author |
 | `401 Unauthorized` | Invalid/expired token or wrong auth header format |
-| `Ollama call failed` | Ollama not running or model not pulled |
+| `OpenAI-compatible call failed` | OpenAI-compatible not running or model not pulled |
 | `Empty diff` | PR has no changes or clone failed |
 
 ### Debug Tips
@@ -135,7 +135,7 @@ uv run python -m pr_auto_reviewer review -r owner/repo -p N -v
 # Test without posting (terminal mode)
 REVIEW_OUTPUT=terminal uv run python -m pr_auto_reviewer review -r owner/repo -p N
 
-# Check Ollama
+# Check OpenAI-compatible
 curl http://localhost:11434/api/tags
 
 # View state file

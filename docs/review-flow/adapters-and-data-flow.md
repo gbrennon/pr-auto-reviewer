@@ -55,11 +55,11 @@
   GET  /user                                  (auth check)
 ```
 
-### 5.2. LLM Adapter / Ollama Communication
+### 5.2. LLM Adapter / OpenAI-compatible Communication
 
 ```
 ┌─────────────────────────────────────────────────────────┐
-│                    OllamaLlmAdapter                      │
+│                    OpenAI-compatibleLlmAdapter                      │
 │                                                          │
 │  review_prompt(composed_prompt)                          │
 │    │                                                     │
@@ -94,7 +94,7 @@
 │    - Max retries: LLM_MAX_RETRIES                        │
 │    - On parse error: RetryPromptBuilder builds           │
 │      correction prompt with error details                │
-│    - Dumps each attempt to /tmp/ollama-prompt-try*.txt   │
+│    - Dumps each attempt to /tmp/openai-compatible-prompt-try*.txt   │
 └─────────────────────────────────────────────────────────┘
 ```
 
@@ -207,7 +207,7 @@
                ▼                            │   │   │
       ┌────────────────┐                    │   │   │
       │ LlmReviewPort  │                    │   │   │
-      │ .review_prompt │────────────────────┼───┼───┼──────▶ Ollama
+      │ .review_prompt │────────────────────┼───┼───┼──────▶ OpenAI-compatible
       └────────────────┘                    │   │   │
                │                            │   │   │
                ▼                            │   │   │

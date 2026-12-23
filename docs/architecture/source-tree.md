@@ -225,9 +225,9 @@ src/pr_auto_reviewer/
 │   │   └── ssh_clone_url_resolver.py
 │   ├── llm/
 │   │   ├── __init__.py
-│   │   ├── ollama_llm_adapter.py
-│   │   ├── ollama_chat_client.py
-│   │   ├── ollama_agent_adapter.py
+│   │   ├── openai-compatible_llm_adapter.py
+│   │   ├── openai-compatible_chat_client.py
+│   │   ├── openai-compatible_agent_adapter.py
 │   │   ├── prompt_builder.py
 │   │   ├── prompt_budget.py
 │   │   ├── response_normalizer.py
