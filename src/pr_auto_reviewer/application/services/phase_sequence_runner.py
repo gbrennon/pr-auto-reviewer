@@ -28,6 +28,9 @@ from pr_auto_reviewer.domain.messages.commands.run_agent_conversation_command im
 from pr_auto_reviewer.domain.messages.events.phase_completed_event import (
     PhaseCompletedEvent,
 )
+from pr_auto_reviewer.domain.value_objects.conversation_message import (
+    ConversationMessage,
+)
 from pr_auto_reviewer.domain.value_objects.conversation_prompt import (
     ConversationPrompt,
 )
@@ -298,10 +301,6 @@ class PhaseSequenceRunner:
         control = state.context.execution_control
         if control is None or control.phase_index != index or control.checkpoint is None:
             return ()
-        from pr_auto_reviewer.domain.value_objects.conversation_message import (
-            ConversationMessage,
-        )
-
         return tuple(
             ConversationMessage(role=role, content=content)
             for role, content in control.checkpoint.messages

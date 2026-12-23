@@ -152,6 +152,43 @@ class TestPhaseSequenceRunner:
             for call in manager.brief.call_args_list
         )
 
+    def test_static_manager_brief_is_used_without_manager(self) -> None:
+        phase = ReviewPhase(
+            phase_id="diff",
+            phase_name="Diff Review",
+            system_prompt="review the diff",
+        )
+        dependencies = MultiPhaseReviewDependencies(
+            command_bus=MagicMock(),
+            tool_factory=lambda *_: object(),
+            logger=FakeLoggerPort(),
+        )
+        runner = PhaseSequenceRunner(dependencies)
+        runner._run_phase = MagicMock(
+            return_value=PhaseResult(
+                llm_verdict="approved",
+                llm_reason="complete",
+                llm_summary="summary",
+            )
+        )
+        context = ReviewExecutionContext(
+            repo_path=Path("."),
+            changed_files=("src/example.py",),
+            model="test-model",
+        )
+        state = PhaseSequenceState(
+            ReviewPlan(
+                phases=(phase,),
+                methodology="inspect",
+                manager_brief="static assignment",
+            ),
+            context,
+        )
+
+        runner._run_iteration(state, 0, phase)
+
+        assert "static assignment" in runner._run_phase.call_args.args[0].prompt
+
     def test_resume_restores_phase_aggregate_and_phase_index(self) -> None:
         phase_one = ReviewPhase(
             phase_id="branch",
