@@ -90,6 +90,105 @@ class TestPhaseSequenceRunner:
         assert run_phase.call_args_list[0].args[0].continuation_messages == ()
         assert run_phase.call_args_list[1].args[0].continuation_messages == ()
 
+    def test_manager_assignments_reach_each_phase_prompt(self) -> None:
+        first = ReviewPhase(
+            phase_id="diff",
+            phase_name="Diff Review",
+            system_prompt="review the diff",
+        )
+        second = ReviewPhase(
+            phase_id="branch",
+            phase_name="Branch Review",
+            system_prompt="review the branch",
+        )
+        manager = MagicMock()
+        manager.brief.side_effect = (
+            "initial focused assignment",
+            "next focused assignment",
+        )
+        dependencies = MultiPhaseReviewDependencies(
+            command_bus=MagicMock(),
+            tool_factory=lambda *_: object(),
+            logger=FakeLoggerPort(),
+            manager=manager,
+        )
+        runner = PhaseSequenceRunner(dependencies)
+        runner._run_phase = MagicMock(
+            side_effect=(
+                PhaseResult(
+                    llm_verdict="approved",
+                    llm_reason="first complete",
+                    llm_summary="first summary",
+                ),
+                PhaseResult(
+                    llm_verdict="approved",
+                    llm_reason="second complete",
+                    llm_summary="second summary",
+                ),
+            )
+        )
+        context = ReviewExecutionContext(
+            repo_path=Path("."),
+            changed_files=("src/example.py",),
+            model="test-model",
+        )
+
+        runner.run(
+            ReviewPlan(
+                phases=(first, second),
+                methodology="inspect and verify",
+                manager_brief="static plan assignment",
+            ),
+            context,
+        )
+
+        prompts = [call.args[0].prompt for call in runner._run_phase.call_args_list]
+        assert "initial focused assignment" in prompts[0]
+        assert "next focused assignment" in prompts[1]
+        assert "static plan assignment" not in prompts[0]
+        assert "static plan assignment" not in prompts[1]
+        assert all(
+            "src/example.py" in call.kwargs["findings_summary"]
+            for call in manager.brief.call_args_list
+        )
+
+    def test_static_manager_brief_is_used_without_manager(self) -> None:
+        phase = ReviewPhase(
+            phase_id="diff",
+            phase_name="Diff Review",
+            system_prompt="review the diff",
+        )
+        dependencies = MultiPhaseReviewDependencies(
+            command_bus=MagicMock(),
+            tool_factory=lambda *_: object(),
+            logger=FakeLoggerPort(),
+        )
+        runner = PhaseSequenceRunner(dependencies)
+        runner._run_phase = MagicMock(
+            return_value=PhaseResult(
+                llm_verdict="approved",
+                llm_reason="complete",
+                llm_summary="summary",
+            )
+        )
+        context = ReviewExecutionContext(
+            repo_path=Path("."),
+            changed_files=("src/example.py",),
+            model="test-model",
+        )
+        state = PhaseSequenceState(
+            ReviewPlan(
+                phases=(phase,),
+                methodology="inspect",
+                manager_brief="static assignment",
+            ),
+            context,
+        )
+
+        runner._run_iteration(state, 0, phase)
+
+        assert "static assignment" in runner._run_phase.call_args.args[0].prompt
+
     def test_resume_restores_phase_aggregate_and_phase_index(self) -> None:
         phase_one = ReviewPhase(
             phase_id="branch",
