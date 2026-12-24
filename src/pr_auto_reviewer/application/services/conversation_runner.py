@@ -88,9 +88,17 @@ class ConversationRunner:
 
     def run(self, command: RunAgentConversationCommand) -> PhaseResult:
         """Run the conversation until a result or bounded exhaustion."""
+        self._dependencies.logger.info(
+            f"LIFECYCLE event=conversation_started phase={command.phase_name or 'unknown'} "
+            f"purpose={command.purpose} review_session={command.review_session}"
+        )
         state, context = self._initial_state(command)
         pending = self._pending_terminal_result(command)
         if pending is not None:
+            self._dependencies.logger.info(
+                f"LIFECYCLE event=conversation_resumed phase={command.phase_name or 'unknown'} "
+                f"turn={state.guardrails.turn}"
+            )
             return replace(
                 pending,
                 conversation_messages=tuple(state.messages),
