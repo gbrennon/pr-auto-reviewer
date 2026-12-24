@@ -30,11 +30,14 @@ class CommandLineInterface:
         """Parse arguments and dispatch the selected command."""
         parser = self._build_parser()
         args = parser.parse_args(argv)
+        if args.command is None:
+            parser.print_help()
+            return
         self._dispatch(args)
 
     def _build_parser(self) -> argparse.ArgumentParser:
         parser = argparse.ArgumentParser(description="PR AI Auto-Reviewer")
-        subparsers = parser.add_subparsers(dest="command", required=True)
+        subparsers = parser.add_subparsers(dest="command")
         self._add_service_parsers(subparsers)
         self._add_action_parsers(subparsers)
         return parser
