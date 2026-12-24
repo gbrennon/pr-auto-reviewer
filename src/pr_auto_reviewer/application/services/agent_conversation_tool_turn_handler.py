@@ -146,7 +146,15 @@ class ToolTurnHandler:
                 state.read_file_replays.get(call_key, 0) + 1
             )
         state.seen_tool_calls.add(call_key)
+        self._logger.info(
+            f"LIFECYCLE event=tool_started tool={tool_call.tool_name} "
+            f"turn={state.guardrails.turn}"
+        )
         result = context.command.tool_execution.execute_tool(tool_call)
+        self._logger.info(
+            f"LIFECYCLE event=tool_completed tool={tool_call.tool_name} "
+            f"turn={state.guardrails.turn} status={result.status}"
+        )
         state.turn_state = state.turn_state.transition(
             ConversationTurnState.TOOL_EXECUTED
         )
