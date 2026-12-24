@@ -41,6 +41,9 @@ from pr_auto_reviewer.domain.messages.commands.register_issue_command import (
 from pr_auto_reviewer.domain.messages.events.phase_completed_event import (
     PhaseCompletedEvent,
 )
+from pr_auto_reviewer.domain.messages.events.review_phase_started_event import (
+    ReviewPhaseStartedEvent,
+)
 from pr_auto_reviewer.domain.messages.events.review_turn_parsed_event import (
     ReviewTurnParsedEvent,
 )
@@ -174,6 +177,9 @@ class CompositionRoot:
         config_reloader = ShaConfigReloader(user_cfg_path, ConfigLoader())
 
         event_handler = DaemonRuntimeStateEventHandler(runtime_state)
+        self.container.event_bus.subscribe(
+            ReviewPhaseStartedEvent, event_handler.handle_phase_started
+        )
         self.container.event_bus.subscribe(
             PhaseCompletedEvent, event_handler.handle_phase_completed
         )
