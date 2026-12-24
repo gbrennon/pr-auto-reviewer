@@ -205,16 +205,7 @@ class ReviewAttemptRunner:
     ) -> str:
         """Describe loss counts and require evidence re-examination."""
         explanation = outcome.review.summary or outcome.review.reason
-        escalation = (
-            "Re-examine the source evidence for every reported candidate. "
-            "An APPROVED review must include at least one published, "
-            "non-blocking finding and at least one concrete architecture "
-            "suggestion grounded in the changed code. A "
-            "CHANGES_REQUESTED review must include at least one published "
-            "blocking finding. Suggestions are improvement opportunities, "
-            "not defects. Do not target a number of findings or invent an "
-            "issue."
-        )
+        escalation = self._feedback_escalation(outcome)
         renderer = self._dependencies.prompt_renderer
         if renderer is not None:
             return renderer.render(
@@ -245,6 +236,23 @@ class ReviewAttemptRunner:
             "An empty review is not publishable. Return a source-grounded "
             "finding when evidence supports one; otherwise explain the "
             "bounded failure."
+        )
+
+    def _feedback_escalation(self, outcome: _PhaseRunOutcome) -> str:
+        if outcome.reported_count == 0 and outcome.sufficiency.coverage_gap_count:
+            return (
+                "Complete the unread changed-file coverage before concluding. "
+                "Do not invent findings to satisfy coverage; an approved clean "
+                "review is valid once the required files are inspected."
+            )
+        return (
+            "Re-examine the source evidence for every reported candidate. "
+            "An APPROVED review must include at least one published, "
+            "non-blocking finding and at least one concrete architecture "
+            "suggestion grounded in the changed code. A CHANGES_REQUESTED "
+            "review must include at least one published blocking finding. "
+            "Suggestions are improvement opportunities, not defects. Do not "
+            "target a number of findings or invent an issue."
         )
 
     def _attempt_evidence(
