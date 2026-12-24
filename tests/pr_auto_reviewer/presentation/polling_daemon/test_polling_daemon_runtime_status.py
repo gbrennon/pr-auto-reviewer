@@ -443,7 +443,8 @@ class TestPollingDaemonRuntimeStatus:
         error_status = statuses[-1]
         assert error_status.state == DaemonState.ERROR
         assert error_status.last_error == expected_message
-        assert error_status.current_review is None
+        assert error_status.current_review is not None
+        assert error_status.current_review.lifecycle_state == "failed"
 
     @pytest.mark.parametrize(
         ("cause_type", "cause_message"),
