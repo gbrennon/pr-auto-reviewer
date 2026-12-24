@@ -5,7 +5,11 @@ from unittest.mock import call, patch
 
 import pytest
 
-from pr_auto_reviewer.presentation.cli.command_line_interface import SERVICE_NAME, main
+from pr_auto_reviewer.presentation.cli.command_line_interface import (
+    SERVICE_NAME,
+    CommandLineInterface,
+    main,
+)
 from pr_auto_reviewer.presentation.cli.settings_cli import SettingsCli
 from pr_auto_reviewer.presentation.composition_root import read_service_logs
 
@@ -103,6 +107,15 @@ class TestCliServiceCommands:
             main()
 
         assert exc_info.value.code == 0
+
+    def test_empty_invocation_prints_help(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        CommandLineInterface().run([])
+
+        output = capsys.readouterr().out
+        assert "usage:" in output
+        assert "{start,stop,status" in output
 
     def test_watch_mode_clears_stale_once_flag(self) -> None:
         with (
