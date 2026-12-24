@@ -61,6 +61,9 @@ class TestDaemonRuntimeStateEventHandler:
         assert state_port.record_status.called
         recorded = state_port.record_status.call_args[0][0]
         assert recorded.current_review.phase_name == "Bug Hunt"
+        assert recorded.current_review.lifecycle_state == "phase_completed"
+        assert recorded.current_review.activity_message == "Phase completed: Bug Hunt"
+
     def test_phase_started_merges_metadata_and_resets_stale_turn_details(
         self,
     ) -> None:
@@ -109,7 +112,8 @@ class TestDaemonRuntimeStateEventHandler:
         assert review.max_turns == 14
         assert review.last_tool_call == ""
         assert review.last_tool_args == ""
-
+        assert review.lifecycle_state == "phase_started"
+        assert review.activity_message == "Phase started: Bug Hunt"
 
     def test_updates_turn_and_tool_on_turn_parsed_event(self) -> None:
         state_port = MagicMock()
@@ -150,6 +154,8 @@ class TestDaemonRuntimeStateEventHandler:
         recorded = state_port.record_status.call_args[0][0]
         assert recorded.current_review.current_turn == 4
         assert recorded.current_review.last_tool_call == "read_file"
+        assert recorded.current_review.lifecycle_state == "turn_in_progress"
+        assert recorded.current_review.activity_message == "Turn 4: read_file"
         assert recorded.current_review.phase_name == "Bug Hunt"
         assert recorded.current_review.phase_index == 1
         assert recorded.current_review.total_phases == 4
