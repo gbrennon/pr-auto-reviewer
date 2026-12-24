@@ -368,6 +368,8 @@ class JsonDaemonRuntimeStateStore(DaemonRuntimeStatePort, ReviewCheckpointStoreP
                 "max_turns": review.max_turns,
                 "last_tool_call": review.last_tool_call,
                 "last_tool_args": review.last_tool_args,
+                "lifecycle_state": review.lifecycle_state,
+                "activity_message": review.activity_message,
             }
         return data
 
@@ -390,6 +392,8 @@ class JsonDaemonRuntimeStateStore(DaemonRuntimeStatePort, ReviewCheckpointStoreP
                 max_turns=int(review_data.get("max_turns", 0)),
                 last_tool_call=str(review_data.get("last_tool_call", "")),
                 last_tool_args=str(review_data.get("last_tool_args", "")),
+                lifecycle_state=str(review_data.get("lifecycle_state", "reviewing")),
+                activity_message=str(review_data.get("activity_message", "")),
             )
         allowed = tuple(data.get("allowed_repositories", []))
         return DaemonRuntimeStatus(

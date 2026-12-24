@@ -28,6 +28,9 @@ from pr_auto_reviewer.domain.messages.commands.run_agent_conversation_command im
 from pr_auto_reviewer.domain.messages.events.phase_completed_event import (
     PhaseCompletedEvent,
 )
+from pr_auto_reviewer.domain.messages.events.review_phase_started_event import (
+    ReviewPhaseStartedEvent,
+)
 from pr_auto_reviewer.domain.value_objects.conversation_message import (
     ConversationMessage,
 )
@@ -142,6 +145,7 @@ class PhaseSequenceRunner:
             continuation_messages=continuation_messages,
             phase_index=index,
         )
+        self._publish_phase_started(state, index, phase)
         result = self._run_phase(request)
         rerun = lambda corrected, ids: self._run_phase(
             replace(
@@ -445,6 +449,19 @@ class PhaseSequenceRunner:
         if role == SubAgentRole.ARCHITECT:
             return ConversationPurpose.ARCHITECT_PHASE
         return ConversationPurpose.REVIEWER_PHASE
+
+    def _publish_phase_started(
+        self, state: PhaseSequenceState, index: int, phase: ReviewPhase
+    ) -> None:
+        event = ReviewPhaseStartedEvent(
+            phase_name=phase.phase_name,
+            phase_index=index,
+            total_phases=len(state.plan.phases),
+            subagent_role=phase.role.role if phase.role is not None else "reviewer",
+            max_turns=0,
+        )
+        if self._dependencies.event_bus is not None:
+            self._dependencies.event_bus.publish(event)
 
     def _publish_phase(self, phase: ReviewPhase, result: PhaseResult, total: int) -> None:
         event = PhaseCompletedEvent(

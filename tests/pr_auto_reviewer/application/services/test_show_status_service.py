@@ -367,6 +367,8 @@ class TestShowStatusService:
                     "max_turns": 10,
                     "last_tool_call": "read_file",
                     "last_tool_args": "src/main.py",
+                    "lifecycle_state": "reviewing",
+                    "activity_message": "",
                 },
                 "last_error": "previous failure",
                 "last_error_at": "2026-11-09T17:00:00Z",

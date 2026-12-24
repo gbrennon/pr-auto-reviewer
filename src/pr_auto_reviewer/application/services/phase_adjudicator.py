@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pr_auto_reviewer.domain.exceptions.advisor_blocked_error import AdvisorBlockedError
+from pr_auto_reviewer.domain.exceptions.domain_error import DomainError
 from pr_auto_reviewer.domain.value_objects.advisor_directive import AdvisorDirective
 from pr_auto_reviewer.domain.value_objects.conversation_prompt import (
     ConversationPrompt,
@@ -35,16 +35,64 @@ class PhaseAdjudicator:
         current = request
         retry_limit = 2
         for attempt in range(retry_limit):
+            self._dependencies.logger.info(
+                f"LIFECYCLE event=advisor_assessment phase={phase.phase_name} "
+                f"attempt={attempt + 1}/{retry_limit}"
+            )
             directive = self._assess(phase, current)
             if not directive.blocks_output:
                 return current.phase_result
-            current = self._restart(phase, current, directive)
+            self._dependencies.logger.info(
+                f"LIFECYCLE event=advisor_retry phase={phase.phase_name} "
+                f"attempt={attempt + 1}/{retry_limit} grade={directive.grade}"
+            )
             if attempt == retry_limit - 1:
-                raise AdvisorBlockedError(
-                    f"Advisor blocked phase {phase.phase_name} after "
-                    f"{retry_limit} bounded correction attempt(s)."
-                )
+                return self._recover_with_peer(phase, current, directive)
+            current = self._restart(phase, current, directive)
         raise RuntimeError("Unreachable: max_retries must be positive")
+
+    def _recover_with_peer(
+        self,
+        phase: ReviewPhase,
+        request: PhaseAdjudicationRequest,
+        directive: AdvisorDirective,
+    ) -> PhaseResult:
+        manager = self._dependencies.manager
+        if manager is None:
+            self._dependencies.logger.warning(
+                f"Advisor blocked phase {phase.phase_name}; "
+                "continuing with the latest phase result because no peer is configured"
+            )
+            return request.phase_result
+        self._dependencies.logger.info(
+            f"LIFECYCLE event=advisor_peer_escalation phase={phase.phase_name}"
+        )
+        try:
+            assignment = manager.brief(
+                phase=phase,
+                findings_summary=(
+                    f"Advisor feedback: {directive.feedback}\n"
+                    f"{self._evidence(request.prompt, request.assignment, request.phase_result)}"
+                ),
+                interaction=ReviewInteractionContext(
+                    review_session=request.context.review_session,
+                    pr_identifier_service=request.context.pr_identifier_service,
+                ),
+            )
+            recovered = self._restart(phase, request, directive, assignment)
+            self._dependencies.logger.info(
+                f"LIFECYCLE event=advisor_peer_recovery phase={phase.phase_name}"
+            )
+            return recovered.phase_result
+        except (DomainError, RuntimeError) as error:
+            self._dependencies.logger.warning(
+                f"Advisor peer recovery failed for phase {phase.phase_name}: {error}; "
+                "continuing with the latest phase result"
+            )
+            self._dependencies.logger.info(
+                f"LIFECYCLE event=advisor_fallback phase={phase.phase_name}"
+            )
+            return request.phase_result
 
     def _assess(
         self,
@@ -68,9 +116,9 @@ class PhaseAdjudicator:
         phase: ReviewPhase,
         request: PhaseAdjudicationRequest,
         directive: AdvisorDirective,
+        manager_replan: str = "",
     ) -> PhaseAdjudicationRequest:
         correction = self._correction(request, directive)
-        manager_replan = ""
         corrected_prompt = self._corrected_prompt(
             request.prompt, correction, manager_replan
         )

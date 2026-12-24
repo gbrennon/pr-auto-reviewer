@@ -555,6 +555,47 @@ class TestPollingDaemon:
             head_sha="abc123",
         )
 
+    def test_execution_control_skip_emits_review_skipped_event(
+        self, mock_review_service: MagicMock
+    ) -> None:
+        config = PollingDaemonConfig(
+            poll_interval_seconds=1,
+            repos_filter=None,
+            run_once=False,
+        )
+        open_pr = OpenPullRequest(
+            pr_id=PullRequestId(repository="owner/repo1", number=1),
+            head_sha=CommitSha("abc123"),
+            title="Fix bug",
+            is_draft=False,
+        )
+        coordinator = MagicMock()
+        coordinator.prepare.return_value = ReviewExecutionPreparation(
+            control=None,
+            should_skip=True,
+        )
+        daemon = PollingDaemon(
+            config=config,
+            repo_lister=MockRepoLister([RepoInfo("owner/repo1")]),
+            pr_lister=MockPrLister([open_pr]),
+            review_service=mock_review_service,
+            execution_control_service=coordinator,
+        )
+        daemon._current_cycle = 1
+
+        with patch(
+            "pr_auto_reviewer.presentation.polling_daemon.polling_daemon.logger"
+        ) as mock_logger:
+            daemon._process_pr(open_pr)
+
+        mock_logger.info.assert_any_call(
+            "LIFECYCLE event=review_skipped repository=%s pr=%d reason=%s",
+            "owner/repo1",
+            1,
+            "execution_control",
+        )
+        mock_review_service.execute.assert_not_called()
+
     def test_pause_retains_shared_execution_control(
         self, mock_review_service: MagicMock
     ) -> None:

@@ -57,6 +57,12 @@ class StatusSnapshotMapper:
                 max_turns=cast(int, review_payload["max_turns"]),
                 last_tool_call=cast(str, review_payload["last_tool_call"]),
                 last_tool_args=cast(str, review_payload["last_tool_args"]),
+                lifecycle_state=cast(
+                    str, review_payload.get("lifecycle_state", "reviewing")
+                ),
+                activity_message=cast(
+                    str, review_payload.get("activity_message", "")
+                ),
             )
         return DaemonRuntimeStatus(
             pid=cast(int, payload["pid"]),
