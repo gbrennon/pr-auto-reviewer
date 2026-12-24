@@ -20,6 +20,12 @@ from pr_auto_reviewer.domain.exceptions.max_turns_exceeded_error import (
 from pr_auto_reviewer.domain.exceptions.review_budget_exhausted_error import (
     ReviewBudgetExhaustedError,
 )
+from pr_auto_reviewer.domain.messages.events.review_phase_started_event import (
+    ReviewPhaseStartedEvent,
+)
+from pr_auto_reviewer.infrastructure.event_bus.in_memory_event_bus import (
+    InMemoryEventBus,
+)
 from pr_auto_reviewer.domain.value_objects.advisor_directive import AdvisorDirective
 from pr_auto_reviewer.domain.value_objects.conversation_message import (
     ConversationMessage,
@@ -39,6 +45,48 @@ from tests.pr_auto_reviewer.application.services.fake_logger import FakeLoggerPo
 
 
 class TestPhaseSequenceRunner:
+    def test_publishes_phase_started_event_before_running_phase(self) -> None:
+        phase = ReviewPhase(
+            phase_id="engineer",
+            phase_name="Engineer Review",
+            system_prompt="review",
+        )
+        event_bus = InMemoryEventBus()
+        events: list[ReviewPhaseStartedEvent] = []
+        event_bus.subscribe(ReviewPhaseStartedEvent, events.append)
+        dependencies = MultiPhaseReviewDependencies(
+            command_bus=MagicMock(),
+            tool_factory=lambda *_: object(),
+            logger=FakeLoggerPort(),
+            event_bus=event_bus,
+        )
+        runner = PhaseSequenceRunner(dependencies)
+        runner._run_phase = MagicMock(
+            return_value=PhaseResult(llm_verdict="approved")
+        )
+        context = ReviewExecutionContext(
+            repo_path=Path("."),
+            changed_files=("src/example.py",),
+            model="test-model",
+        )
+        plan = ReviewPlan(
+            phases=(phase,),
+            methodology="inspect",
+        )
+
+        state = PhaseSequenceState(plan, context)
+        runner._run_iteration(state, 0, phase)
+
+        assert events == [
+            ReviewPhaseStartedEvent(
+                phase_name="Engineer Review",
+                phase_index=0,
+                total_phases=1,
+                subagent_role="reviewer",
+                max_turns=0,
+            )
+        ]
+
     def test_advisor_retry_starts_without_rejected_conversation_history(self) -> None:
         advisor = MagicMock()
         advisor.assess.side_effect = [
