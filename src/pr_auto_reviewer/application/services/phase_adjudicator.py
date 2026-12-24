@@ -35,9 +35,17 @@ class PhaseAdjudicator:
         current = request
         retry_limit = 2
         for attempt in range(retry_limit):
+            self._dependencies.logger.info(
+                f"LIFECYCLE event=advisor_assessment phase={phase.phase_name} "
+                f"attempt={attempt + 1}/{retry_limit}"
+            )
             directive = self._assess(phase, current)
             if not directive.blocks_output:
                 return current.phase_result
+            self._dependencies.logger.info(
+                f"LIFECYCLE event=advisor_retry phase={phase.phase_name} "
+                f"attempt={attempt + 1}/{retry_limit} grade={directive.grade}"
+            )
             current = self._restart(phase, current, directive)
             if attempt == retry_limit - 1:
                 raise AdvisorBlockedError(
