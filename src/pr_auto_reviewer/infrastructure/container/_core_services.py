@@ -138,6 +138,9 @@ from pr_auto_reviewer.domain.messages.events.findings_aggregated_event import (
 from pr_auto_reviewer.domain.messages.events.phase_completed_event import (
     PhaseCompletedEvent,
 )
+from pr_auto_reviewer.domain.messages.events.review_phase_started_event import (
+    ReviewPhaseStartedEvent,
+)
 from pr_auto_reviewer.domain.messages.events.review_turn_parsed_event import (
     ReviewTurnParsedEvent,
 )
@@ -489,6 +492,7 @@ def wire_core_services(
     command_bus.register(
         ConversationCompletedEvent, event_logger.log_conversation_completed
     )
+    event_bus.subscribe(ReviewPhaseStartedEvent, event_logger.log_phase_started)
     event_bus.subscribe(PhaseCompletedEvent, event_logger.log_phase_completed)
     command_bus.register(FindingsAggregatedEvent, event_logger.log_findings_aggregated)
     plan = _build_review_plan()
