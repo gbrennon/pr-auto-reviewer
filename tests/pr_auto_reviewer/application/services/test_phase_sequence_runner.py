@@ -23,9 +23,6 @@ from pr_auto_reviewer.domain.exceptions.review_budget_exhausted_error import (
 from pr_auto_reviewer.domain.messages.events.review_phase_started_event import (
     ReviewPhaseStartedEvent,
 )
-from pr_auto_reviewer.infrastructure.event_bus.in_memory_event_bus import (
-    InMemoryEventBus,
-)
 from pr_auto_reviewer.domain.value_objects.advisor_directive import AdvisorDirective
 from pr_auto_reviewer.domain.value_objects.conversation_message import (
     ConversationMessage,
@@ -41,6 +38,9 @@ from pr_auto_reviewer.domain.value_objects.review_execution_control import (
 from pr_auto_reviewer.domain.value_objects.review_phase import ReviewPhase
 from pr_auto_reviewer.domain.value_objects.review_plan import ReviewPlan
 from pr_auto_reviewer.domain.value_objects.sub_agent_grade import SubAgentGrade
+from pr_auto_reviewer.infrastructure.event_bus.in_memory_event_bus import (
+    InMemoryEventBus,
+)
 from tests.pr_auto_reviewer.application.services.fake_logger import FakeLoggerPort
 
 
