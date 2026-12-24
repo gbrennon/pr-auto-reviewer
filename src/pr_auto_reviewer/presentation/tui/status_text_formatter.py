@@ -102,11 +102,12 @@ class StatusTextFormatter:
             else "initializing"
         )
         return (
-            f"Status: REVIEWING ({phase_info})\n"
+            f"Status: {review.lifecycle_state.upper()} ({phase_info})\n"
             f"Active Review: {review.repository} #{review.pr_number} "
             f"— {review.pr_title} ({review.head_sha[:7]})\n"
             f"Phase: {review.phase_name} [{review.subagent_role or 'agent'}]\n"
-            f"Progress: Turn {review.current_turn}/{review.max_turns} | Action: {action}"
+            f"Progress: Turn {review.current_turn}/{review.max_turns} | Action: {action}\n"
+            f"Activity: {review.activity_message or 'working'}"
         )
 
     def _format_capabilities(
