@@ -58,6 +58,42 @@ class TestDashboardClarity:
         assert "starting" not in details
 
     @pytest.mark.asyncio
+    async def test_active_review_shows_lifecycle_activity(self) -> None:
+        review = ActiveReviewProgress(
+            repository="forgejo:gbrennon/prar",
+            pr_number=365,
+            pr_title="fix review lifecycle",
+            head_sha="abcdef1234567",
+            started_at="2026-12-24T13:00:00+00:00",
+            phase_name="Bug Hunt — Diff",
+            phase_index=2,
+            total_phases=5,
+            subagent_role="engineer",
+            current_turn=4,
+            max_turns=30,
+            last_tool_call="read_file",
+            lifecycle_state="paused",
+            activity_message="Waiting for the next polling cycle",
+        )
+        status = DaemonRuntimeStatus(
+            pid=1,
+            daemon_mode=True,
+            state=DaemonState.REVIEWING,
+            updated_at=review.started_at,
+            poll_interval_seconds=30,
+            allowed_repositories=(review.repository,),
+            current_review=review,
+        )
+        snapshot = DaemonStatusSnapshot(status, True, status.allowed_repositories, ())
+
+        async with StatusDashboard(lambda: snapshot).run_test() as pilot:
+            await pilot.press("i")
+            details = str(pilot.app.screen.query_one("#active-review").render())
+
+        assert "Lifecycle: PAUSED" in details
+        assert "Activity: Waiting for the next polling cycle" in details
+
+    @pytest.mark.asyncio
     async def test_error_panel_explains_empty_review_and_next_step(self) -> None:
         status = DaemonRuntimeStatus(
             pid=1,
