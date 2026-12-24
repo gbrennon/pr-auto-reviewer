@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pr_auto_reviewer.domain.exceptions.domain_error import DomainError
 from pr_auto_reviewer.domain.value_objects.advisor_directive import AdvisorDirective
 from pr_auto_reviewer.domain.value_objects.conversation_prompt import (
     ConversationPrompt,
@@ -83,7 +84,7 @@ class PhaseAdjudicator:
                 f"LIFECYCLE event=advisor_peer_recovery phase={phase.phase_name}"
             )
             return recovered.phase_result
-        except Exception as error:
+        except (DomainError, RuntimeError) as error:
             self._dependencies.logger.warning(
                 f"Advisor peer recovery failed for phase {phase.phase_name}: {error}; "
                 "continuing with the latest phase result"
