@@ -140,8 +140,9 @@ class PollingDaemon:
     def start(self) -> None:
         """Start the polling loop."""
         logger.info(
-            f"Starting PollingDaemon (interval={self._config.poll_interval_seconds}s, "
-            f"run_once={self._config.run_once})"
+            "LIFECYCLE event=application_started interval=%ss run_once=%s",
+            self._config.poll_interval_seconds,
+            self._config.run_once,
         )
         try:
             deleted = clean_temp_files()
@@ -174,8 +175,10 @@ class PollingDaemon:
         except KeyboardInterrupt:
             pass
         finally:
+            logger.info("LIFECYCLE event=application_stopping cycle=%d", cycle)
             self._record_runtime_status(DaemonState.STOPPED, cycle=cycle)
 
+        logger.info("LIFECYCLE event=application_stopped cycles=%d", cycle)
         logger.info(f"PollingDaemon stopped after {cycle} cycle(s)")
 
     def _check_config_reload(self) -> None:
@@ -258,6 +261,13 @@ class PollingDaemon:
             self._record_runtime_status(DaemonState.IDLE)
             return
         logger.info(
+            "LIFECYCLE event=review_started repository=%s pr=%d sha=%s title=%r",
+            pr.pr_id.repository,
+            pr.pr_id.number,
+            str(pr.head_sha)[:7],
+            pr.title,
+        )
+        logger.info(
             "Reviewing PR #%d in %s (title=%r, sha=%s)",
             pr.pr_id.number, pr.pr_id.repository, pr.title,
             str(pr.head_sha)[:7],
@@ -269,6 +279,8 @@ class PollingDaemon:
             pr_title=pr.title,
             head_sha=str(pr.head_sha),
             started_at=datetime.now(UTC).isoformat(),
+            lifecycle_state="review_started",
+            activity_message="Preparing review",
         )
         self._record_runtime_status(DaemonState.REVIEWING, current_review=active)
 
@@ -282,9 +294,31 @@ class PollingDaemon:
                 manual=False,
             )
             if preparation.should_skip:
+                logger.info(
+                    "LIFECYCLE event=review_skipped repository=%s pr=%d reason=%s",
+                    pr.pr_id.repository,
+                    pr.pr_id.number,
+                    "execution_control",
+                )
                 self._record_runtime_status(DaemonState.IDLE)
                 return
             control = preparation.control
+            if control is not None and control.resumed:
+                active = replace(
+                    active,
+                    lifecycle_state="resumed",
+                    activity_message="Resuming from checkpoint",
+                )
+                self._record_runtime_status(
+                    DaemonState.REVIEWING,
+                    current_review=active,
+                )
+                logger.info(
+                    "LIFECYCLE event=review_resumed repository=%s pr=%d checkpoint=%s",
+                    pr.pr_id.repository,
+                    pr.pr_id.number,
+                    control.checkpoint_id,
+                )
 
         request = ReviewPullRequestRequest(
             repository=pr.pr_id.repository,
@@ -305,11 +339,30 @@ class PollingDaemon:
         failure_error: str | None = None
         paused = False
         failed = False
+        retained_review: ActiveReviewProgress | None = None
         try:
             result = self._review_service.execute(request)
             if result.pause is not None:
                 paused = True
                 pause = result.pause
+                retained_review = replace(
+                    active,
+                    lifecycle_state="paused",
+                    activity_message=(
+                        f"Paused after turn {pause.completed_turn}; "
+                        f"resume cycle {pause.next_resume_cycle}"
+                    ),
+                    phase_name=pause.phase_name or active.phase_name,
+                    current_turn=pause.completed_turn,
+                )
+                logger.info(
+                    "LIFECYCLE event=review_paused repository=%s pr=%d phase=%s turn=%d resume_cycle=%d",
+                    pr.pr_id.repository,
+                    pr.pr_id.number,
+                    pause.phase_name or "unknown",
+                    pause.completed_turn,
+                    pause.next_resume_cycle,
+                )
                 logger.info(
                     "Review paused for PR #%d in %s at phase=%s turn=%d "
                     "elapsed=%ss checkpoint=%s next_resume_cycle=%d",
@@ -323,7 +376,17 @@ class PollingDaemon:
                 )
                 return
             if not result.reviewed:
+                logger.info(
+                    "LIFECYCLE event=review_skipped repository=%s pr=%d reason=no_publishable_result",
+                    pr.pr_id.repository,
+                    pr.pr_id.number,
+                )
                 return
+            logger.info(
+                "LIFECYCLE event=review_completed repository=%s pr=%d published=true",
+                pr.pr_id.repository,
+                pr.pr_id.number,
+            )
             logger.info("Reviewed PR #%d in %s", pr.pr_id.number, pr.pr_id.repository)
             if self._notifier:
                 if result.duration_seconds is None:
@@ -340,11 +403,27 @@ class PollingDaemon:
                     f"PR #{pr.pr_id.number}",
                 )
         except EmptyDiffError:
+            logger.warning(
+                "LIFECYCLE event=review_skipped repository=%s pr=%d reason=empty_diff",
+                pr.pr_id.repository,
+                pr.pr_id.number,
+            )
             logger.warning("Empty diff, skipping PR #%d", pr.pr_id.number)
         except RepositoryFetchError as e:
             failed = True
             failure_error = self._exception_message(e)
+            retained_review = replace(
+                active,
+                lifecycle_state="failed",
+                activity_message=failure_error,
+            )
             self._cycle_error = failure_error
+            logger.warning(
+                "LIFECYCLE event=review_failed repository=%s pr=%d error=%s",
+                pr.pr_id.repository,
+                pr.pr_id.number,
+                failure_error,
+            )
             logger.warning(
                 "Could not fetch repository for PR #%d in %s: %s; will retry next cycle",
                 pr.pr_id.number, pr.pr_id.repository, e,
@@ -352,7 +431,18 @@ class PollingDaemon:
         except LlmUnavailableError as e:
             failed = True
             failure_error = self._exception_message(e)
+            retained_review = replace(
+                active,
+                lifecycle_state="failed",
+                activity_message=failure_error,
+            )
             self._cycle_error = failure_error
+            logger.error(
+                "LIFECYCLE event=review_failed repository=%s pr=%d error=%s",
+                pr.pr_id.repository,
+                pr.pr_id.number,
+                failure_error,
+            )
             self._llm_retry_at = (
                 time.monotonic() + _LLM_FAILURE_COOLDOWN_SECONDS
             )
@@ -366,12 +456,34 @@ class PollingDaemon:
         except ReviewPublishError as e:
             failed = True
             failure_error = self._exception_message(e)
+            retained_review = replace(
+                active,
+                lifecycle_state="failed",
+                activity_message=failure_error,
+            )
             self._cycle_error = failure_error
+            logger.error(
+                "LIFECYCLE event=review_failed repository=%s pr=%d error=%s",
+                pr.pr_id.repository,
+                pr.pr_id.number,
+                failure_error,
+            )
             logger.error("Publish failed for PR #%d: %s", pr.pr_id.number, e)
         except ReviewVerdictError as e:
             failed = True
             failure_error = self._review_failure_message(pr, e)
+            retained_review = replace(
+                active,
+                lifecycle_state="failed",
+                activity_message=failure_error,
+            )
             self._cycle_error = failure_error
+            logger.warning(
+                "LIFECYCLE event=review_failed repository=%s pr=%d error=%s",
+                pr.pr_id.repository,
+                pr.pr_id.number,
+                failure_error,
+            )
             duration = (
                 self._format_duration(e.duration_seconds)
                 if e.duration_seconds is not None
@@ -391,8 +503,18 @@ class PollingDaemon:
         except Exception as e:
             failed = True
             failure_error = self._exception_message(e)
+            retained_review = replace(
+                active,
+                lifecycle_state="failed",
+                activity_message=failure_error,
+            )
             self._cycle_error = failure_error
-            logger.exception("Unexpected error processing PR #%d", pr.pr_id.number)
+            logger.exception(
+                "LIFECYCLE event=review_failed repository=%s pr=%d error=%s",
+                pr.pr_id.repository,
+                pr.pr_id.number,
+                failure_error,
+            )
         finally:
             if self._execution_control_service is not None:
                 self._execution_control_service.finalize(
@@ -405,6 +527,7 @@ class PollingDaemon:
                 )
             self._record_runtime_status(
                 DaemonState.ERROR if failure_error is not None else DaemonState.IDLE,
+                current_review=retained_review if (paused or failed) else None,
                 error=failure_error,
             )
             HttpRequestCounter.instance().log_summary()
@@ -484,6 +607,7 @@ class PollingDaemon:
     def _run_cycle(self) -> None:
         """Refresh settings and execute one polling cycle."""
         self._cycle_error = None
+        logger.info("LIFECYCLE event=poll_cycle_started cycle=%d", self._current_cycle)
         self._check_config_reload()
         repos = self._repositories_to_poll()
 
@@ -498,6 +622,12 @@ class PollingDaemon:
                 self._process_repo(info)
         except LlmUnavailableError:
             logger.warning("LLM unavailable — cancelling this cycle")
+        finally:
+            logger.info(
+                "LIFECYCLE event=poll_cycle_completed cycle=%d error=%s",
+                self._current_cycle,
+                bool(self._cycle_error),
+            )
 
     def _repositories_to_poll(self) -> list[RepoInfo]:
         """Build repository candidates without discovery when an allow list exists."""
