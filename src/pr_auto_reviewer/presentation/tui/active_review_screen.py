@@ -136,30 +136,37 @@ class ActiveReviewScreen(SnapshotDetailScreen):
     def _refresh_browser(self) -> None:
         if self._conversation_browser is None:
             return
-        query = self.query_one("#conversation-search", Input).value.casefold().strip()
-        self._reviews = tuple(
-            review
-            for review in self._conversation_browser.reviews()
-            if self._matches_review(review, query)
-        )
-        selector = self.query_one("#review-select", NavigationSelect)
-        selector.set_options([(review.identifier, review.identifier) for review in self._reviews])
-        if not self._reviews:
-            self._clear_selectors()
-            return
-        selected = self._selected_review if self._selected_review in self._reviews else self._reviews[0]
-        if selected != self._selected_review:
-            self._selected_session = ""
-            self._selected_file = None
-        selector.value = selected.identifier
-        self._select_review(selected.identifier)
+        try:
+            query = self.query_one("#conversation-search", Input).value.casefold().strip()
+            self._reviews = tuple(
+                review
+                for review in self._conversation_browser.reviews()
+                if self._matches_review(review, query)
+            )
+            selector = self.query_one("#review-select", NavigationSelect)
+            selector.set_options([(review.identifier, review.identifier) for review in self._reviews])
+            if not self._reviews:
+                self._clear_selectors()
+                return
+            selected = self._selected_review if self._selected_review in self._reviews else self._reviews[0]
+            if selected != self._selected_review:
+                self._selected_session = ""
+                self._selected_file = None
+            selector.value = selected.identifier
+            self._select_review(selected.identifier)
+        except (OSError, RuntimeError, TypeError, ValueError) as error:
+            self.query_one("#error", Static).update(str(error))
 
     def _select_review(self, identifier: str) -> None:
         review = next((item for item in self._reviews if item.identifier == identifier), None)
         if review is None or self._conversation_browser is None:
             return
         self._selected_review = review
-        sessions = self._conversation_browser.sessions(review)
+        try:
+            sessions = self._conversation_browser.sessions(review)
+        except (OSError, RuntimeError, TypeError, ValueError) as error:
+            self.query_one("#error", Static).update(str(error))
+            return
         session_selector = self.query_one("#session-select", NavigationSelect)
         session_selector.set_options([(session, session) for session in sessions])
         if not sessions:
@@ -173,7 +180,11 @@ class ActiveReviewScreen(SnapshotDetailScreen):
         if self._selected_review is None or self._conversation_browser is None:
             return
         self._selected_session = session
-        files = self._conversation_browser.files(self._selected_review, session)
+        try:
+            files = self._conversation_browser.files(self._selected_review, session)
+        except (OSError, RuntimeError, TypeError, ValueError) as error:
+            self.query_one("#error", Static).update(str(error))
+            return
         selector = self.query_one("#file-select", NavigationSelect)
         selector.set_options([(file.name, str(file.path)) for file in files])
         if not files:
