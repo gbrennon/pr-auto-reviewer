@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import getpass
 import os
 import subprocess
 import sys
@@ -32,71 +33,108 @@ class CommandLineInterface:
         """Parse arguments and dispatch the selected command."""
         parser = self._build_parser()
         args = parser.parse_args(argv)
-        if args.command is None:
+        if args.group is None:
             parser.print_help()
             return
         self._dispatch(args)
 
     def _build_parser(self) -> argparse.ArgumentParser:
         parser = argparse.ArgumentParser(description="PR AI Auto-Reviewer")
-        subparsers = parser.add_subparsers(dest="command")
-        self._add_service_parsers(subparsers)
-        self._add_action_parsers(subparsers)
+        groups = parser.add_subparsers(dest="group")
+        self._add_daemon_parsers(groups)
+        self._add_repository_parsers(groups)
+        self._add_review_parsers(groups)
+        self._add_config_parser(groups)
+        self._add_app_parsers(groups)
+        self._add_tui_parsers(groups)
         return parser
 
-    def _add_service_parsers(self, subparsers: Any) -> None:
-        subparsers.add_parser("start", help="Start the systemd service")
-        subparsers.add_parser("stop", help="Stop the systemd service")
-        subparsers.add_parser("status", help="Show plain daemon status")
-        subparsers.add_parser("dashboard", help="Open the live status dashboard")
-        subparsers.add_parser("logs", help="Follow service logs")
-        subparsers.add_parser("restart", help="Restart the service")
-        subparsers.add_parser("bootstrap", help="Bootstrap the application")
-        subparsers.add_parser("clean", help="Clean state files")
-        subparsers.add_parser(
-            "list-allowed-repositories",
-            help="List repositories permitted by the allowlist",
-        )
-        config_parser = subparsers.add_parser(
-            "config", help="Read and write application settings"
-        )
-        config_parser.add_argument("config_args", nargs=argparse.REMAINDER)
+    def _add_daemon_parsers(self, groups: Any) -> None:
+        daemon = groups.add_parser("daemon", help="Manage the PR reviewer daemon")
+        commands = daemon.add_subparsers(dest="command", required=True)
+        commands.add_parser("start", help="Start the systemd service")
+        commands.add_parser("stop", help="Stop the systemd service")
+        commands.add_parser("restart", help="Restart the systemd service")
+        commands.add_parser("status", help="Show plain daemon status")
+        commands.add_parser("logs", help="Follow service logs")
 
-    def _add_action_parsers(self, subparsers: Any) -> None:
-        watch_parser = subparsers.add_parser("watch-prs", help="Watch PRs for reviews")
-        watch_parser.add_argument("-i", "--interval", type=int, default=60)
-        watch_parser.add_argument("-r", "--repo", help="Watch specific repo")
-        watch_parser.add_argument("--once", action="store_true")
-        watch_parser.add_argument("-p", "--pr", "--force", type=int, dest="force_pr")
-        watch_parser.add_argument("-v", "--verbose", action="store_true")
+    def _add_repository_parsers(self, groups: Any) -> None:
+        repository = groups.add_parser("repo", help="Manage allowed repositories")
+        commands = repository.add_subparsers(dest="command", required=True)
+        add = commands.add_parser("add", help="Add a repository and credentials")
+        add.add_argument("repository", help="platform:owner/name")
+        remove = commands.add_parser("rm", help="Remove a repository")
+        remove.add_argument("repository", help="platform:owner/name")
+        commands.add_parser("list", help="List allowed repositories")
 
-        review_parser = subparsers.add_parser("review", help="Review a specific PR")
-        review_parser.add_argument("-r", "--repo", required=True)
-        review_parser.add_argument("-p", "--pr", required=True, type=int)
-        review_parser.add_argument("--force", action="store_true")
-        review_parser.add_argument("-v", "--verbose", action="store_true")
+    def _add_review_parsers(self, groups: Any) -> None:
+        review = groups.add_parser("review", help="Run and inspect reviews")
+        commands = review.add_subparsers(dest="command", required=True)
+        watch = commands.add_parser("watch", help="Watch PRs for reviews")
+        watch.add_argument("-i", "--interval", type=int, default=60)
+        watch.add_argument("-r", "--repo", help="Watch specific repo")
+        watch.add_argument("--once", action="store_true")
+        watch.add_argument("-p", "--pr", "--force", type=int, dest="force_pr")
+        watch.add_argument("-v", "--verbose", action="store_true")
+        for name, help_text in (
+            ("run", "Review a specific PR"),
+            ("commands", "Process issue commands for a PR"),
+            ("items", "List review items for a PR"),
+        ):
+            command = commands.add_parser(name, help=help_text)
+            command.add_argument("-r", "--repo", required=True)
+            command.add_argument("-p", "--pr", required=True, type=int)
+            command.add_argument("--force", action="store_true")
+            command.add_argument("-v", "--verbose", action="store_true")
 
-        process_parser = subparsers.add_parser(
-            "process-commands", help="Process issue commands"
-        )
-        process_parser.add_argument("-r", "--repo", required=True)
-        process_parser.add_argument("-p", "--pr", required=True, type=int)
-        process_parser.add_argument("-v", "--verbose", action="store_true")
+    def _add_config_parser(self, groups: Any) -> None:
+        config = groups.add_parser("config", help="Read and write application settings")
+        config.add_argument("config_args", nargs=argparse.REMAINDER)
 
-        items_parser = subparsers.add_parser("list-items", help="List review items")
-        items_parser.add_argument("-r", "--repo", required=True)
-        items_parser.add_argument("-p", "--pr", required=True, type=int)
-        items_parser.add_argument("-v", "--verbose", action="store_true")
+    def _add_app_parsers(self, groups: Any) -> None:
+        app = groups.add_parser("app", help="Bootstrap and clean application state")
+        commands = app.add_subparsers(dest="command", required=True)
+        commands.add_parser("bootstrap", help="Bootstrap the application")
+        commands.add_parser("clean", help="Clean state files")
+
+    def _add_tui_parsers(self, groups: Any) -> None:
+        tui = groups.add_parser("tui", help="Open interactive terminal screens")
+        commands = tui.add_subparsers(dest="command", required=True)
+        commands.add_parser("dashboard", help="Open the live status dashboard")
 
     def _dispatch(self, args: argparse.Namespace) -> None:
-        if self._handle_lifecycle(args.command):
+        if args.group == "daemon":
+            self._handle_lifecycle(args.command)
             return
-        if args.command == "watch-prs":
+        if args.group == "review" and args.command == "watch":
             self._handle_watch(args)
             return
-        if args.command == "config":
+        if args.group == "config":
             raise SystemExit(SettingsCli().run(args.config_args))
+        if args.group == "repo" and args.command in {"add", "rm"}:
+            self._handle_repository_command(args)
+            return
+        if args.group == "app" and args.command == "bootstrap":
+            bootstrap()
+            return
+        if args.group == "tui" and args.command == "dashboard":
+            self._run_status_interface("dashboard")
+            return
         self._handle_runner_command(args)
+
+    def _handle_repository_command(self, args: argparse.Namespace) -> None:
+        settings = SettingsCli()
+        if args.command == "add":
+            settings.add_repository(args.repository)
+            settings.save_repository_credentials(
+                args.repository,
+                getpass.getpass("Manager token: "),
+                getpass.getpass("Reviewer token: "),
+            )
+            print(f"Added repository {args.repository}")
+            return
+        settings.remove_repository(args.repository)
+        print(f"Removed repository {args.repository}")
 
     def _handle_lifecycle(self, command: str) -> bool:
         if command in {"start", "stop", "restart"}:
@@ -135,7 +173,15 @@ class CommandLineInterface:
 
     @staticmethod
     def _build_runner_argv(args: argparse.Namespace) -> list[str]:
-        cmd_argv = [sys.argv[0], args.command]
+        command_names = {
+            ("review", "run"): "review",
+            ("review", "commands"): "process-commands",
+            ("review", "items"): "list-items",
+            ("repo", "list"): "list-allowed-repositories",
+            ("app", "clean"): "clean",
+        }
+        command = command_names[(args.group, args.command)]
+        cmd_argv = [sys.argv[0], command]
         repo = getattr(args, "repo", None)
         if repo:
             cmd_argv.extend(["--repo", repo])

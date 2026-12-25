@@ -6,7 +6,7 @@ One-off review against a pull request on **GitHub** or **Codeberg**.
 
 ```bash
 cp .env.example .env   # edit .env with your tokens
-uv run python -m pr_auto_reviewer review --repo owner/repo --pr <number>
+uv run python -m pr_auto_reviewer review run --repo owner/repo --pr <number>
 ```
 
 ## Environment
@@ -48,7 +48,7 @@ LLM_MODEL=code-review:latest
 
 ## Options
 
-### `review` command
+### `review run` command
 
 | Flag | Description |
 |------|-------------|
@@ -61,11 +61,11 @@ LLM_MODEL=code-review:latest
 
 | Command | Description |
 |---------|-------------|
-| `process-commands --repo owner/repo --pr N [-v]` | Process issue creation commands from PR comments (see [command-guide.md](../reference/command-guide.md)) |
-| `list-items --repo owner/repo --pr N [-v]` | List parsed review items from latest review |
-| `clean` | Reset all reviewed-PR tracking state |
-| `bootstrap` | Initialize config and verify tokens |
-| `watch-prs [-i INTERVAL] [-r REPO] [--once] [-p PR] [-v]` | Run polling daemon (foreground) |
+| `review commands --repo owner/repo --pr N [-v]` | Process issue creation commands from PR comments (see [command-guide.md](../reference/command-guide.md)) |
+| `review items --repo owner/repo --pr N [-v]` | List parsed review items from latest review |
+| `app clean` | Reset all reviewed-PR tracking state |
+| `app bootstrap` | Initialize config and verify tokens |
+| `review watch [-i INTERVAL] [-r REPO] [--once] [-p PR] [-v]` | Run polling daemon (foreground) |
 
 ## Review Modes
 
@@ -130,10 +130,10 @@ See [docs/tokens/](../tokens/README.md) for full instructions on creating tokens
 
 ```bash
 # Verbose output
-uv run python -m pr_auto_reviewer review -r owner/repo -p N -v
+uv run python -m pr_auto_reviewer review run -r owner/repo -p N -v
 
 # Test without posting (terminal mode)
-REVIEW_OUTPUT=terminal uv run python -m pr_auto_reviewer review -r owner/repo -p N
+REVIEW_OUTPUT=terminal uv run python -m pr_auto_reviewer review run -r owner/repo -p N
 
 # Check OpenAI-compatible
 curl http://localhost:11434/api/tags
