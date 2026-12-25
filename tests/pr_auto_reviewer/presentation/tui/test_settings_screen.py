@@ -6,7 +6,6 @@ from textual.widgets import Button, Input, Select
 from pr_auto_reviewer.application.dtos.responses.daemon_status_snapshot import (
     DaemonStatusSnapshot,
 )
-from pr_auto_reviewer.presentation.tui.button_row import TuiButtonRow
 from pr_auto_reviewer.presentation.tui.general_settings_screen import (
     GeneralSettingsScreen,
 )
@@ -14,7 +13,6 @@ from pr_auto_reviewer.presentation.tui.global_credentials_screen import (
     GlobalCredentialsScreen,
 )
 from pr_auto_reviewer.presentation.tui.navigation import (
-    NavigationButton,
     NavigationInput,
     NavigationMode,
 )
