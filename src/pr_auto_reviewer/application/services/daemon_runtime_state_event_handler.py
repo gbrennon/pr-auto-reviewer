@@ -42,6 +42,8 @@ class DaemonRuntimeStateEventHandler:
             max_turns=event.max_turns,
             last_tool_call="",
             last_tool_args="",
+            lifecycle_state="phase_started",
+            activity_message=f"Phase started: {event.phase_name}",
         )
         self._state_port.record_status(
             replace(
@@ -59,6 +61,8 @@ class DaemonRuntimeStateEventHandler:
         updated_review = replace(
             status.current_review,
             phase_name=event.phase_name,
+            lifecycle_state="phase_completed",
+            activity_message=f"Phase completed: {event.phase_name}",
         )
         self._state_port.record_status(
             replace(
@@ -92,6 +96,12 @@ class DaemonRuntimeStateEventHandler:
             current_turn=event.turn_number,
             last_tool_call=tool_name,
             last_tool_args=tool_args,
+            lifecycle_state="turn_in_progress",
+            activity_message=(
+                f"Turn {event.turn_number}: {tool_name}"
+                if tool_name
+                else f"Turn {event.turn_number} completed"
+            ),
         )
         self._state_port.record_status(
             replace(

@@ -22,3 +22,5 @@ class ActiveReviewProgress:
     max_turns: int = 0
     last_tool_call: str = ""
     last_tool_args: str = ""
+    lifecycle_state: str = "reviewing"
+    activity_message: str = ""

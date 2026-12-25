@@ -1,7 +1,5 @@
 from pathlib import Path
 
-import pytest
-
 from pr_auto_reviewer.application.services.multi_phase_review_dependencies import (
     MultiPhaseReviewDependencies,
 )
@@ -10,9 +8,6 @@ from pr_auto_reviewer.application.services.phase_adjudication_request import (
 )
 from pr_auto_reviewer.application.services.phase_adjudicator import PhaseAdjudicator
 from pr_auto_reviewer.domain.entities.engineer_agent import EngineerAgent
-from pr_auto_reviewer.domain.exceptions.advisor_blocked_error import (
-    AdvisorBlockedError,
-)
 from pr_auto_reviewer.domain.value_objects.advisor_directive import AdvisorDirective
 from pr_auto_reviewer.domain.value_objects.phase_result import PhaseResult
 from pr_auto_reviewer.domain.value_objects.review_execution_context import (
@@ -45,7 +40,7 @@ class TestPhaseAdjudicator:
         self,
         advisor: SequencedAdvisor,
         manager: RecordingManager,
-        results: list[PhaseResult],
+        results: list[PhaseResult | Exception],
         max_retries: int = 3,
     ) -> tuple[PhaseAdjudicator, PhaseAdjudicationRequest]:
         dependencies = MultiPhaseReviewDependencies(
@@ -64,7 +59,10 @@ class TestPhaseAdjudicator:
         rerun_results = iter(results)
 
         def rerun(_: str, __: frozenset[str]) -> PhaseResult:
-            return next(rerun_results)
+            result = next(rerun_results)
+            if isinstance(result, Exception):
+                raise result
+            return result
 
         request = PhaseAdjudicationRequest(
             phase_result=PhaseResult(),
@@ -134,7 +132,41 @@ class TestPhaseAdjudicator:
         assert result.items == ["corrected finding"]
         assert manager.calls == []
 
-    def test_continues_after_bounded_bad_grades(self) -> None:
+    def test_peer_recovers_after_bounded_advisor_blocks(self) -> None:
+        manager = RecordingManager()
+        adjudicator, request = self._request(
+            SequencedAdvisor(
+                [
+                    AdvisorDirective(grade=SubAgentGrade.DONT_DO_THIS),
+                    AdvisorDirective(
+                        grade=SubAgentGrade.WHATEVER,
+                        feedback="simplify the evidence gathering",
+                    ),
+                ]
+            ),
+            manager,
+            [
+                PhaseResult(llm_summary="advisor corrected finding"),
+                PhaseResult(llm_summary="peer recovered finding"),
+            ],
+            max_retries=2,
+        )
+
+        result = adjudicator.adjudicate(
+            ReviewPhase(
+                phase_id="engineer",
+                phase_name="Engineer Review",
+                system_prompt="review",
+                role=EngineerAgent(),
+            ),
+            request,
+        )
+
+        assert result.llm_summary == "peer recovered finding"
+        assert len(manager.calls) == 1
+        assert "simplify the evidence gathering" in manager.calls[0]
+
+    def test_falls_back_to_latest_phase_result_when_peer_recovery_fails(self) -> None:
         manager = RecordingManager()
         adjudicator, request = self._request(
             SequencedAdvisor(
@@ -144,19 +176,22 @@ class TestPhaseAdjudicator:
                 ]
             ),
             manager,
-            [PhaseResult(), PhaseResult()],
+            [
+                PhaseResult(llm_summary="latest phase finding"),
+                RuntimeError("peer rerun failed"),
+            ],
             max_retries=2,
         )
 
-        with pytest.raises(AdvisorBlockedError):
-            adjudicator.adjudicate(
-                ReviewPhase(
-                    phase_id="engineer",
-                    phase_name="Engineer Review",
-                    system_prompt="review",
-                    role=EngineerAgent(),
-                ),
-                request,
-            )
+        result = adjudicator.adjudicate(
+            ReviewPhase(
+                phase_id="engineer",
+                phase_name="Engineer Review",
+                system_prompt="review",
+                role=EngineerAgent(),
+            ),
+            request,
+        )
 
-        assert manager.calls == []
+        assert result.llm_summary == "latest phase finding"
+        assert len(manager.calls) == 1

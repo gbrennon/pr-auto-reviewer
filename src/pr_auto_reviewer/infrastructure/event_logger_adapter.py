@@ -16,6 +16,9 @@ from pr_auto_reviewer.domain.messages.events.findings_aggregated_event import (
 from pr_auto_reviewer.domain.messages.events.phase_completed_event import (
     PhaseCompletedEvent,
 )
+from pr_auto_reviewer.domain.messages.events.review_phase_started_event import (
+    ReviewPhaseStartedEvent,
+)
 from pr_auto_reviewer.domain.messages.events.review_turn_parsed_event import (
     ReviewTurnParsedEvent,
 )
@@ -34,6 +37,11 @@ class EventLoggerAdapter:
         self._conversation_logger = conversation_logger
 
     def log_agent_exchange(self, event: AgentExchangeEvent) -> None:
+        self._logger.info(
+            f"LIFECYCLE event=conversation_exchange role={event.role} "
+            f"phase={event.phase_name} review_session={event.review_session or 'unknown'} "
+            f"messages={len(event.messages)}"
+        )
         if self._conversation_logger is not None:
             self._conversation_logger.log_conversation(
                 phase_name=event.phase_name,
@@ -51,25 +59,42 @@ class EventLoggerAdapter:
             f"messages={len(event.messages)}"
         )
 
-    def log_review_turn_parsed(self, event: ReviewTurnParsedEvent) -> None:
+    def log_phase_started(self, event: ReviewPhaseStartedEvent) -> None:
         self._logger.info(
-            f"Turn {event.turn_number} parsed: kind={event.result.kind} "
-            f"items={len(event.result.raw_items or [])}"
+            f"LIFECYCLE event=phase_started phase={event.phase_name} "
+            f"index={event.phase_index}/{event.total_phases} agent={event.subagent_role} "
+            f"max_turns={event.max_turns}"
+        )
+
+    def log_review_turn_parsed(self, event: ReviewTurnParsedEvent) -> None:
+        tool_name = (
+            event.result.tool_call.tool_name
+            if event.result.tool_call is not None
+            else "none"
+        )
+        item_count = len(event.result.raw_items or [])
+        self._logger.info(
+            f"LIFECYCLE event=turn_completed turn={event.turn_number} "
+            f"kind={event.result.kind} tool={tool_name} items={item_count} | "
+            f"Turn {event.turn_number} parsed: kind={event.result.kind} items={item_count}"
         )
 
     def log_conversation_completed(
         self, event: ConversationCompletedEvent
     ) -> None:
+        verdict = event.phase_result.llm_verdict or "unknown"
+        item_count = len(event.phase_result.items)
         self._logger.info(
-            f"Conversation completed: "
-            f"verdict={event.phase_result.llm_verdict or 'unknown'} "
-            f"items={len(event.phase_result.items)}"
+            f"LIFECYCLE event=conversation_completed verdict={verdict} items={item_count} | "
+            f"Conversation completed: verdict={verdict} items={item_count}"
         )
 
     def log_phase_completed(self, event: PhaseCompletedEvent) -> None:
+        finding_count = len(event.phase_result.items)
         self._logger.info(
-            f"Phase '{event.phase_name}' complete: "
-            f"{len(event.phase_result.items)} findings "
+            f"LIFECYCLE event=phase_completed phase={event.phase_name} "
+            f"findings={finding_count} total_findings={event.total_findings} | "
+            f"Phase '{event.phase_name}' complete: {finding_count} findings "
             f"(total: {event.total_findings})"
         )
 

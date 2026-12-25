@@ -78,6 +78,8 @@ class TestJsonDaemonRuntimeStateStore:
             max_turns=11,
             last_tool_call="read_file",
             last_tool_args="src/main.py",
+            lifecycle_state="turn_in_progress",
+            activity_message="Turn 3: read_file",
         )
         status = DaemonRuntimeStatus(
             pid=12345,
@@ -106,6 +108,8 @@ class TestJsonDaemonRuntimeStateStore:
         assert result.current_review.max_turns == 11
         assert result.current_review.last_tool_call == "read_file"
         assert result.current_review.last_tool_args == "src/main.py"
+        assert result.current_review.lifecycle_state == "turn_in_progress"
+        assert result.current_review.activity_message == "Turn 3: read_file"
 
     def test_checkpoint_round_trip_and_single_claim(self, tmp_path: Path) -> None:
         state_path = tmp_path / "daemon-status.json"

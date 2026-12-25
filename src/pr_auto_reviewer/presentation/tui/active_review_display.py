@@ -11,8 +11,10 @@ class ActiveReviewDisplay:
     def summary(self, review: ActiveReviewProgress) -> str:
         """Return the compact dashboard summary for an active review."""
         return (
-            f"Active: {review.repository} · PR #{review.pr_number} · "
-            f"{self.phase(review)} · turn {self.turn(review)}"
+            f"Active [{review.lifecycle_state.upper()}]: {review.repository} · "
+            f"PR #{review.pr_number} · {self.phase(review)} · "
+            f"turn {self.turn(review)} · "
+            f"{self._value_or(review.activity_message, 'working')}"
         )
 
     def details(self, review: ActiveReviewProgress) -> str:
@@ -23,6 +25,8 @@ class ActiveReviewDisplay:
             f"Pull request: #{review.pr_number} {review.pr_title}\n"
             f"Head SHA: {review.head_sha}\n"
             f"Started: {review.started_at}\n"
+            f"Lifecycle: {review.lifecycle_state.upper()}\n"
+            f"Activity: {self._value_or(review.activity_message, 'No current activity')}\n"
             f"Phase: {self.phase(review)}\n"
             f"Agent: {self._value_or(review.subagent_role, 'Not assigned')}\n"
             f"Turn: {self.turn(review)}\n"
