@@ -26,13 +26,13 @@ This document outlines what is currently implemented and what is planned.
 
 ### Operations
 
-- **Bootstrap** — `uv run python -m pr_auto_reviewer bootstrap` sets up repo config
-- **Daemon Mode** — `uv run python -m pr_auto_reviewer start|stop|status|restart|logs`
-- **Polling Daemon** — `uv run python -m pr_auto_reviewer watch-prs [-i INTERVAL] [-r REPO] [--once] [-p PR] [-v]`
-- **Single Review** — `uv run python -m pr_auto_reviewer review --repo <org>/<repo> --pr <N> [--force] [-v]`
-- **Command Processing** — `uv run python -m pr_auto_reviewer process-commands --repo <org>/<repo> --pr <N> [-v]`
-- **List Review Items** — `uv run python -m pr_auto_reviewer list-items --repo <org>/<repo> --pr <N> [-v]`
-- **Clean State** — `uv run python -m pr_auto_reviewer clean` resets reviewed PR tracking
+- **Bootstrap** — `uv run python -m pr_auto_reviewer app bootstrap` sets up repo config
+- **Daemon Mode** — `uv run python -m pr_auto_reviewer daemon start|stop|status|restart|logs`
+- **Polling Daemon** — `uv run python -m pr_auto_reviewer review watch [-i INTERVAL] [-r REPO] [--once] [-p PR] [-v]`
+- **Single Review** — `uv run python -m pr_auto_reviewer review run --repo <org>/<repo> --pr <N> [--force] [-v]`
+- **Command Processing** — `uv run python -m pr_auto_reviewer review commands --repo <org>/<repo> --pr <N> [-v]`
+- **List Review Items** — `uv run python -m pr_auto_reviewer review items --repo <org>/<repo> --pr <N> [-v]`
+- **Clean State** — `uv run python -m pr_auto_reviewer app clean` resets reviewed PR tracking
 
 ### Service Management
 
