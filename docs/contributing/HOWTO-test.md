@@ -137,14 +137,14 @@ uv run pytest tests/pr_auto_reviewer/infrastructure/git_platform/multi_platform/
 
 ```bash
 # No API calls, prints to stdout
-REVIEW_OUTPUT=terminal uv run python -m pr_auto_reviewer review --repo owner/repo --pr N -v
+REVIEW_OUTPUT=terminal uv run python -m pr_auto_reviewer review run --repo owner/repo --pr N -v
 ```
 
 ### Verify Prompt Construction
 
 ```bash
 # Dumps prompt to /tmp/llm-prompt-try1-initial.txt
-DEBUG=1 uv run python -m pr_auto_reviewer review --repo owner/repo --pr N -v
+DEBUG=1 uv run python -m pr_auto_reviewer review run --repo owner/repo --pr N -v
 ```
 
 ### Check State
