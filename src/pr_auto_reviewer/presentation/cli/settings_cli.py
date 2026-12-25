@@ -65,10 +65,6 @@ class SettingsCli:
         delete_command = commands.add_parser("unset")
         delete_command.add_argument("name")
         commands.add_parser("set-encryption-key")
-        add_repo = commands.add_parser("repo-add")
-        add_repo.add_argument("repository")
-        remove_repo = commands.add_parser("repo-remove")
-        remove_repo.add_argument("repository")
         commands.add_parser("list")
         return parser
 
@@ -81,19 +77,6 @@ class SettingsCli:
             return self._get(args.name)
         if args.action == "unset":
             return self._unset(args.name)
-        if args.action == "repo-add":
-            self.add_repository(args.repository)
-            self.save_repository_credentials(
-                args.repository,
-                getpass.getpass("Manager token: "),
-                getpass.getpass("Reviewer token: "),
-            )
-            print(f"Added repository {args.repository}")
-            return 0
-        if args.action == "repo-remove":
-            self.remove_repository(args.repository)
-            print(f"Removed repository {args.repository}")
-            return 0
         return self._list()
 
     def navigation_mode(self) -> str:
