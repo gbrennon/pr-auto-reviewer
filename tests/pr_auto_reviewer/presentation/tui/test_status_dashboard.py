@@ -562,7 +562,8 @@ async def test_repositories_overview_places_management_row_before_title() -> Non
         screen = pilot.app.screen
         assert isinstance(screen, RepositoriesScreen)
         assert screen.query_one("KeyHintBar")
-        assert screen.children.index(screen.query_one(".detail-title")) == 0
+        layout = screen.query_one("#repository-layout")
+        assert layout.children.index(screen.query_one(".detail-title")) == 0
         assert not screen.query(Button)
 
 
