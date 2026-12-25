@@ -110,7 +110,7 @@ class TestActiveReviewScreen:
             screen._refresh_live_view()
             await pilot.pause()
             log = screen.query_one("#conversation-view", RichLog)
-            rendered = "\n".join(log.render_line(index).text for index in range(log.get_content_height()))
+            rendered = "\n".join(log.render_line(index).text for index in range(10))
             assert "review line" in rendered
             assert "verifier line" in rendered
             assert "Watching" in str(screen.query_one("#conversation-path").render())

@@ -162,7 +162,7 @@ class ActiveReviewScreen(SnapshotDetailScreen):
         if not sessions:
             self._clear_file_selector()
             return
-        session = self._selected_session if self._selected_session in sessions else sessions[-1]
+        session = self._selected_session if self._selected_session in sessions else sessions[0]
         session_selector.value = session
         self._select_session(session)
 
