@@ -40,7 +40,7 @@ class KeyHintBar(Static):
         )
         return f"{navigation}{f'  {action_text}' if action_text else ''}"
 
-    @staticmethod
-    def _label(key: str) -> str:
+    @classmethod
+    def _label(cls, key: str) -> str:
         labels = {"escape": "Esc", "pagedown": "PgDn", "pageup": "PgUp"}
         return labels.get(key, key.replace("ctrl+", "Ctrl+"))
