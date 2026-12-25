@@ -21,6 +21,15 @@ def test_browse_reviews_sessions_and_files_in_reading_order(tmp_path: Path) -> N
     ]
 
 
+def test_sessions_returns_empty_when_review_directory_was_removed(tmp_path: Path) -> None:
+    review_path = tmp_path / "owner_repo_42"
+    review_path.mkdir()
+    review = FileConversationBrowser(tmp_path).reviews()[0]
+    review_path.rmdir()
+
+    assert FileConversationBrowser(tmp_path).sessions(review) == ()
+
+
 def test_latest_live_file_follows_latest_session_and_phase_file(tmp_path: Path) -> None:
     review = tmp_path / "owner_repo_42"
     old = review / "20260101_010101"
