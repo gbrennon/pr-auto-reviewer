@@ -39,6 +39,7 @@ from pr_auto_reviewer.presentation.tui.quit_confirmation_screen import (
     QuitConfirmationScreen,
 )
 from pr_auto_reviewer.presentation.tui.repositories_screen import RepositoriesScreen
+from pr_auto_reviewer.presentation.tui.screen_directory_screen import ScreenDirectoryScreen
 from pr_auto_reviewer.presentation.tui.settings_screen import SettingsScreen
 from pr_auto_reviewer.presentation.tui.settings_services_port import (
     SettingsServicesPort,
@@ -199,6 +200,7 @@ class StatusDashboard(App[None]):
             "c": self.action_show_capabilities,
             "l": self.action_show_logs,
             "e": self.action_toggle_settings,
+            "n": self.action_show_screen_directory,
             "f1": self.action_command_palette,
             "ctrl+o": self.action_command_palette,
         }
@@ -278,6 +280,7 @@ class StatusDashboard(App[None]):
                 ("c", "Capabilities"),
                 ("l", "Logs"),
                 ("e", "Settings"),
+                ("n", "Screens"),
                 ("q", "Quit"),
             ),
         )
@@ -311,6 +314,23 @@ class StatusDashboard(App[None]):
                 on_navigation_mode_changed=self.set_navigation_mode,
             )
         )
+
+    def action_show_screen_directory(self) -> None:
+        """Open the grouped screen directory."""
+        self.push_screen(
+            ScreenDirectoryScreen(self._open_screen_entry, self._navigation_mode)
+        )
+
+    def _open_screen_entry(self, entry: str) -> None:
+        actions = {
+            "repositories": self.action_show_repositories,
+            "active-review": self.action_show_review,
+            "settings": self.action_toggle_settings,
+            "logs": self.action_show_logs,
+        }
+        action = actions.get(entry)
+        if action is not None:
+            action()
 
     def action_show_review(self) -> None:
         """Open the live active-review screen."""
