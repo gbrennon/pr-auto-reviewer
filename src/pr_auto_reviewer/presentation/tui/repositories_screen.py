@@ -12,8 +12,10 @@ from pr_auto_reviewer.application.dtos.responses.daemon_status_snapshot import (
 )
 from pr_auto_reviewer.presentation.tui.key_hint_bar import KeyHintBar
 from pr_auto_reviewer.presentation.tui.navigation import (
+    NavigationContainer,
     NavigationInput,
     NavigationMode,
+    NavigationOrientation,
 )
 from pr_auto_reviewer.presentation.tui.repository_management_screen import (
     RepositoryManagementScreen,
@@ -29,6 +31,12 @@ from pr_auto_reviewer.presentation.tui.snapshot_detail_screen import (
 class RepositoriesScreen(SnapshotDetailScreen):
     """Show allowed repositories and open repository management."""
 
+    CSS = """
+    Screen { layout: vertical; overflow-y: auto; }
+    #repository-layout { height: auto; }
+    #repository-components { height: auto; width: 1fr; }
+    #repository-components > .detail-panel { width: 1fr; }
+    """
     BINDINGS: ClassVar[list[Binding]] = [
         Binding("m", "manage", "Manage", priority=True)
     ]
@@ -43,26 +51,34 @@ class RepositoriesScreen(SnapshotDetailScreen):
         self._settings = settings
 
     def compose(self) -> ComposeResult:
-        yield Static("Repositories", classes="detail-title")
-        yield NavigationInput(
-            placeholder="Filter repositories...",
-            id="repository-filter",
-            mode=self._navigation_mode,
-        )
-        yield Static(
-            "No allowed repositories",
-            id="allowed-repositories",
-            classes="detail-panel",
-        )
-        yield Static(
-            "No registered credentials",
-            id="registered-repositories",
-            classes="detail-panel",
-        )
-        yield Static("", id="error")
-        yield KeyHintBar(
-            self._navigation_mode, (("m", "Manage repositories"), ("escape", "Back"))
-        )
+        with NavigationContainer(
+            id="repository-layout", orientation=NavigationOrientation.VERTICAL
+        ):
+            yield Static("Repositories", classes="detail-title")
+            yield NavigationInput(
+                placeholder="Filter repositories...",
+                id="repository-filter",
+                mode=self._navigation_mode,
+            )
+            with NavigationContainer(
+                id="repository-components",
+                orientation=NavigationOrientation.HORIZONTAL,
+            ):
+                yield Static(
+                    "No allowed repositories",
+                    id="allowed-repositories",
+                    classes="detail-panel",
+                )
+                yield Static(
+                    "No registered credentials",
+                    id="registered-repositories",
+                    classes="detail-panel",
+                )
+            yield Static("", id="error")
+            yield KeyHintBar(
+                self._navigation_mode,
+                (("m", "Manage repositories"), ("escape", "Back")),
+            )
 
     def on_input_changed(self, event: Input.Changed) -> None:
         if event.input.id == "repository-filter":
