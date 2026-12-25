@@ -17,6 +17,7 @@ from pr_auto_reviewer.domain.value_objects.daemon_state import DaemonState
 from pr_auto_reviewer.presentation.tui.active_review_display import ActiveReviewDisplay
 from pr_auto_reviewer.presentation.tui.active_review_screen import ActiveReviewScreen
 from pr_auto_reviewer.presentation.tui.capabilities_screen import CapabilitiesScreen
+from pr_auto_reviewer.presentation.tui.conversation_browser_port import ConversationBrowserPort
 from pr_auto_reviewer.presentation.tui.key_hint_bar import KeyHintBar
 from pr_auto_reviewer.presentation.tui.log_screen import LogScreen
 from pr_auto_reviewer.presentation.tui.navigation import (
@@ -68,11 +69,13 @@ class StatusDashboard(App[None]):
         navigation_mode: NavigationMode = NavigationMode.ARROWS,
         log_provider: Callable[[], str] | None = None,
         navigation_controller: NavigationController | None = None,
+        conversation_browser: ConversationBrowserPort | None = None,
     ) -> None:
         super().__init__()
         self._status_provider = status_provider
         self._settings = settings
         self._log_provider = log_provider
+        self._conversation_browser = conversation_browser
         self._navigation_controller = navigation_controller or NavigationController(
             navigation_mode
         )
@@ -310,7 +313,11 @@ class StatusDashboard(App[None]):
     def action_show_review(self) -> None:
         """Open the live active-review screen."""
         self.push_screen(
-            ActiveReviewScreen(self._status_provider, self._navigation_mode)
+            ActiveReviewScreen(
+                self._status_provider,
+                self._navigation_mode,
+                self._conversation_browser,
+            )
         )
 
     def action_show_repositories(self) -> None:

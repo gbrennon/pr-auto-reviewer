@@ -8,6 +8,8 @@ import subprocess
 import sys
 from typing import Any
 
+from pr_auto_reviewer.infrastructure.conversation_browser import FileConversationBrowser
+
 from ..composition_root import (
     bootstrap,
     read_service_logs,
@@ -180,6 +182,7 @@ class CommandLineInterface:
                 NavigationMode.parse(settings.navigation_mode())
             ),
             log_provider=read_service_logs,
+            conversation_browser=FileConversationBrowser(),
         ).run()
 
 
