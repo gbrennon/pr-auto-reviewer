@@ -99,6 +99,27 @@ class TestActiveReviewScreen:
             assert "verifier line" in screen.query_one("#conversation-view", RichLog).render_line(0).text
             assert "02-verifier.md" in str(screen.query_one("#conversation-path").render())
 
+    def test_matching_review_without_browser_returns_false(self, snapshot: DaemonStatusSnapshot) -> None:
+        screen = ActiveReviewScreen(lambda: snapshot)
+        review = ConversationReview("owner_repo_42", Path("/transcripts/owner_repo_42"))
+
+        assert screen._matches_review(review, "session") is False
+
+    @pytest.mark.asyncio
+    async def test_live_view_replaces_empty_content_before_appending(self, snapshot: DaemonStatusSnapshot) -> None:
+        browser = FakeConversationBrowser()
+        screen = ActiveReviewScreen(lambda: snapshot, NavigationMode.ARROWS, browser)
+
+        async with ReviewApp(screen).run_test() as pilot:
+            path = browser.first.path
+            screen._show_content(path, "", live=True)
+            screen._show_content(path, "new content", live=True)
+            await pilot.pause()
+            log = screen.query_one("#conversation-view", RichLog)
+            rendered = "\\n".join(log.render_line(index).text for index in range(10))
+            assert "(empty conversation)" not in rendered
+            assert "new content" in rendered
+
     @pytest.mark.asyncio
     async def test_watch_live_switches_to_new_conversation_file(self, snapshot: DaemonStatusSnapshot) -> None:
         browser = FakeConversationBrowser()
