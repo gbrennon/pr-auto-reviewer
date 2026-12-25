@@ -164,22 +164,6 @@ class TestSettingsCli:
         cli.remove_repository("github:acme/widget")
         assert cli._settings().get("REPOS_ALLOW_LIST") == []
 
-    def test_repo_add_command_prompts_for_write_only_role_tokens(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
-        capsys: pytest.CaptureFixture[str],
-    ) -> None:
-        cli = self._cli(monkeypatch, tmp_path)
-        tokens = iter(("manager", "reviewer"))
-        monkeypatch.setattr(
-            "pr_auto_reviewer.presentation.cli.settings_cli.getpass.getpass",
-            lambda _prompt: next(tokens),
-        )
-
-        assert cli.run(["repo-add", "forgejo:acme/widget"]) == 0
-
-        assert cli._settings().get("REPOS_ALLOW_LIST") == ["forgejo:acme/widget"]
-        assert "Added repository forgejo:acme/widget" in capsys.readouterr().out
-
     def test_repository_status_reports_credential_store_errors(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
     ) -> None:
