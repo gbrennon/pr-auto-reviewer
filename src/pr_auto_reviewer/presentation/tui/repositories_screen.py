@@ -1,16 +1,17 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import ClassVar
 
 from textual.app import ComposeResult
-from textual.widgets import Button, Input, Static
+from textual.binding import Binding
+from textual.widgets import Input, Static
 
 from pr_auto_reviewer.application.dtos.responses.daemon_status_snapshot import (
     DaemonStatusSnapshot,
 )
-from pr_auto_reviewer.presentation.tui.button_row import TuiButtonRow
+from pr_auto_reviewer.presentation.tui.key_hint_bar import KeyHintBar
 from pr_auto_reviewer.presentation.tui.navigation import (
-    NavigationButton,
     NavigationInput,
     NavigationMode,
 )
@@ -28,6 +29,10 @@ from pr_auto_reviewer.presentation.tui.snapshot_detail_screen import (
 class RepositoriesScreen(SnapshotDetailScreen):
     """Show allowed repositories and open repository management."""
 
+    BINDINGS: ClassVar[list[Binding]] = [
+        Binding("m", "manage", "Manage", priority=True)
+    ]
+
     def __init__(
         self,
         status_provider: Callable[[], DaemonStatusSnapshot],
@@ -38,13 +43,6 @@ class RepositoriesScreen(SnapshotDetailScreen):
         self._settings = settings
 
     def compose(self) -> ComposeResult:
-        if self._settings is not None:
-            with TuiButtonRow():
-                yield NavigationButton(
-                    "Manage repositories",
-                    id="manage-repositories",
-                    mode=self._navigation_mode,
-                )
         yield Static("Repositories", classes="detail-title")
         yield NavigationInput(
             placeholder="Filter repositories...",
@@ -62,19 +60,24 @@ class RepositoriesScreen(SnapshotDetailScreen):
             classes="detail-panel",
         )
         yield Static("", id="error")
+        yield KeyHintBar(
+            self._navigation_mode, (("m", "Manage repositories"), ("escape", "Back"))
+        )
 
     def on_input_changed(self, event: Input.Changed) -> None:
         if event.input.id == "repository-filter":
             self._render_snapshot(self._status_provider())
 
-    def on_button_pressed(self, event: Button.Pressed) -> None:
+    def navigation_action_for_key(self, key: str) -> Callable[[], None] | None:
+        """Return repository management actions for keys handled by inputs."""
+        return self.action_manage if key == "m" else None
+
+    def action_manage(self) -> None:
         """Open repository management from the repository overview."""
-        if event.button.id == "manage-repositories" and self._settings is not None:
+        if self._settings is not None:
             self.app.push_screen(
                 RepositoryManagementScreen(
-                    self._settings,
-                    self._settings,
-                    self._navigation_mode,
+                    self._settings, self._settings, self._navigation_mode
                 )
             )
 

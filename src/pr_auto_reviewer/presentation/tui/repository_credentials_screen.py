@@ -4,9 +4,9 @@ from typing import ClassVar
 
 from textual.app import ComposeResult
 from textual.binding import BindingType
-from textual.widgets import Button, Input, Select, Static
+from textual.widgets import Input, Select, Static
 
-from pr_auto_reviewer.presentation.tui.button_row import TuiButtonRow
+from pr_auto_reviewer.presentation.tui.key_hint_bar import KeyHintBar
 from pr_auto_reviewer.presentation.tui.navigation import (
     NavigationInput,
     NavigationMode,
@@ -28,7 +28,10 @@ class RepositoryCredentialsScreen(NavigationScreen):
     #help, #status, #error { margin: 1; }
     #error { color: $error; }
     """
-    BINDINGS: ClassVar[list[BindingType]] = []
+    BINDINGS: ClassVar[list[BindingType]] = [
+        ("ctrl+s", "save", "Save"),
+        ("escape", "back", "Back"),
+    ]
 
     def __init__(
         self,
@@ -39,9 +42,6 @@ class RepositoryCredentialsScreen(NavigationScreen):
         self._settings = settings
 
     def compose(self) -> ComposeResult:
-        with TuiButtonRow():
-            yield Button("Save repository credentials", id="save", variant="primary")
-            yield Button("Back", id="back")
         yield Static("Repository credentials", id="title")
         yield Static(
             "Leave either role blank to use that role's global fallback. "
@@ -68,16 +68,16 @@ class RepositoryCredentialsScreen(NavigationScreen):
         )
         yield Static("", id="status")
         yield Static("", id="error")
+        yield KeyHintBar(
+            self._navigation_mode, (("ctrl+s", "Save"), ("escape", "Back"))
+        )
 
     def action_back(self) -> None:
         """Return to the settings home."""
         self.app.pop_screen()
 
-    def on_button_pressed(self, event: Button.Pressed) -> None:
-        """Save or leave the repository credential screen."""
-        if event.button.id == "back":
-            self.action_back()
-            return
+    def action_save(self) -> None:
+        """Save the repository credentials."""
         try:
             platform = str(self.query_one("#platform", Select).value)
             repository = self.query_one("#repository", Input).value.strip()

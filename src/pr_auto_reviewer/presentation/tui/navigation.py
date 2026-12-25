@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from enum import StrEnum
 from typing import Protocol, cast
 
@@ -165,6 +166,8 @@ class NavigationInput(Input):
         self._vim_insert_mode = False
 
     async def _on_key(self, event: Key) -> None:
+        if not self.is_vim_insert_mode and self._dispatch_screen_action(event):
+            return
         if (
             not self.is_vim_insert_mode
             and self._is_global_navigation_key(event.key)
@@ -225,6 +228,16 @@ class NavigationInput(Input):
             return
         self._consume(event)
 
+    def _dispatch_screen_action(self, event: Key) -> bool:
+        screen = self.screen
+        action_factory = getattr(screen, "navigation_action_for_key", None)
+        action = action_factory(event.key) if action_factory is not None else None
+        if action is None:
+            return False
+        action()
+        self._consume(event)
+        return True
+
     @staticmethod
     def _is_global_navigation_key(key: str) -> bool:
         """Return whether the application owns this normal-mode key."""
@@ -275,9 +288,7 @@ class NavigationSelect(Select):
             return
         await super()._on_key(event)
 
-    def _movement_for_key(
-        self, key: str
-    ) -> tuple[NavigationOrientation, bool] | None:
+    def _movement_for_key(self, key: str) -> tuple[NavigationOrientation, bool] | None:
         if self._navigation_mode is NavigationMode.VIM:
             return {
                 "h": (NavigationOrientation.HORIZONTAL, False),
@@ -321,9 +332,7 @@ class NavigationButton(Button):
             return
         await super()._on_key(event)
 
-    def _movement_for_key(
-        self, key: str
-    ) -> tuple[NavigationOrientation, bool] | None:
+    def _movement_for_key(self, key: str) -> tuple[NavigationOrientation, bool] | None:
         if self._navigation_mode is NavigationMode.VIM:
             return {
                 "h": (NavigationOrientation.HORIZONTAL, False),
@@ -345,6 +354,10 @@ class NavigationButton(Button):
 
 class NavigationScreen(Screen[None]):
     """Screen base that updates every navigation-aware control as a group."""
+
+    def navigation_action_for_key(self, key: str) -> Callable[[], None] | None:
+        """Return a screen action for a key handled before focused inputs."""
+        return None
 
     def __init__(
         self,

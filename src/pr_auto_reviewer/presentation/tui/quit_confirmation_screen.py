@@ -4,12 +4,12 @@ from typing import ClassVar
 
 from textual.app import ComposeResult
 from textual.binding import Binding
+from textual.events import Key
 from textual.screen import ModalScreen
-from textual.widgets import Button, Label
+from textual.widgets import Label
 
-from pr_auto_reviewer.presentation.tui.button_row import TuiButtonRow
+from pr_auto_reviewer.presentation.tui.key_hint_bar import KeyHintBar
 from pr_auto_reviewer.presentation.tui.navigation import (
-    NavigationButton,
     NavigationContainer,
     NavigationMode,
     NavigationOrientation,
@@ -31,21 +31,15 @@ class QuitConfirmationScreen(ModalScreen[bool]):
         with NavigationContainer(
             id="quit-dialog", orientation=NavigationOrientation.VERTICAL
         ):
-            with TuiButtonRow(id="quit-actions"):
-                yield NavigationButton(
-                    "Cancel", id="quit-cancel", mode=self._navigation_mode
-                )
-                yield NavigationButton(
-                    "Quit",
-                    id="quit-confirm",
-                    variant="error",
-                    mode=self._navigation_mode,
-                )
             yield Label("Quit prar?", id="quit-title")
+            yield KeyHintBar(
+                self._navigation_mode, (("enter", "Quit"), ("escape", "Cancel"))
+            )
 
-    def on_button_pressed(self, event: Button.Pressed) -> None:
-        """Resolve the confirmation from an explicit button action."""
-        self.dismiss(event.button.id == "quit-confirm")
+    def on_key(self, event: Key) -> None:
+        """Resolve the confirmation from keyboard actions."""
+        if event.key == "enter":
+            self.dismiss(True)
 
     def action_cancel(self) -> None:
         """Cancel the quit request."""

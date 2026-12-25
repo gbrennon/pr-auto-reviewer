@@ -176,14 +176,6 @@ async def test_quit_bindings_open_confirmation_in_every_mode(
                 await pilot.press(key)
 
         assert isinstance(pilot.app.screen, QuitConfirmationScreen)
-        if mode is NavigationMode.VIM:
-            cancel = pilot.app.screen.query_one("#quit-cancel")
-            quit_button = pilot.app.screen.query_one("#quit-confirm")
-            assert pilot.app.focused is cancel
-            await pilot.press("l")
-            assert pilot.app.focused is quit_button
-            await pilot.press("h")
-            assert pilot.app.focused is cancel
         await pilot.press("escape")
         assert pilot.app.screen is base_screen
 

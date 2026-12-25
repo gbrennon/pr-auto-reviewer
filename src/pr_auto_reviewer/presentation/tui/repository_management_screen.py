@@ -3,12 +3,11 @@ from __future__ import annotations
 from typing import ClassVar
 
 from textual.app import ComposeResult
-from textual.binding import BindingType
-from textual.widgets import Button, Input, Select, Static
+from textual.binding import Binding
+from textual.widgets import Input, Select, Static
 
-from pr_auto_reviewer.presentation.tui.button_row import TuiButtonRow
+from pr_auto_reviewer.presentation.tui.key_hint_bar import KeyHintBar
 from pr_auto_reviewer.presentation.tui.navigation import (
-    NavigationButton,
     NavigationInput,
     NavigationMode,
     NavigationScreen,
@@ -39,7 +38,12 @@ class RepositoryManagementScreen(NavigationScreen):
     #status, #error { margin: 1; }
     #error { color: $error; }
     """
-    BINDINGS: ClassVar[list[BindingType]] = []
+    BINDINGS: ClassVar[list[Binding]] = [
+        Binding("ctrl+s", "register", "Register", priority=True),
+        Binding("ctrl+x", "remove", "Remove", priority=True),
+        Binding("e", "edit_credentials", "Edit credentials", priority=True),
+        Binding("escape", "back", "Back", priority=True),
+    ]
 
     def __init__(
         self,
@@ -52,25 +56,6 @@ class RepositoryManagementScreen(NavigationScreen):
         self._credential_settings = credential_settings
 
     def compose(self) -> ComposeResult:
-        with TuiButtonRow():
-            yield NavigationButton(
-                "Register repository",
-                id="register",
-                variant="primary",
-                mode=self._navigation_mode,
-            )
-            yield NavigationButton(
-                "Remove repository",
-                id="remove",
-                variant="error",
-                mode=self._navigation_mode,
-            )
-            yield NavigationButton(
-                "Edit repository credentials",
-                id="edit-credentials",
-                mode=self._navigation_mode,
-            )
-            yield NavigationButton("Back", id="back", mode=self._navigation_mode)
         yield Static("Repository management", id="title")
         yield Static("Registered repositories", classes="field-label")
         yield Static("", id="repository-list")
@@ -79,6 +64,7 @@ class RepositoryManagementScreen(NavigationScreen):
             [("GitHub", "github"), ("Forgejo", "forgejo")],
             value="github",
             id="platform",
+            mode=self._navigation_mode,
         )
         yield Static("Repository owner/name", classes="field-label")
         yield NavigationInput(
@@ -86,6 +72,15 @@ class RepositoryManagementScreen(NavigationScreen):
         )
         yield Static("", id="status")
         yield Static("", id="error")
+        yield KeyHintBar(
+            self._navigation_mode,
+            (
+                ("ctrl+s", "Register"),
+                ("ctrl+x", "Remove"),
+                ("e", "Edit credentials"),
+                ("escape", "Back"),
+            ),
+        )
 
     def on_mount(self) -> None:
         """Render registered repositories without credential values."""
@@ -95,25 +90,27 @@ class RepositoryManagementScreen(NavigationScreen):
         """Return to the settings home."""
         self.app.pop_screen()
 
-    def on_button_pressed(self, event: Button.Pressed) -> None:
-        """Register, remove, edit, or leave repository management."""
-        if event.button.id == "back":
-            self.action_back()
-            return
+    def action_register(self) -> None:
+        """Register the entered repository."""
+        self._register_repository()
+
+    def action_remove(self) -> None:
+        """Open repository removal."""
+        self.app.push_screen(
+            RepositoryRemovalScreen(self._settings, self._navigation_mode)
+        )
+
+    def action_edit_credentials(self) -> None:
+        """Open repository credential editing."""
+        self.app.push_screen(
+            RepositoryCredentialsScreen(
+                self._credential_settings, self._navigation_mode
+            )
+        )
+
+    def _register_repository(self) -> None:
+        """Persist the entered repository."""
         try:
-            if event.button.id == "edit-credentials":
-                self.app.push_screen(
-                    RepositoryCredentialsScreen(
-                        self._credential_settings,
-                        self._navigation_mode,
-                    )
-                )
-                return
-            if event.button.id == "remove":
-                self.app.push_screen(
-                    RepositoryRemovalScreen(self._settings, self._navigation_mode)
-                )
-                return
             repository = self._repository()
             self._settings.add_repository(repository)
             self._render_repositories()

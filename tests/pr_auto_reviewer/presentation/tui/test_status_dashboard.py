@@ -24,7 +24,6 @@ from pr_auto_reviewer.domain.value_objects.daemon_runtime_status import (
 )
 from pr_auto_reviewer.domain.value_objects.daemon_state import DaemonState
 from pr_auto_reviewer.presentation.tui.active_review_screen import ActiveReviewScreen
-from pr_auto_reviewer.presentation.tui.button_row import TuiButtonRow
 from pr_auto_reviewer.presentation.tui.capabilities_screen import CapabilitiesScreen
 from pr_auto_reviewer.presentation.tui.general_settings_screen import (
     GeneralSettingsScreen,
@@ -117,7 +116,7 @@ class TestStatusDashboard:
             lambda: snapshot, settings=settings
         ).run_test() as pilot:
             await pilot.press("e")
-            await pilot.click("#general-settings")
+            await pilot.press("g")
             screen = pilot.app.screen
             assert isinstance(screen, GeneralSettingsScreen)
             rendered = str(screen.query_one("#settings-list").render())
@@ -139,7 +138,7 @@ class TestStatusDashboard:
             lambda: snapshot, settings=settings
         ).run_test() as pilot:
             await pilot.press("e")
-            await pilot.click("#general-settings")
+            await pilot.press("g")
             screen = pilot.app.screen
             assert isinstance(screen, GeneralSettingsScreen)
             screen.query_one("#navigation-mode").value = "vim"
@@ -167,14 +166,12 @@ class TestStatusDashboard:
             await pilot.press("p")
             assert "live" in str(pilot.app.query_one("#action-status").render()).lower()
             await pilot.press("e")
-            await pilot.click("#general-settings")
+            await pilot.press("g")
             screen = pilot.app.screen
             assert isinstance(screen, GeneralSettingsScreen)
             screen.query_one("#setting-key", Select).value = "poll_interval"
             screen.query_one("#setting-value", Input).value = "new-secret"
-            save = screen.query_one("#save-setting", Button)
-            save.focus()
-            await pilot.press("enter")
+            await pilot.press("ctrl+s")
             assert settings.writes == [
                 ("TUI_NAVIGATION_MODE", "arrows"),
                 ("poll_interval", "new-secret"),
@@ -246,7 +243,6 @@ class TestStatusDashboard:
                 "State",
                 "Daemon details",
                 "Active review",
-                "Navigation",
                 "Refresh status",
                 "Errors",
                 "Refresh time",
@@ -484,7 +480,6 @@ class TestStatusDashboard:
                 "#state",
                 "#daemon-details",
                 "#active-review-summary",
-                "#screen-help",
                 "#action-status",
             ):
                 assert pilot.app.query_one(panel_id).region.width > 0
@@ -566,11 +561,9 @@ async def test_repositories_overview_places_management_row_before_title() -> Non
         await pilot.press("g")
         screen = pilot.app.screen
         assert isinstance(screen, RepositoriesScreen)
-        assert isinstance(screen.children[0], TuiButtonRow)
-        assert screen.children.index(screen.query_one(".detail-title")) > 0
-        assert [button.id for button in screen.children[0].query(Button)] == [
-            "manage-repositories",
-        ]
+        assert screen.query_one("KeyHintBar")
+        assert screen.children.index(screen.query_one(".detail-title")) == 0
+        assert not screen.query(Button)
 
 
 @pytest.mark.asyncio
@@ -590,10 +583,6 @@ async def test_emacs_quit_sequence_opens_confirmation_modal() -> None:
         await pilot.press("ctrl+c")
 
         assert isinstance(pilot.app.screen, QuitConfirmationScreen)
-        actions = pilot.app.screen.query_one("#quit-actions", TuiButtonRow)
         dialog = pilot.app.screen.query_one("#quit-dialog")
-        assert dialog.children[0] is actions
-        assert [button.id for button in actions.query(Button)] == [
-            "quit-cancel",
-            "quit-confirm",
-        ]
+        assert pilot.app.screen.query_one("KeyHintBar")
+        assert dialog.children[0].id == "quit-title"
