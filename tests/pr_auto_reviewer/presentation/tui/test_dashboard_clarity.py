@@ -13,6 +13,10 @@ from pr_auto_reviewer.domain.value_objects.daemon_runtime_status import (
 )
 from pr_auto_reviewer.domain.value_objects.daemon_state import DaemonState
 from pr_auto_reviewer.presentation.tui.log_screen import LogScreen
+from pr_auto_reviewer.presentation.tui.navigation import (
+    NavigationContainer,
+    NavigationOrientation,
+)
 from pr_auto_reviewer.presentation.tui.repositories_screen import RepositoriesScreen
 from pr_auto_reviewer.presentation.tui.settings_models import RepositoryCredentialStatus
 from pr_auto_reviewer.presentation.tui.status_dashboard import StatusDashboard
@@ -164,6 +168,14 @@ class TestDashboardClarity:
         ).run_test() as pilot:
             await pilot.press("g")
             assert isinstance(pilot.app.screen, RepositoriesScreen)
+            layout = pilot.app.screen.query_one(
+                "#repository-layout", NavigationContainer
+            )
+            assert layout.orientation is NavigationOrientation.VERTICAL
+            components = pilot.app.screen.query_one(
+                "#repository-components", NavigationContainer
+            )
+            assert components.orientation is NavigationOrientation.HORIZONTAL
             assert "reviewer: missing" in str(
                 pilot.app.screen.query_one("#registered-repositories").render()
             )
