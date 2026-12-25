@@ -7,13 +7,13 @@ from textual.app import ComposeResult
 from textual.binding import BindingType
 from textual.widgets import Static
 
-from pr_auto_reviewer.presentation.tui.key_hint_bar import KeyHintBar
 from pr_auto_reviewer.presentation.tui.general_settings_screen import (
     GeneralSettingsScreen,
 )
 from pr_auto_reviewer.presentation.tui.global_credentials_screen import (
     GlobalCredentialsScreen,
 )
+from pr_auto_reviewer.presentation.tui.key_hint_bar import KeyHintBar
 from pr_auto_reviewer.presentation.tui.navigation import (
     NavigationMode,
     NavigationScreen,

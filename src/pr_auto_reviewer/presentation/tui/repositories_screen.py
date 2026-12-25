@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import ClassVar
 
 from textual.app import ComposeResult
 from textual.binding import Binding
@@ -28,7 +29,9 @@ from pr_auto_reviewer.presentation.tui.snapshot_detail_screen import (
 class RepositoriesScreen(SnapshotDetailScreen):
     """Show allowed repositories and open repository management."""
 
-    BINDINGS = [Binding("m", "manage", "Manage", priority=True)]
+    BINDINGS: ClassVar[list[Binding]] = [
+        Binding("m", "manage", "Manage", priority=True)
+    ]
 
     def __init__(
         self,

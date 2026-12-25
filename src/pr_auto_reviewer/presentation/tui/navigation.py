@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from enum import StrEnum
-from typing import Callable, Protocol, cast
+from typing import Protocol, cast
 
 from textual.containers import Container
 from textual.events import Key
