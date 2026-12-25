@@ -26,6 +26,8 @@ class FileConversationBrowser(ConversationBrowserPort):
         )
 
     def sessions(self, review: ConversationReview) -> tuple[str, ...]:
+        if not review.path.is_dir():
+            return ()
         sessions = [path.name for path in review.path.iterdir() if path.is_dir()]
         return tuple(sorted(sessions, reverse=True))
 
