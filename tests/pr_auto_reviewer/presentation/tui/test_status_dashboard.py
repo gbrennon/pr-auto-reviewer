@@ -33,6 +33,7 @@ from pr_auto_reviewer.presentation.tui.quit_confirmation_screen import (
     QuitConfirmationScreen,
 )
 from pr_auto_reviewer.presentation.tui.repositories_screen import RepositoriesScreen
+from pr_auto_reviewer.presentation.tui.screen_directory_screen import ScreenDirectoryScreen
 from pr_auto_reviewer.presentation.tui.settings_models import (
     RepositoryCredentialStatus,
     SettingsSnapshot,
@@ -516,6 +517,23 @@ class TestStatusDashboard:
             assert pilot.app.screen.id == "--command-palette"
             await pilot.press("escape")
             await pilot.press("escape")
+
+
+@pytest.mark.asyncio
+async def test_screen_directory_follows_cli_groups() -> None:
+    snapshot = DaemonStatusSnapshot(None, False, (), ())
+
+    async with StatusDashboard(
+        lambda: snapshot, settings=FakeSettings(), log_provider=lambda: ""
+    ).run_test() as pilot:
+        await pilot.press("n")
+        assert isinstance(pilot.app.screen, ScreenDirectoryScreen)
+        screen = pilot.app.screen
+        screen.query_one("#screen-group").value = "repo"
+        await pilot.pause()
+        screen.query_one("#screen-entry").value = "repositories"
+        await pilot.pause()
+        assert isinstance(pilot.app.screen, RepositoriesScreen)
 
 
 @pytest.mark.asyncio
