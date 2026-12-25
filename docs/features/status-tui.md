@@ -11,8 +11,9 @@
 | `r` | Refresh immediately |
 | `p` | Pause or resume automatic refresh |
 | `e` | Open the settings screen |
+| `n` | Open the grouped screen directory |
 
-The dashboard displays daemon state, allowed repositories, API capabilities, active review progress, errors, and the last refresh time. Redirected or non-interactive output uses the plain-text status report instead of Textual.
+The dashboard displays daemon state, allowed repositories, API capabilities, active review progress, errors, and the last refresh time. Press `n` to open the screen directory, which groups nested screens under the same `repo`, `review`, `config`, and `daemon` concepts used by the CLI. Redirected or non-interactive output uses the plain-text status report instead of Textual.
 
 ## Settings screen
 
