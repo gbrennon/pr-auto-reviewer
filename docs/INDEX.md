@@ -16,6 +16,7 @@ Navigation hub for all project documentation.
 | Document | Purpose |
 |---|---|
 | [configuration/configuration.md](configuration/configuration.md) | All environment variables, precedence, token setup |
+| [reference/cli.md](reference/cli.md) | Grouped CLI commands and examples |
 
 ### Review Flow
 | Document | Purpose |
