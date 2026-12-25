@@ -39,7 +39,9 @@ from pr_auto_reviewer.presentation.tui.quit_confirmation_screen import (
     QuitConfirmationScreen,
 )
 from pr_auto_reviewer.presentation.tui.repositories_screen import RepositoriesScreen
-from pr_auto_reviewer.presentation.tui.screen_directory_screen import ScreenDirectoryScreen
+from pr_auto_reviewer.presentation.tui.screen_directory_screen import (
+    ScreenDirectoryScreen,
+)
 from pr_auto_reviewer.presentation.tui.settings_screen import SettingsScreen
 from pr_auto_reviewer.presentation.tui.settings_services_port import (
     SettingsServicesPort,
