@@ -15,6 +15,32 @@ from pr_auto_reviewer.presentation.composition_root import read_service_logs
 
 
 class TestCliServiceCommands:
+    def test_flat_commands_are_rejected(self) -> None:
+        with pytest.raises(SystemExit) as exc_info:
+            CommandLineInterface().run(["start"])
+
+        assert exc_info.value.code == 2
+
+    def test_daemon_start_dispatches_systemctl(self) -> None:
+        with patch("subprocess.run") as mock_run:
+            CommandLineInterface().run(["daemon", "start"])
+
+        assert mock_run.call_args_list[-1] == call(
+            ["systemctl", "--user", "start", SERVICE_NAME], check=False
+        )
+
+    def test_repo_add_uses_repository_subcommand(self) -> None:
+        with (
+            patch("pr_auto_reviewer.presentation.cli.command_line_interface.SettingsCli") as settings_type,
+            patch("pr_auto_reviewer.presentation.cli.command_line_interface.getpass.getpass", side_effect=("manager", "reviewer")),
+        ):
+            CommandLineInterface().run(["repo", "add", "github:acme/widget"])
+
+        settings = settings_type.return_value
+        settings.add_repository.assert_called_once_with("github:acme/widget")
+        settings.save_repository_credentials.assert_called_once_with(
+            "github:acme/widget", "manager", "reviewer"
+        )
     """E2E tests for prar service subcommands."""
 
     @pytest.mark.parametrize(
@@ -29,7 +55,7 @@ class TestCliServiceCommands:
         self, command: str, expected_action: str
     ) -> None:
         with (
-            patch("sys.argv", ["prar", command]),
+            patch("sys.argv", ["prar", "daemon", command]),
             patch.dict("os.environ", {"SSH_AUTH_SOCK": "/run/user/1000/agent.sock"}),
             patch("subprocess.run") as mock_run,
         ):
@@ -53,7 +79,7 @@ class TestCliServiceCommands:
         self, is_tty: bool,
     ) -> None:
         with (
-            patch("sys.argv", ["prar", "status"]),
+            patch("sys.argv", ["prar", "daemon", "status"]),
             patch(
                 "pr_auto_reviewer.presentation.cli.command_line_interface.show_status",
                 return_value="Status output",
@@ -75,7 +101,7 @@ class TestCliServiceCommands:
 
     def test_dashboard_command_runs_dashboard(self) -> None:
         with (
-            patch("sys.argv", ["prar", "dashboard"]),
+            patch("sys.argv", ["prar", "tui", "dashboard"]),
             patch(
                 "pr_auto_reviewer.presentation.cli.command_line_interface.status_snapshot",
                 return_value=object(),
@@ -93,7 +119,7 @@ class TestCliServiceCommands:
 
     def test_logs_command_dispatches_journalctl(self) -> None:
         with (
-            patch("sys.argv", ["prar", "logs"]),
+            patch("sys.argv", ["prar", "daemon", "logs"]),
             patch("subprocess.run") as mock_run,
         ):
             main()
@@ -115,7 +141,7 @@ class TestCliServiceCommands:
 
         output = capsys.readouterr().out
         assert "usage:" in output
-        assert "{start,stop,status" in output
+        assert "{daemon,repo,review" in output
 
     def test_watch_mode_clears_stale_once_flag(self) -> None:
         with (
@@ -127,12 +153,12 @@ class TestCliServiceCommands:
             patch(
                 "pr_auto_reviewer.presentation.cli.command_line_interface.run_daemon"
             ) as run_daemon,
-            patch("sys.argv", ["prar", "watch-prs", "--once"]),
+            patch("sys.argv", ["prar", "review", "watch", "--once"]),
         ):
             main()
             assert os.environ["RUN_ONCE"] == "true"
             assert run_daemon.call_args.args == ()
 
-            with patch("sys.argv", ["prar", "watch-prs"]):
+            with patch("sys.argv", ["prar", "review", "watch"]):
                 main()
             assert os.environ["RUN_ONCE"] == "false"
