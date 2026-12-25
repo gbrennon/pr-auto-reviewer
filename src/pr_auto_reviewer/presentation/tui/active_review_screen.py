@@ -148,6 +148,9 @@ class ActiveReviewScreen(SnapshotDetailScreen):
             self._clear_selectors()
             return
         selected = self._selected_review if self._selected_review in self._reviews else self._reviews[0]
+        if selected != self._selected_review:
+            self._selected_session = ""
+            self._selected_file = None
         selector.value = selected.identifier
         self._select_review(selected.identifier)
 
@@ -207,7 +210,12 @@ class ActiveReviewScreen(SnapshotDetailScreen):
         if live and path != self._last_live_path:
             view.write(f"\n--- {path.name} ---")
             view.write(content or "(empty conversation)")
-        elif live and content.startswith(self._last_live_content):
+        elif (
+            live
+            and path == self._last_live_path
+            and self._last_live_content
+            and content.startswith(self._last_live_content)
+        ):
             appended = content[len(self._last_live_content) :]
             if appended:
                 view.write(appended)
@@ -220,6 +228,8 @@ class ActiveReviewScreen(SnapshotDetailScreen):
     def _matches_review(self, review: ConversationReview, query: str) -> bool:
         if not query or query in review.identifier.casefold():
             return True
+        if self._conversation_browser is None:
+            return False
         for session in self._conversation_browser.sessions(review):
             if query in session.casefold():
                 return True
@@ -237,6 +247,7 @@ class ActiveReviewScreen(SnapshotDetailScreen):
         self.query_one("#conversation-view", RichLog).clear()
 
     def _clear_file_selector(self) -> None:
+        self._selected_file = None
         self.query_one("#file-select", NavigationSelect).set_options([])
         self.query_one("#conversation-path", Static).update("No conversation files")
         self.query_one("#conversation-view", RichLog).clear()
