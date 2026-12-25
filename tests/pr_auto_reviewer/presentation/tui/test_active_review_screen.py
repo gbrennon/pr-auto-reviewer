@@ -48,6 +48,11 @@ class FakeConversationBrowser:
         return self.live_file
 
 
+class MissingDirectoryConversationBrowser(FakeConversationBrowser):
+    def sessions(self, review: ConversationReview) -> tuple[str, ...]:
+        raise FileNotFoundError(review.path)
+
+
 class ReviewApp(App[None]):
     def __init__(self, screen: ActiveReviewScreen) -> None:
         super().__init__()
@@ -86,6 +91,16 @@ class TestActiveReviewScreen:
             await pilot.press("0", "2", "-", "v")
             assert screen.query_one("#review-select").value == "owner_repo_42"
             assert screen._reviews
+
+    @pytest.mark.asyncio
+    async def test_refresh_browser_survives_removed_directory(self, snapshot: DaemonStatusSnapshot) -> None:
+        browser = MissingDirectoryConversationBrowser()
+        screen = ActiveReviewScreen(lambda: snapshot, NavigationMode.ARROWS, browser)
+
+        async with ReviewApp(screen).run_test() as pilot:
+            screen.action_refresh_browser()
+            await pilot.pause()
+            assert "/transcripts/owner_repo_42" in str(screen.query_one("#error").render())
 
     @pytest.mark.asyncio
     async def test_selecting_file_renders_transcript(self, snapshot: DaemonStatusSnapshot) -> None:
