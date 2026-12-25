@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Protocol, cast
+from typing import Callable, Protocol, cast
 
 from textual.containers import Container
 from textual.events import Key
@@ -228,12 +228,9 @@ class NavigationInput(Input):
         self._consume(event)
 
     def _dispatch_screen_action(self, event: Key) -> bool:
-        actions = {
-            "m": "action_manage",
-            "ctrl+x": "action_remove",
-        }
-        action_name = actions.get(event.key)
-        action = getattr(self.screen, action_name, None) if action_name else None
+        screen = self.screen
+        action_factory = getattr(screen, "navigation_action_for_key", None)
+        action = action_factory(event.key) if action_factory is not None else None
         if action is None:
             return False
         action()
@@ -356,6 +353,10 @@ class NavigationButton(Button):
 
 class NavigationScreen(Screen[None]):
     """Screen base that updates every navigation-aware control as a group."""
+
+    def navigation_action_for_key(self, key: str) -> Callable[[], None] | None:
+        """Return a screen action for a key handled before focused inputs."""
+        return None
 
     def __init__(
         self,

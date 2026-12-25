@@ -4,7 +4,6 @@ from collections.abc import Callable
 
 from textual.app import ComposeResult
 from textual.binding import Binding
-from textual.events import Key
 from textual.widgets import Input, Static
 
 from pr_auto_reviewer.application.dtos.responses.daemon_status_snapshot import (
@@ -66,11 +65,9 @@ class RepositoriesScreen(SnapshotDetailScreen):
         if event.input.id == "repository-filter":
             self._render_snapshot(self._status_provider())
 
-    def on_key(self, event: Key) -> None:
-        """Handle repository management navigation."""
-        if event.key == "m":
-            self.action_manage()
-            event.stop()
+    def navigation_action_for_key(self, key: str) -> Callable[[], None] | None:
+        """Return repository management actions for keys handled by inputs."""
+        return self.action_manage if key == "m" else None
 
     def action_manage(self) -> None:
         """Open repository management from the repository overview."""

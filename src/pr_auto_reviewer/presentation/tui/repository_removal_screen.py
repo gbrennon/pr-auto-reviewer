@@ -1,10 +1,10 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import ClassVar
 
 from textual.app import ComposeResult
 from textual.binding import Binding
-from textual.events import Key
 from textual.widgets import Select, Static
 
 from pr_auto_reviewer.presentation.tui.key_hint_bar import KeyHintBar
@@ -63,11 +63,9 @@ class RepositoryRemovalScreen(NavigationScreen):
         """Return to repository management."""
         self.app.pop_screen()
 
-    def on_key(self, event: Key) -> None:
-        """Handle removal navigation."""
-        if event.key == "ctrl+x":
-            self.action_remove()
-            event.stop()
+    def navigation_action_for_key(self, key: str) -> Callable[[], None] | None:
+        """Return repository removal actions for keys handled by inputs."""
+        return self.action_remove if key == "ctrl+x" else None
 
     def action_remove(self) -> None:
         """Remove the selected repository."""

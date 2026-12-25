@@ -64,6 +64,7 @@ class RepositoryManagementScreen(NavigationScreen):
             [("GitHub", "github"), ("Forgejo", "forgejo")],
             value="github",
             id="platform",
+            mode=self._navigation_mode,
         )
         yield Static("Repository owner/name", classes="field-label")
         yield NavigationInput(
