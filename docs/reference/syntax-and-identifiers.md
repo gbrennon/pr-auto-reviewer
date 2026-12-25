@@ -100,7 +100,7 @@ You can inspect the parsed items and their IDs for any reviewed PR from the term
 
 ```bash
 # Using prar CLI
-prar list-items --repo owner/repo --pr 42
+prar review items --repo owner/repo --pr 42
 
 # Using Make
 make list-items REPO=owner/repo PR=42
