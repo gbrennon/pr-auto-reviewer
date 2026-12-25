@@ -165,6 +165,8 @@ class NavigationInput(Input):
         self._vim_insert_mode = False
 
     async def _on_key(self, event: Key) -> None:
+        if not self.is_vim_insert_mode and self._dispatch_screen_action(event):
+            return
         if (
             not self.is_vim_insert_mode
             and self._is_global_navigation_key(event.key)
@@ -225,6 +227,19 @@ class NavigationInput(Input):
             return
         self._consume(event)
 
+    def _dispatch_screen_action(self, event: Key) -> bool:
+        actions = {
+            "m": "action_manage",
+            "ctrl+x": "action_remove",
+        }
+        action_name = actions.get(event.key)
+        action = getattr(self.screen, action_name, None) if action_name else None
+        if action is None:
+            return False
+        action()
+        self._consume(event)
+        return True
+
     @staticmethod
     def _is_global_navigation_key(key: str) -> bool:
         """Return whether the application owns this normal-mode key."""
@@ -275,9 +290,7 @@ class NavigationSelect(Select):
             return
         await super()._on_key(event)
 
-    def _movement_for_key(
-        self, key: str
-    ) -> tuple[NavigationOrientation, bool] | None:
+    def _movement_for_key(self, key: str) -> tuple[NavigationOrientation, bool] | None:
         if self._navigation_mode is NavigationMode.VIM:
             return {
                 "h": (NavigationOrientation.HORIZONTAL, False),
@@ -321,9 +334,7 @@ class NavigationButton(Button):
             return
         await super()._on_key(event)
 
-    def _movement_for_key(
-        self, key: str
-    ) -> tuple[NavigationOrientation, bool] | None:
+    def _movement_for_key(self, key: str) -> tuple[NavigationOrientation, bool] | None:
         if self._navigation_mode is NavigationMode.VIM:
             return {
                 "h": (NavigationOrientation.HORIZONTAL, False),

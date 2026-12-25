@@ -55,26 +55,9 @@ class TestSettingsScreen:
             await pilot.press("e")
             screen = pilot.app.screen
             assert isinstance(screen, SettingsScreen)
-            assert isinstance(screen.children[0], TuiButtonRow)
-            assert screen.children.index(screen.query_one("#settings-title")) > 0
-            assert all(
-                isinstance(button, NavigationButton) for button in screen.query(Button)
-            )
-            assert [button.id for button in screen.query(Button)] == [
-                "general-settings",
-                "global-credentials",
-                "repository-credentials",
-            ]
-            for button_id in (
-                "general-settings",
-                "global-credentials",
-                "repository-credentials",
-            ):
-                button = screen.query_one(f"#{button_id}")
-                button.focus(scroll_visible=True)
-                await pilot.pause(0.3)
-                assert pilot.app.focused is button
-                assert screen.can_view_entire(button)
+            assert screen.query_one("KeyHintBar")
+            assert screen.children.index(screen.query_one("#settings-title")) == 0
+            assert not screen.query(Button)
 
     @pytest.mark.asyncio
     async def test_general_settings_iterates_known_keys_and_masks_secrets(self) -> None:
@@ -95,11 +78,11 @@ class TestSettingsScreen:
             lambda: snapshot, settings=settings
         ).run_test() as pilot:
             await pilot.press("e")
-            await pilot.click("#general-settings")
+            await pilot.press("g")
             screen = pilot.app.screen
             assert isinstance(screen, GeneralSettingsScreen)
-            assert isinstance(screen.children[0], TuiButtonRow)
-            assert screen.children.index(screen.query_one("#settings-title")) > 0
+            assert screen.query_one("KeyHintBar")
+            assert screen.children.index(screen.query_one("#settings-title")) == 0
             key_select = screen.query_one("#setting-key", Select)
             value_input = screen.query_one("#setting-value", Input)
             assert key_select.value == "daemon.debug"
@@ -112,9 +95,7 @@ class TestSettingsScreen:
                 in str(screen.query_one("#settings-list").render())
             )
             value_input.value = "replacement-key"
-            save = screen.query_one("#save-setting", Button)
-            save.focus()
-            await pilot.press("enter")
+            await pilot.press("ctrl+s")
             assert (
                 "PR_AUTO_REVIEWER_ENCRYPTION_KEY",
                 "replacement-key",
@@ -122,7 +103,9 @@ class TestSettingsScreen:
             assert "replacement-key" not in str(screen.render())
 
     @pytest.mark.asyncio
-    async def test_general_settings_clears_value_when_no_setting_is_available(self) -> None:
+    async def test_general_settings_clears_value_when_no_setting_is_available(
+        self,
+    ) -> None:
         snapshot = DaemonStatusSnapshot(
             runtime_status=None,
             daemon_alive=False,
@@ -136,7 +119,7 @@ class TestSettingsScreen:
             lambda: snapshot, settings=settings
         ).run_test() as pilot:
             await pilot.press("e")
-            await pilot.click("#general-settings")
+            await pilot.press("g")
             screen = pilot.app.screen
             assert isinstance(screen, GeneralSettingsScreen)
             assert screen.query_one("#setting-value", Input).value == ""
@@ -155,15 +138,13 @@ class TestSettingsScreen:
             lambda: snapshot, settings=settings
         ).run_test() as pilot:
             await pilot.press("e")
-            await pilot.click("#global-credentials")
+            await pilot.press("c")
             screen = pilot.app.screen
             assert isinstance(screen, GlobalCredentialsScreen)
-            assert isinstance(screen.children[0], TuiButtonRow)
-            assert screen.children.index(screen.query_one("#title")) > 0
+            assert screen.query_one("KeyHintBar")
+            assert screen.children.index(screen.query_one("#title")) == 0
             screen.query_one("#token").value = "global-secret"
-            save = screen.query_one("#save", Button)
-            save.focus()
-            await pilot.press("enter")
+            await pilot.press("ctrl+s")
             assert settings.global_credentials == [
                 ("github", "manager", "global-secret")
             ]
@@ -186,12 +167,10 @@ class TestSettingsScreen:
             lambda: snapshot, settings=settings
         ).run_test() as pilot:
             await pilot.press("e")
-            await pilot.click("#global-credentials")
+            await pilot.press("c")
             screen = pilot.app.screen
             assert isinstance(screen, GlobalCredentialsScreen)
-            save = screen.query_one("#save", Button)
-            save.focus()
-            await pilot.press("enter")
+            await pilot.press("ctrl+s")
             error = screen.query_one("#error").render()
             assert "Credential error" in str(error)
             assert "ENCRYPTION_KEY is required" in str(error)
@@ -212,16 +191,14 @@ class TestSettingsScreen:
             lambda: snapshot, settings=settings
         ).run_test() as pilot:
             await pilot.press("e")
-            await pilot.click("#repository-credentials")
+            await pilot.press("r")
             screen = pilot.app.screen
             assert isinstance(screen, RepositoryCredentialsScreen)
-            assert isinstance(screen.children[0], TuiButtonRow)
-            assert screen.children.index(screen.query_one("#title")) > 0
+            assert screen.query_one("KeyHintBar")
+            assert screen.children.index(screen.query_one("#title")) == 0
             screen.query_one("#repository").value = "acme/widget"
             screen.query_one("#manager-token").value = "manager-secret"
-            save = screen.query_one("#save", Button)
-            save.focus()
-            await pilot.press("enter")
+            await pilot.press("ctrl+s")
             assert settings.repository_credentials == [
                 ("github:acme/widget", "manager-secret", "")
             ]
@@ -250,16 +227,11 @@ class TestSettingsScreen:
             lambda: snapshot, settings=settings
         ).run_test() as pilot:
             await pilot.press("g")
-            await pilot.click("#manage-repositories")
+            await pilot.press("m")
             screen = pilot.app.screen
             assert isinstance(screen, RepositoryManagementScreen)
-            assert isinstance(screen.children[0], TuiButtonRow)
-            assert [button.id for button in screen.children[0].query(Button)] == [
-                "register",
-                "remove",
-                "edit-credentials",
-                "back",
-            ]
+            assert screen.query_one("KeyHintBar")
+            assert not screen.query(Button)
             rendered = str(screen.query_one("#repository-list").render())
             assert "manager: error — encryption key is invalid" in rendered
             assert "reviewer: error — secret storage unavailable" in rendered
@@ -279,26 +251,16 @@ class TestSettingsScreen:
             lambda: snapshot, settings=settings
         ).run_test() as pilot:
             await pilot.press("g")
-            manage = pilot.app.screen.query_one("#manage-repositories", Button)
-            manage.focus(scroll_visible=True)
-            await pilot.press("enter")
-            remove = pilot.app.screen.query_one("#remove", Button)
-            remove.focus(scroll_visible=True)
-            await pilot.press("enter")
+            await pilot.press("m")
+            await pilot.press("ctrl+x")
             screen = pilot.app.screen
             assert isinstance(screen, RepositoryRemovalScreen)
-            assert isinstance(screen.children[0], TuiButtonRow)
-            assert [button.id for button in screen.children[0].query(Button)] == [
-                "remove",
-                "back",
-            ]
+            assert screen.query_one("KeyHintBar")
             repository = screen.query_one("#repository", Select)
             assert repository.value == "forgejo:owner/repo"
             repository.value = "github:acme/widget"
 
-            remove = screen.query_one("#remove", Button)
-            remove.focus()
-            await pilot.press("enter")
+            await pilot.press("ctrl+x")
 
             assert settings.repositories == ["forgejo:owner/repo"]
             assert "Removed github:acme/widget" in str(
@@ -321,7 +283,7 @@ class TestSettingsScreen:
             lambda: snapshot, settings=settings
         ).run_test() as pilot:
             await pilot.press("e")
-            await pilot.click("#general-settings")
+            await pilot.press("g")
             general = pilot.app.screen
             assert isinstance(general, GeneralSettingsScreen)
 
@@ -333,7 +295,7 @@ class TestSettingsScreen:
 
             assert setting_value.navigation_mode is NavigationMode.VIM
             await pilot.press("backspace")
-            await pilot.click("#global-credentials")
+            await pilot.press("c")
             global_credentials = pilot.app.screen
             assert isinstance(global_credentials, GlobalCredentialsScreen)
             assert (
@@ -361,7 +323,7 @@ class TestSettingsScreen:
             navigation_mode=NavigationMode.VIM,
         ).run_test() as pilot:
             await pilot.press("e")
-            await pilot.click("#general-settings")
+            await pilot.press("g")
             general = pilot.app.screen
             first = general.query_one("#navigation-mode")
             second = general.query_one("#setting-key")
@@ -370,7 +332,7 @@ class TestSettingsScreen:
             assert pilot.app.focused is second
             await pilot.press("backspace")
 
-            await pilot.click("#global-credentials")
+            await pilot.press("c")
             global_credentials = pilot.app.screen
             first = global_credentials.query_one("#platform")
             second = global_credentials.query_one("#role")
@@ -379,7 +341,7 @@ class TestSettingsScreen:
             assert pilot.app.focused is second
             await pilot.press("backspace")
 
-            await pilot.click("#repository-credentials")
+            await pilot.press("r")
             repository_credentials = pilot.app.screen
             first = repository_credentials.query_one("#platform")
             second = repository_credentials.query_one("#repository")
@@ -390,17 +352,16 @@ class TestSettingsScreen:
 
             await pilot.press("backspace")
             await pilot.press("g")
-            await pilot.click("#manage-repositories")
+            await pilot.press("m")
             repository_management = pilot.app.screen
             first = repository_management.query_one("#platform")
             second = repository_management.query_one("#repository")
             first.focus()
             await pilot.press("j")
             assert pilot.app.focused is second
-            await pilot.click("#remove")
+            await pilot.press("ctrl+x")
             removal = pilot.app.screen
             first = removal.query_one("#repository")
-            second = removal.query_one("#remove")
             first.focus()
-            await pilot.press("j")
-            assert pilot.app.focused is second
+            assert pilot.app.focused is first
+            assert not removal.query(Button)

@@ -5,9 +5,9 @@ from typing import ClassVar
 
 from textual.app import ComposeResult
 from textual.binding import BindingType
-from textual.widgets import Button, Static
+from textual.widgets import Static
 
-from pr_auto_reviewer.presentation.tui.button_row import TuiButtonRow
+from pr_auto_reviewer.presentation.tui.key_hint_bar import KeyHintBar
 from pr_auto_reviewer.presentation.tui.general_settings_screen import (
     GeneralSettingsScreen,
 )
@@ -15,7 +15,6 @@ from pr_auto_reviewer.presentation.tui.global_credentials_screen import (
     GlobalCredentialsScreen,
 )
 from pr_auto_reviewer.presentation.tui.navigation import (
-    NavigationButton,
     NavigationMode,
     NavigationScreen,
 )
@@ -37,7 +36,12 @@ class SettingsScreen(NavigationScreen):
     #settings-help { margin: 0 1; }
     #action-status, #error { margin: 1; }
     """
-    BINDINGS: ClassVar[list[BindingType]] = []
+    BINDINGS: ClassVar[list[BindingType]] = [
+        ("g", "general", "General"),
+        ("c", "global_credentials", "Global credentials"),
+        ("r", "repository_credentials", "Repository credentials"),
+        ("escape", "back", "Back"),
+    ]
 
     def __init__(
         self,
@@ -52,22 +56,6 @@ class SettingsScreen(NavigationScreen):
         self._theme = theme or TuiTheme()
 
     def compose(self) -> ComposeResult:
-        with TuiButtonRow():
-            yield NavigationButton(
-                "General settings",
-                id="general-settings",
-                mode=self._navigation_mode,
-            )
-            yield NavigationButton(
-                "Global credentials",
-                id="global-credentials",
-                mode=self._navigation_mode,
-            )
-            yield NavigationButton(
-                "Repository credentials",
-                id="repository-credentials",
-                mode=self._navigation_mode,
-            )
         yield Static("Settings", id="settings-title")
         yield Static(
             "Choose an action. Credential values are write-only.",
@@ -75,6 +63,15 @@ class SettingsScreen(NavigationScreen):
         )
         yield Static("", id="action-status")
         yield Static("", id="error")
+        yield KeyHintBar(
+            self._navigation_mode,
+            (
+                ("g", "General"),
+                ("c", "Global credentials"),
+                ("r", "Repository credentials"),
+                ("escape", "Back"),
+            ),
+        )
 
     def on_mount(self) -> None:
         """Apply the shared theme to the settings home screen."""
@@ -87,24 +84,22 @@ class SettingsScreen(NavigationScreen):
         """Return to the dashboard."""
         self.app.pop_screen()
 
-    def on_button_pressed(self, event: Button.Pressed) -> None:
-        """Open the selected settings subscreen."""
-        try:
-            if event.button.id == "global-credentials":
-                self.app.push_screen(
-                    GlobalCredentialsScreen(self._settings, self._navigation_mode)
-                )
-            elif event.button.id == "repository-credentials":
-                self.app.push_screen(
-                    RepositoryCredentialsScreen(self._settings, self._navigation_mode)
-                )
-            elif event.button.id == "general-settings":
-                self.app.push_screen(
-                    GeneralSettingsScreen(
-                        self._settings,
-                        self._navigation_mode,
-                        self._on_navigation_mode_changed,
-                    )
-                )
-        except (OSError, RuntimeError, TypeError, ValueError) as error:
-            self.query_one("#error", Static).update(f"Settings error: {error}")
+    def action_general(self) -> None:
+        """Open general settings."""
+        self.app.push_screen(
+            GeneralSettingsScreen(
+                self._settings, self._navigation_mode, self._on_navigation_mode_changed
+            )
+        )
+
+    def action_global_credentials(self) -> None:
+        """Open global credentials."""
+        self.app.push_screen(
+            GlobalCredentialsScreen(self._settings, self._navigation_mode)
+        )
+
+    def action_repository_credentials(self) -> None:
+        """Open repository credentials."""
+        self.app.push_screen(
+            RepositoryCredentialsScreen(self._settings, self._navigation_mode)
+        )

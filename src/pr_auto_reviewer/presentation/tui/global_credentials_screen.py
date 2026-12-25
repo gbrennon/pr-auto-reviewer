@@ -4,9 +4,9 @@ from typing import ClassVar
 
 from textual.app import ComposeResult
 from textual.binding import BindingType
-from textual.widgets import Button, Input, Select, Static
+from textual.widgets import Input, Select, Static
 
-from pr_auto_reviewer.presentation.tui.button_row import TuiButtonRow
+from pr_auto_reviewer.presentation.tui.key_hint_bar import KeyHintBar
 from pr_auto_reviewer.presentation.tui.global_credential_port import (
     GlobalCredentialPort,
 )
@@ -28,7 +28,10 @@ class GlobalCredentialsScreen(NavigationScreen):
     #help, #status, #error { margin: 1; }
     #error { color: $error; }
     """
-    BINDINGS: ClassVar[list[BindingType]] = []
+    BINDINGS: ClassVar[list[BindingType]] = [
+        ("ctrl+s", "save", "Save"),
+        ("escape", "back", "Back"),
+    ]
 
     def __init__(
         self, settings: GlobalCredentialPort, navigation_mode: NavigationMode
@@ -37,9 +40,6 @@ class GlobalCredentialsScreen(NavigationScreen):
         self._settings = settings
 
     def compose(self) -> ComposeResult:
-        with TuiButtonRow():
-            yield Button("Save global credential", id="save", variant="primary")
-            yield Button("Back", id="back")
         yield Static("Global credentials", id="title")
         yield Static(
             "Global credentials are fallback credentials for one platform and role.",
@@ -61,16 +61,16 @@ class GlobalCredentialsScreen(NavigationScreen):
         yield NavigationInput(password=True, id="token", mode=self._navigation_mode)
         yield Static("", id="status")
         yield Static("", id="error")
+        yield KeyHintBar(
+            self._navigation_mode, (("ctrl+s", "Save"), ("escape", "Back"))
+        )
 
     def action_back(self) -> None:
         """Return to the settings home."""
         self.app.pop_screen()
 
-    def on_button_pressed(self, event: Button.Pressed) -> None:
-        """Save or leave the global credential screen."""
-        if event.button.id == "back":
-            self.action_back()
-            return
+    def action_save(self) -> None:
+        """Save the global credential."""
         try:
             platform = str(self.query_one("#platform", Select).value)
             role = str(self.query_one("#role", Select).value)

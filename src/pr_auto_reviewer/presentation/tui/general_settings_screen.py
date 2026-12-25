@@ -5,9 +5,9 @@ from typing import ClassVar
 
 from textual.app import ComposeResult
 from textual.binding import BindingType
-from textual.widgets import Button, Input, Select, Static
+from textual.widgets import Input, Select, Static
 
-from pr_auto_reviewer.presentation.tui.button_row import TuiButtonRow
+from pr_auto_reviewer.presentation.tui.key_hint_bar import KeyHintBar
 from pr_auto_reviewer.presentation.tui.general_settings_port import GeneralSettingsPort
 from pr_auto_reviewer.presentation.tui.navigation import (
     NavigationInput,
@@ -28,7 +28,11 @@ class GeneralSettingsScreen(NavigationScreen):
     #action-status, #error { margin: 1; }
     #error { color: $error; }
     """
-    BINDINGS: ClassVar[list[BindingType]] = []
+    BINDINGS: ClassVar[list[BindingType]] = [
+        ("ctrl+s", "save", "Save"),
+        ("ctrl+x", "unset", "Remove"),
+        ("escape", "back", "Back"),
+    ]
 
     def __init__(
         self,
@@ -41,10 +45,6 @@ class GeneralSettingsScreen(NavigationScreen):
         self._on_navigation_mode_changed = on_navigation_mode_changed
 
     def compose(self) -> ComposeResult:
-        with TuiButtonRow():
-            yield Button("Save setting", id="save-setting", variant="primary")
-            yield Button("Remove setting", id="unset-setting", variant="error")
-            yield Button("Back", id="back")
         yield Static("General settings", id="settings-title")
         yield Static("Current settings", classes="field-label")
         yield Static("", id="settings-list")
@@ -62,6 +62,10 @@ class GeneralSettingsScreen(NavigationScreen):
         )
         yield Static("", id="action-status")
         yield Static("", id="error")
+        yield KeyHintBar(
+            self._navigation_mode,
+            (("ctrl+s", "Save"), ("ctrl+x", "Remove"), ("escape", "Back")),
+        )
 
     def on_mount(self) -> None:
         """Render current general settings."""
@@ -85,17 +89,22 @@ class GeneralSettingsScreen(NavigationScreen):
         if event.select.id == "setting-key":
             self._update_selected_value(str(event.value))
 
-    def on_button_pressed(self, event: Button.Pressed) -> None:
-        """Save, remove, or leave the general settings screen."""
-        if event.button.id == "back":
-            self.action_back()
-            return
+    def action_save(self) -> None:
+        """Save the selected setting."""
+        self._persist_setting(remove=False)
+
+    def action_unset(self) -> None:
+        """Remove the selected setting."""
+        self._persist_setting(remove=True)
+
+    def _persist_setting(self, remove: bool) -> None:
+        """Persist or remove the selected setting."""
         try:
             name = str(self.query_one("#setting-key", Select).value)
             if not name or name == str(Select.BLANK):
                 self.query_one("#error", Static).update("Select a setting")
                 return
-            if event.button.id == "save-setting":
+            if not remove:
                 self._settings.write(
                     name,
                     self.query_one("#setting-value", Input).value,

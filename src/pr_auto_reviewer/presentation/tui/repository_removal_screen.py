@@ -3,10 +3,11 @@ from __future__ import annotations
 from typing import ClassVar
 
 from textual.app import ComposeResult
-from textual.binding import BindingType
-from textual.widgets import Button, Select, Static
+from textual.binding import Binding
+from textual.events import Key
+from textual.widgets import Select, Static
 
-from pr_auto_reviewer.presentation.tui.button_row import TuiButtonRow
+from pr_auto_reviewer.presentation.tui.key_hint_bar import KeyHintBar
 from pr_auto_reviewer.presentation.tui.navigation import (
     NavigationMode,
     NavigationScreen,
@@ -27,7 +28,10 @@ class RepositoryRemovalScreen(NavigationScreen):
     #help, #status, #error { margin: 1; }
     #error { color: $error; }
     """
-    BINDINGS: ClassVar[list[BindingType]] = []
+    BINDINGS: ClassVar[list[Binding]] = [
+        Binding("ctrl+x", "remove", "Remove", priority=True),
+        Binding("escape", "back", "Back", priority=True),
+    ]
 
     def __init__(
         self,
@@ -38,9 +42,6 @@ class RepositoryRemovalScreen(NavigationScreen):
         self._settings = settings
 
     def compose(self) -> ComposeResult:
-        with TuiButtonRow():
-            yield Button("Remove repository", id="remove", variant="error")
-            yield Button("Back", id="back")
         yield Static("Remove repository", id="title")
         yield Static(
             "Select a registered repository to remove it from the allow list.",
@@ -50,6 +51,9 @@ class RepositoryRemovalScreen(NavigationScreen):
         yield NavigationSelect([], id="repository")
         yield Static("", id="status")
         yield Static("", id="error")
+        yield KeyHintBar(
+            self._navigation_mode, (("ctrl+x", "Remove"), ("escape", "Back"))
+        )
 
     def on_mount(self) -> None:
         """Load registered repositories into the selector."""
@@ -59,11 +63,14 @@ class RepositoryRemovalScreen(NavigationScreen):
         """Return to repository management."""
         self.app.pop_screen()
 
-    def on_button_pressed(self, event: Button.Pressed) -> None:
-        """Remove the selected repository or leave the screen."""
-        if event.button.id == "back":
-            self.action_back()
-            return
+    def on_key(self, event: Key) -> None:
+        """Handle removal navigation."""
+        if event.key == "ctrl+x":
+            self.action_remove()
+            event.stop()
+
+    def action_remove(self) -> None:
+        """Remove the selected repository."""
         try:
             repository = self._selected_repository()
             self._settings.remove_repository(repository)

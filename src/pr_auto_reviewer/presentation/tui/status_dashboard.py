@@ -8,7 +8,7 @@ from textual.app import App, ComposeResult
 from textual.binding import BindingType
 from textual.events import Key
 from textual.widget import Widget
-from textual.widgets import Footer, Header, Label, Static
+from textual.widgets import Header, Label, Static
 
 from pr_auto_reviewer.application.dtos.responses.daemon_status_snapshot import (
     DaemonStatusSnapshot,
@@ -18,6 +18,7 @@ from pr_auto_reviewer.presentation.tui.active_review_display import ActiveReview
 from pr_auto_reviewer.presentation.tui.active_review_screen import ActiveReviewScreen
 from pr_auto_reviewer.presentation.tui.capabilities_screen import CapabilitiesScreen
 from pr_auto_reviewer.presentation.tui.log_screen import LogScreen
+from pr_auto_reviewer.presentation.tui.key_hint_bar import KeyHintBar
 from pr_auto_reviewer.presentation.tui.navigation import (
     NavigationContainer,
     NavigationFocusTraversal,
@@ -117,6 +118,15 @@ class StatusDashboard(App[None]):
             return self._dispatch_navigation(intent, event)
         if insert_mode:
             return False
+        if (
+            len(self.screen_stack) > 1
+            and isinstance(self.screen, RepositoriesScreen)
+            and event.key == "m"
+        ):
+            self.screen.action_manage()
+            event.stop()
+            event.prevent_default()
+            return True
         if self._move_focus_for_key(event, focused):
             return True
         if len(self.screen_stack) <= 1 and self._dispatch_dashboard_key(event):
@@ -219,9 +229,7 @@ class StatusDashboard(App[None]):
 
     def compose(self) -> ComposeResult:
         yield Header(show_clock=True)
-        with NavigationContainer(
-            id="main", orientation=NavigationOrientation.VERTICAL
-        ):
+        with NavigationContainer(id="main", orientation=NavigationOrientation.VERTICAL):
             with NavigationContainer(
                 classes="panel", orientation=NavigationOrientation.VERTICAL
             ):
@@ -243,14 +251,6 @@ class StatusDashboard(App[None]):
             with NavigationContainer(
                 classes="panel", orientation=NavigationOrientation.VERTICAL
             ):
-                yield Label("Navigation", classes="panel-title")
-                yield Static(
-                    "i Active review   g Repositories   c Capabilities   l Logs",
-                    id="screen-help",
-                )
-            with NavigationContainer(
-                classes="panel", orientation=NavigationOrientation.VERTICAL
-            ):
                 yield Label("Refresh status", classes="panel-title")
                 yield Static("Live refresh enabled", id="action-status")
             with NavigationContainer(
@@ -263,7 +263,19 @@ class StatusDashboard(App[None]):
             ):
                 yield Label("Refresh time", classes="panel-title")
                 yield Static("", id="last-refresh")
-        yield Footer()
+        yield KeyHintBar(
+            self._navigation_mode,
+            (
+                ("r", "Refresh"),
+                ("p", "Pause"),
+                ("i", "Review"),
+                ("g", "Repositories"),
+                ("c", "Capabilities"),
+                ("l", "Logs"),
+                ("e", "Settings"),
+                ("q", "Quit"),
+            ),
+        )
 
     def on_mount(self) -> None:
         self.set_interval(1.0, self.refresh_status)
