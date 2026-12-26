@@ -5,7 +5,7 @@
 # symlink, fully isolated) and cleans up any old shell aliases (the `pr-reviewer`
 # function) since the CLI now has built-in service commands:
 #
-#   prar start / stop / status / logs / restart
+#   prar daemon start / stop / status / logs / restart
 
 set -euo pipefail
 
@@ -58,7 +58,7 @@ esac
 # ── Clean up old shell aliases ──────────────────────────────────────────────
 if grep -qF "${GREP_PATTERN}" "${RC_FILE}" 2>/dev/null; then
     echo "Found old '${OLD_FUNC_NAME}' shell function in ${RC_FILE}"
-    echo "(The CLI now has built-in service commands: ${TOOL_NAME} start/stop/status/logs/restart)"
+    echo "(The CLI now has built-in service commands: ${TOOL_NAME} daemon start/stop/status/logs/restart)"
     echo ""
 
     if confirm "Remove old '${OLD_FUNC_NAME}' function? [Y/n]" "y"; then
@@ -119,11 +119,11 @@ if uv tool install --force --reinstall "$PROJECT_ROOT" 2>&1; then
     echo "CLI installed: '${TOOL_NAME}' is now available in PATH"
     echo ""
     echo "Service commands:"
-    echo "  ${TOOL_NAME} start     Start the daemon"
-    echo "  ${TOOL_NAME} stop      Stop the daemon"
-    echo "  ${TOOL_NAME} status    Show daemon status"
-    echo "  ${TOOL_NAME} logs      Follow daemon logs"
-    echo "  ${TOOL_NAME} restart   Restart the daemon"
+    echo "  ${TOOL_NAME} daemon start     Start the daemon"
+    echo "  ${TOOL_NAME} daemon stop      Stop the daemon"
+    echo "  ${TOOL_NAME} daemon status    Show daemon status"
+    echo "  ${TOOL_NAME} daemon logs      Follow daemon logs"
+    echo "  ${TOOL_NAME} daemon restart   Restart the daemon"
     echo ""
 
     # ── Install systemd user service ────────────────────────────────────────

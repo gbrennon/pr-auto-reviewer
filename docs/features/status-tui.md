@@ -1,6 +1,6 @@
 # Status TUI
 
-`prar status` opens the live Textual terminal user interface when stdout is an interactive terminal. The dashboard reads the daemon status snapshot once per second and updates only changed table cells, preserving the table cursor during refreshes.
+`prar daemon status` opens the live Textual terminal user interface when stdout is an interactive terminal. The dashboard reads the daemon status snapshot once per second and updates only changed table cells, preserving the table cursor during refreshes.
 
 ## Dashboard
 

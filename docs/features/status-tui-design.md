@@ -2,7 +2,7 @@
 
 ## Goal
 
-Make `prar status` an interactive, real-time terminal dashboard while preserving the existing status data and application boundaries.
+Make `prar daemon status` an interactive, real-time terminal dashboard while preserving the existing status data and application boundaries.
 
 ## Architecture
 
@@ -16,7 +16,7 @@ Textual is presentation-only:
 
 ## User experience
 
-`prar status` launches a live dashboard and refreshes once per second. The screen contains:
+`prar daemon status` launches a live dashboard and refreshes once per second. The screen contains:
 
 - Header with daemon state, PID, mode, and cycle.
 - Main state panel showing idle, reviewing, error, or stopped state.

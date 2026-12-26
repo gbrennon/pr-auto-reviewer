@@ -63,5 +63,5 @@ Check logs for detailed error messages:
 ```bash
 journalctl --user -u prar.service -f
 # Or:
-prar logs
+prar daemon logs
 ```

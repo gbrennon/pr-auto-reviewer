@@ -58,3 +58,5 @@ class TestServiceInstallation:
         assert service_path.is_file()
         assert not service_path.is_symlink()
         assert "Description=PR Auto Reviewer" in service_path.read_text()
+        assert "prar daemon restart" in result.stdout
+        assert "prar restart" not in result.stdout
