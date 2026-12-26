@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -44,7 +45,7 @@ class FakeConversationBrowser:
     def read(self, path: Path) -> str:
         return self.contents[path]
 
-    def latest_live_file(self, repository: str, pull_request: int) -> ConversationFile:
+    def latest_live_file(self, review: ConversationReview) -> ConversationFile:
         return self.live_file
 
 
@@ -138,7 +139,11 @@ class TestActiveReviewScreen:
     @pytest.mark.asyncio
     async def test_watch_live_switches_to_new_conversation_file(self, snapshot: DaemonStatusSnapshot) -> None:
         browser = FakeConversationBrowser()
-        screen = ActiveReviewScreen(lambda: snapshot, NavigationMode.ARROWS, browser)
+        inactive_snapshot = replace(
+            snapshot,
+            runtime_status=replace(snapshot.runtime_status, current_review=None),
+        )
+        screen = ActiveReviewScreen(lambda: inactive_snapshot, NavigationMode.ARROWS, browser)
 
         async with ReviewApp(screen).run_test() as pilot:
             screen.action_watch_live()

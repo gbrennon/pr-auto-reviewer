@@ -45,13 +45,7 @@ class FileConversationBrowser(ConversationBrowserPort):
     def read(self, path: Path) -> str:
         return path.read_text(encoding="utf-8") if path.exists() else ""
 
-    def latest_live_file(self, repository: str, pull_request: int) -> ConversationFile | None:
-        identifier = f"{repository.replace('/', '_')}_{pull_request}"
-        review = next(
-            (item for item in self.reviews() if item.identifier == identifier), None
-        )
-        if review is None:
-            return None
+    def latest_live_file(self, review: ConversationReview) -> ConversationFile | None:
         sessions = self.sessions(review)
         if not sessions:
             return None
