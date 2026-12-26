@@ -112,8 +112,8 @@ class ActiveReviewScreen(SnapshotDetailScreen):
         return None
 
     def action_watch_live(self) -> None:
-        """Follow the active review's current conversation file."""
-        if self._active_review is None or self._conversation_browser is None:
+        """Follow the selected review's current conversation file."""
+        if self._selected_review is None or self._conversation_browser is None:
             return
         self._live = True
         self._refresh_live_view()
@@ -203,11 +203,9 @@ class ActiveReviewScreen(SnapshotDetailScreen):
         self._show_content(file_path, self._conversation_browser.read(file_path))
 
     def _refresh_live_view(self) -> None:
-        if not self._live or self._active_review is None or self._conversation_browser is None:
+        if not self._live or self._selected_review is None or self._conversation_browser is None:
             return
-        file = self._conversation_browser.latest_live_file(
-            self._active_review.repository, self._active_review.pr_number
-        )
+        file = self._conversation_browser.latest_live_file(self._selected_review)
         if file is None:
             return
         content = self._conversation_browser.read(file.path)

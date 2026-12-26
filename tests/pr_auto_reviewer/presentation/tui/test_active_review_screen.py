@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -44,7 +45,7 @@ class FakeConversationBrowser:
     def read(self, path: Path) -> str:
         return self.contents[path]
 
-    def latest_live_file(self, repository: str, pull_request: int) -> ConversationFile:
+    def latest_live_file(self, review: ConversationReview) -> ConversationFile:
         return self.live_file
 
 
@@ -134,6 +135,27 @@ class TestActiveReviewScreen:
             rendered = "\\n".join(log.render_line(index).text for index in range(10))
             assert "(empty conversation)" not in rendered
             assert "new content" in rendered
+
+    @pytest.mark.asyncio
+    @pytest.mark.asyncio
+    async def test_watch_live_works_for_selected_review_without_active_runtime_review(
+        self, snapshot: DaemonStatusSnapshot
+    ) -> None:
+        browser = FakeConversationBrowser()
+        inactive_snapshot = replace(
+            snapshot,
+            runtime_status=replace(snapshot.runtime_status, current_review=None),
+        )
+        screen = ActiveReviewScreen(lambda: inactive_snapshot, NavigationMode.ARROWS, browser)
+
+        async with ReviewApp(screen).run_test() as pilot:
+            await pilot.pause()
+            screen.action_watch_live()
+            await pilot.pause()
+
+            assert screen._live is True
+            assert "Watching" in str(screen.query_one("#conversation-path").render())
+            assert "review line" in screen.query_one("#conversation-view", RichLog).render_line(0).text
 
     @pytest.mark.asyncio
     async def test_watch_live_switches_to_new_conversation_file(self, snapshot: DaemonStatusSnapshot) -> None:
