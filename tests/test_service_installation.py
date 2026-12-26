@@ -57,7 +57,9 @@ class TestServiceInstallation:
         assert result.returncode == 0, result.stderr
         assert service_path.is_file()
         assert not service_path.is_symlink()
-        assert "Description=PR Auto Reviewer" in service_path.read_text()
+        service_contents = service_path.read_text()
+        assert "Description=PR Auto Reviewer" in service_contents
+        assert "ExecStart=%h/.local/bin/prar review watch" in service_contents
         if script_name == "install-service.sh":
             assert "prar daemon restart" in result.stdout
             assert "prar restart" not in result.stdout
