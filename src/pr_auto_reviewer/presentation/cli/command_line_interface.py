@@ -169,7 +169,7 @@ class CommandLineInterface:
             return True
         return False
 
-    def _set_env_if_truthy(key: str, val: str | None) -> None:
+    def _set_env_if_truthy(self, key: str, val: str | None) -> None:
         if val:
             os.environ[key] = val
 
@@ -181,13 +181,13 @@ class CommandLineInterface:
         self._set_env_if_truthy(
             "FORCE_PR", str(args.force_pr) if args.force_pr else None
         )
-        cls._set_env_if_truthy("DEBUG", "1" if args.verbose else None)
+        self._set_env_if_truthy("DEBUG", "1" if args.verbose else None)
 
     def _handle_watch(self, args: argparse.Namespace) -> None:
         self._apply_watch_env(args)
         run_daemon()
 
-    def _build_runner_argv(args: argparse.Namespace) -> list[str]:
+    def _build_runner_argv(self, args: argparse.Namespace) -> list[str]:
         command_names = {
             ("review", "run"): "review",
             ("review", "commands"): "process-commands",
@@ -216,7 +216,7 @@ class CommandLineInterface:
         cmd_argv = self._build_runner_argv(args)
         sys.exit(components.cli_runner.run(cmd_argv))
 
-    def _run_systemctl(action: str) -> None:
+    def _run_systemctl(self, action: str) -> None:
         if action in {"start", "restart"} and os.environ.get("SSH_AUTH_SOCK"):
             subprocess.run(
                 ["systemctl", "--user", "import-environment", "SSH_AUTH_SOCK"],
@@ -224,10 +224,10 @@ class CommandLineInterface:
             )
         subprocess.run(["systemctl", "--user", action, SERVICE_NAME], check=False)
 
-    def _run_journalctl() -> None:
+    def _run_journalctl(self) -> None:
         subprocess.run(["journalctl", "--user", "-u", SERVICE_NAME, "-f"], check=False)
 
-    def _run_status_interface(command: str) -> None:
+    def _run_status_interface(self, command: str) -> None:
         if command == "status":
             print(show_status())
             return
