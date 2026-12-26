@@ -8,7 +8,7 @@ Type=simple
 WorkingDirectory=%h
 Environment=ENV=production
 Environment=PYTHONUNBUFFERED=1
-ExecStart=%h/.local/bin/prar watch-prs
+ExecStart=%h/.local/bin/prar review watch
 Restart=on-failure
 RestartSec=10
 
