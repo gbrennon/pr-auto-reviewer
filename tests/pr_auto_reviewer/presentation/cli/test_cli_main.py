@@ -134,14 +134,26 @@ class TestCliServiceCommands:
 
         assert exc_info.value.code == 0
 
-    def test_empty_invocation_prints_help(
+    def test_empty_invocation_prints_root_help(
         self, capsys: pytest.CaptureFixture[str]
     ) -> None:
         CommandLineInterface().run([])
 
         output = capsys.readouterr().out
-        assert "usage:" in output
-        assert "{daemon,repo,review" in output
+        assert output.startswith("usage: prar [-h] {daemon,repo,review,config,app,tui} ...")
+
+    @pytest.mark.parametrize("group", ["review", "repo", "daemon", "config", "app", "tui"])
+    def test_group_without_subcommand_prints_group_usage(
+        self, group: str, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        with pytest.raises(SystemExit) as exc_info:
+            CommandLineInterface().run([group])
+
+        assert exc_info.value.code == 2
+        error = capsys.readouterr().err
+        assert error.startswith(f"usage: prar {group} ")
+        required_argument = "config_command" if group == "config" else "command"
+        assert f"the following arguments are required: {required_argument}" in error
 
     def test_watch_mode_clears_stale_once_flag(self) -> None:
         with (
