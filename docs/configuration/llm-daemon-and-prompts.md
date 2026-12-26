@@ -53,7 +53,7 @@ The shell environment has the highest precedence. Restart the daemon after
 changing the setting so it reloads configuration:
 
 ```bash
-prar restart
+prar daemon restart
 ```
 
 Use a lower value if the model server becomes slow or unavailable during long

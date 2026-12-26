@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox syntax for tracking.
 
-**Goal:** Make `prar status` launch a live Textual dashboard backed by structured application status data.
+**Goal:** Make `prar daemon status` launch a live Textual dashboard backed by structured application status data.
 
 **Architecture:** The application will expose an immutable `DaemonStatusSnapshot`; the existing text formatter will consume that snapshot. The presentation layer will own all Textual imports and render the snapshot through a refreshable dashboard. The CLI will choose the dashboard for interactive terminals and retain plain text for redirected/non-TTY output.
 
@@ -217,10 +217,10 @@ Expected: all checks pass.
 
 ```bash
 uv tool install --force --reinstall .
-prar restart
+prar daemon restart
 ```
 
-- [ ] **Step 3: Verify both modes.** Confirm `prar status` shows the live dashboard in the terminal, exits with `q`, and produces the existing plain output when redirected.
+- [ ] **Step 3: Verify both modes.** Confirm `prar daemon status` shows the live dashboard in the terminal, exits with `q`, and produces the existing plain output when redirected.
 - [ ] **Step 4: Push the branch and create/update its PR.**
 - [ ] **Step 5: Monitor CI and review comments.** Apply or dismiss findings through the next polling cycle, re-run verification after every change, and do not merge until the dashboard and fallback are confirmed working.
 - [ ] **Step 6: After merge, pull `main`, remove the worktree, and update global agent state with completed work and remaining follow-ups.**
