@@ -137,30 +137,13 @@ class TestActiveReviewScreen:
             assert "new content" in rendered
 
     @pytest.mark.asyncio
-    @pytest.mark.asyncio
-    async def test_watch_live_works_for_selected_review_without_active_runtime_review(
-        self, snapshot: DaemonStatusSnapshot
-    ) -> None:
+    async def test_watch_live_switches_to_new_conversation_file(self, snapshot: DaemonStatusSnapshot) -> None:
         browser = FakeConversationBrowser()
         inactive_snapshot = replace(
             snapshot,
             runtime_status=replace(snapshot.runtime_status, current_review=None),
         )
         screen = ActiveReviewScreen(lambda: inactive_snapshot, NavigationMode.ARROWS, browser)
-
-        async with ReviewApp(screen).run_test() as pilot:
-            await pilot.pause()
-            screen.action_watch_live()
-            await pilot.pause()
-
-            assert screen._live is True
-            assert "Watching" in str(screen.query_one("#conversation-path").render())
-            assert "review line" in screen.query_one("#conversation-view", RichLog).render_line(0).text
-
-    @pytest.mark.asyncio
-    async def test_watch_live_switches_to_new_conversation_file(self, snapshot: DaemonStatusSnapshot) -> None:
-        browser = FakeConversationBrowser()
-        screen = ActiveReviewScreen(lambda: snapshot, NavigationMode.ARROWS, browser)
 
         async with ReviewApp(screen).run_test() as pilot:
             screen.action_watch_live()
