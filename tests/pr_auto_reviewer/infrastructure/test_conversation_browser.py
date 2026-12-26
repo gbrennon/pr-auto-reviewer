@@ -1,7 +1,9 @@
 from pathlib import Path
 
 from pr_auto_reviewer.infrastructure.conversation_browser import FileConversationBrowser
-from pr_auto_reviewer.presentation.tui.conversation_browser_port import ConversationReview
+from pr_auto_reviewer.presentation.tui.conversation_browser_port import (
+    ConversationReview,
+)
 
 
 def test_browse_reviews_sessions_and_files_in_reading_order(tmp_path: Path) -> None:
