@@ -39,7 +39,9 @@ class CommandLineInterface:
         self._dispatch(args)
 
     def _build_parser(self) -> argparse.ArgumentParser:
-        parser = argparse.ArgumentParser(description="PR AI Auto-Reviewer")
+        parser = argparse.ArgumentParser(
+            prog="prar", description="PR AI Auto-Reviewer"
+        )
         groups = parser.add_subparsers(dest="group")
         self._add_daemon_parsers(groups)
         self._add_repository_parsers(groups)
@@ -89,7 +91,15 @@ class CommandLineInterface:
 
     def _add_config_parser(self, groups: Any) -> None:
         config = groups.add_parser("config", help="Read and write application settings")
-        config.add_argument("config_args", nargs=argparse.REMAINDER)
+        commands = config.add_subparsers(dest="config_command", required=True)
+        set_command = commands.add_parser("set", help="Set a setting")
+        set_command.add_argument("name")
+        set_command.add_argument("value")
+        for name, help_text in (("get", "Get a setting"), ("unset", "Unset a setting")):
+            command = commands.add_parser(name, help=help_text)
+            command.add_argument("name")
+        commands.add_parser("set-encryption-key", help="Set the encryption key")
+        commands.add_parser("list", help="List settings")
 
     def _add_app_parsers(self, groups: Any) -> None:
         app = groups.add_parser("app", help="Bootstrap and clean application state")
@@ -110,7 +120,7 @@ class CommandLineInterface:
             self._handle_watch(args)
             return
         if args.group == "config":
-            raise SystemExit(SettingsCli().run(args.config_args))
+            raise SystemExit(SettingsCli().run(self._build_config_argv(args)))
         if args.group == "repo" and args.command in {"add", "rm"}:
             self._handle_repository_command(args)
             return
@@ -121,6 +131,14 @@ class CommandLineInterface:
             self._run_status_interface("dashboard")
             return
         self._handle_runner_command(args)
+
+    def _build_config_argv(self, args: argparse.Namespace) -> list[str]:
+        command = [args.config_command]
+        if hasattr(args, "name"):
+            command.append(args.name)
+        if hasattr(args, "value"):
+            command.append(args.value)
+        return command
 
     def _handle_repository_command(self, args: argparse.Namespace) -> None:
         settings = SettingsCli()
@@ -151,18 +169,16 @@ class CommandLineInterface:
             return True
         return False
 
-    @staticmethod
     def _set_env_if_truthy(key: str, val: str | None) -> None:
         if val:
             os.environ[key] = val
 
-    @classmethod
-    def _apply_watch_env(cls, args: argparse.Namespace) -> None:
+    def _apply_watch_env(self, args: argparse.Namespace) -> None:
         if args.interval != 60:
             os.environ["POLL_INTERVAL"] = str(args.interval)
         os.environ["RUN_ONCE"] = "true" if args.once else "false"
-        cls._set_env_if_truthy("REPOS_FILTER", args.repo)
-        cls._set_env_if_truthy(
+        self._set_env_if_truthy("REPOS_FILTER", args.repo)
+        self._set_env_if_truthy(
             "FORCE_PR", str(args.force_pr) if args.force_pr else None
         )
         cls._set_env_if_truthy("DEBUG", "1" if args.verbose else None)
@@ -171,7 +187,6 @@ class CommandLineInterface:
         self._apply_watch_env(args)
         run_daemon()
 
-    @staticmethod
     def _build_runner_argv(args: argparse.Namespace) -> list[str]:
         command_names = {
             ("review", "run"): "review",
@@ -201,7 +216,6 @@ class CommandLineInterface:
         cmd_argv = self._build_runner_argv(args)
         sys.exit(components.cli_runner.run(cmd_argv))
 
-    @staticmethod
     def _run_systemctl(action: str) -> None:
         if action in {"start", "restart"} and os.environ.get("SSH_AUTH_SOCK"):
             subprocess.run(
@@ -210,11 +224,9 @@ class CommandLineInterface:
             )
         subprocess.run(["systemctl", "--user", action, SERVICE_NAME], check=False)
 
-    @staticmethod
     def _run_journalctl() -> None:
         subprocess.run(["journalctl", "--user", "-u", SERVICE_NAME, "-f"], check=False)
 
-    @staticmethod
     def _run_status_interface(command: str) -> None:
         if command == "status":
             print(show_status())
