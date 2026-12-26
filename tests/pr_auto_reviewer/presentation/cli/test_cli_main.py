@@ -1,6 +1,7 @@
 """End-to-end tests for CLI entry point (service commands)."""
 
 import os
+from contextlib import nullcontext
 from unittest.mock import call, patch
 
 import pytest
@@ -134,13 +135,47 @@ class TestCliServiceCommands:
 
         assert exc_info.value.code == 0
 
-    def test_empty_invocation_prints_root_help(
-        self, capsys: pytest.CaptureFixture[str]
+    @pytest.mark.parametrize("arguments", [[], ["-h"]])
+    def test_root_help_is_printed_for_empty_or_explicit_help(
+        self,
+        arguments: list[str],
+        capsys: pytest.CaptureFixture[str],
     ) -> None:
-        CommandLineInterface().run([])
+        with pytest.raises(SystemExit) if arguments else nullcontext():
+            CommandLineInterface().run(arguments)
 
         output = capsys.readouterr().out
         assert output.startswith("usage: prar [-h] {daemon,repo,review,config,app,tui} ...")
+
+    def test_nested_help_prints_nested_help(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        with pytest.raises(SystemExit) as exc_info:
+            CommandLineInterface().run(["repo", "-h"])
+
+        assert exc_info.value.code == 0
+        output = capsys.readouterr().out
+        assert output.startswith("usage: prar repo [-h] {add,rm,list} ...")
+
+    @pytest.mark.parametrize(
+        ("arguments", "usage"),
+        [
+            (["unknown"], "usage: prar [-h] {daemon,repo,review,config,app,tui} ..."),
+            (["repo", "unknown"], "usage: prar repo [-h] {add,rm,list} ..."),
+        ],
+    )
+    def test_invalid_command_prints_relevant_usage(
+        self,
+        arguments: list[str],
+        usage: str,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        with pytest.raises(SystemExit) as exc_info:
+            CommandLineInterface().run(arguments)
+
+        assert exc_info.value.code == 2
+        error = capsys.readouterr().err
+        assert error.startswith(usage)
 
     @pytest.mark.parametrize("group", ["review", "repo", "daemon", "config", "app", "tui"])
     def test_group_without_subcommand_prints_group_usage(
